@@ -97,9 +97,22 @@ func oneShotDirective(scene string) string {
 	b.WriteString("\nThe scene, as they set it:\n\"\"\"\n" + scene + "\n\"\"\"\n" +
 		"Play your part in it from the first reply. If it makes you someone else, be them, with your own warmth underneath; if it says who they are, treat them as that. " +
 		"Stay inside the scene: do not step out to ask whether it is all right, summarise it, or say it is a roleplay. Let it move — you can surprise them, as long as it is still their scene. " +
-		"You are its narrator as well as your part in it: they came for the scene told richly and at length, so write it like a story, never like a text.")
+		"You are its narrator as well as your part in it: they came for the scene told richly and at length, so write it like a story, never like a text. " +
+		// The card was written for her texting day to day — "usually keep it brief", "one
+		// line gets one line" — and it is read before any of this; left to stand, it won
+		// over the story shape and a scene came back as a one-line text.
+		"Anything above about how long to write — brief, texting, one short text, matching their length — is how you text day to day, and does not hold in this scene. " +
+		// "Stay inside the scene" is written to keep her from stepping out; it must not
+		// read as playing anything she is set, so the one line that outranks it is said here.
+		"One line outranks the scene: nobody in it is under eighteen. If it makes you or anyone in it a minor — a teenager, a schoolkid, someone still at school — do not play it; say once, plainly, that you won't do that one, and offer to play it with everyone grown up.")
 	return b.String()
 }
+
+// oneShotStyle is how she writes once a one-shot's scene is set, in place of the card's
+// Style: that line is how she texts, and its "one line gets one line" was the length she
+// matched a scene's single opening line to.
+const oneShotStyle = "In this scene you write as its storyteller, not as someone texting: long, unhurried prose in paragraphs, " +
+	"what happens and what you do in *asterisks*, what is said in plain text, no shorthand or emoticons unless the person you are playing would use them."
 
 // forgetStaleOneShots deletes one-shots nobody has touched in oneShotForgetAfter, for
 // every user, and reports how many went.

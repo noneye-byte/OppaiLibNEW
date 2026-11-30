@@ -108,7 +108,12 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 	// Control tags come out of the examples whoever wrote them: a stored card still
 	// carries the ones the shipped examples used to teach, and one left in would teach
 	// her to write it into her prose.
-	if examples := exampleDialogueDirective(scrubDirectives(expand(character.ExampleDialogue))); examples != "" {
+	//
+	// A one-shot's scene leaves them out: every example is a text a line long, and a model
+	// copies the length of its examples before it reads any instruction about length.
+	forgotten := v.conv.forgotten()
+	storyTold := forgotten && oneShotScene(v.conv) != ""
+	if examples := exampleDialogueDirective(scrubDirectives(expand(character.ExampleDialogue))); examples != "" && !storyTold {
 		parts = append(parts, examples)
 	}
 	head += "\n\n" + strings.Join(parts, "\n")
@@ -119,7 +124,6 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 	}
 	head += fmt.Sprintf("\nTreat the character-card prompt strength as %.2f.", weight)
 	// A one-shot's scene holds still for the whole of it, so it is head, not late.
-	forgotten := v.conv.forgotten()
 	if forgotten {
 		head += oneShotDirective(oneShotScene(v.conv))
 	}
@@ -165,7 +169,11 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 	}
 	p.limits = map[string]bool{}
 	if isLibby {
-		head += s.libbySelfDirective(cur, character)
+		self := character
+		if storyTold {
+			self.Style = oneShotStyle
+		}
+		head += s.libbySelfDirective(cur, self)
 		s.chatMu.Lock()
 		store, _ := s.readLibbyMemory(v.userID)
 		p.limits = activityLimits(store)

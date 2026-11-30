@@ -624,6 +624,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/imagegen/gallery/delete", s.requireAuth(s.handleGalleryDeleteBatch))
 	mux.HandleFunc("POST /api/imagegen/gallery/board", s.requireAuth(s.handleGalleryAddToBoard))
 	mux.HandleFunc("POST /api/imagegen/gallery/save", s.requireAuth(s.handleGallerySave))
+	mux.HandleFunc("POST /api/imagegen/pixelate", s.requireAuth(s.handleGalleryPixelate))
 	// Civitai catalogue (via the civitai.red mirror), proxied like every other
 	// remote source; install hands a download URL to InvokeAI.
 	mux.HandleFunc("GET /api/imagegen/civitai/search", s.requireAuth(s.handleCivitaiSearch))

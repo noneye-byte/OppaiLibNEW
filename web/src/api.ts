@@ -2005,6 +2005,25 @@ export interface GenerateResult {
 }
 
 /** One txt2img job. Only `prompt` is required; the server clamps the rest to sane ranges. */
+/** A gallery picture to make pixel art (POST /api/imagegen/pixelate): cells `size`
+    pixels square, held to `palette` colours (0 for any), each its commonest colour when
+    crisp, and kept at one pixel a cell when cells. */
+/** How a picture was made pixel art: as it was drawn, or by the gallery's Pixelate. */
+export interface GenPixelRecord {
+  size: number;
+  palette?: number;
+  crisp?: boolean;
+  cells?: boolean;
+}
+
+export interface PixelateRequest {
+  name: string;
+  size: number;
+  palette: number;
+  crisp: boolean;
+  cells: boolean;
+}
+
 export interface GenerateParams {
   /** Names the run so it can be watched and cancelled while in flight; see genProgress. */
   jobId?: string;
@@ -2067,9 +2086,10 @@ export interface GenerateParams {
   upscale?: { enabled: boolean; upscaler?: string; scale?: number; denoise?: number; steps?: number };
   /** What only Forge reads. */
   forge?: ForgeParams;
-  /** Pixel art, by Forge's sd-pixel extension: cells `size` pixels square, held to
-      `palette` colours (0 for any). A sprite set's; see pixel-grid.ts. */
-  pixel?: { size: number; palette: number };
+  /** Pixel art, made of the pictures once they are back, on any generator: cells
+      `size` pixels square, held to `palette` colours (0 for any), each its commonest
+      colour when crisp. A sprite set's, or Create's; see pixel-grid.ts. */
+  pixel?: { size: number; palette: number; crisp?: boolean };
   /** With initImage: enlarge it with the upscaler and redraw nothing (A1111). */
   upscaleOnly?: boolean;
   /** Start from a gallery picture by name, in place of initImage: the server reads
@@ -2394,7 +2414,8 @@ export interface GalleryImageMetadata {
   regions?: RegionsParams;
   hires?: { upscaler: string; scale: number; denoise?: number; steps?: number };
   upscaled?: { upscaler: string; scale: number };
-  startedFrom?: { name: string; mode: "img2img" | "inpaint" | "faces" | "upscale" };
+  pixelated?: GenPixelRecord;
+  startedFrom?: { name: string; mode: "img2img" | "inpaint" | "faces" | "upscale" | "pixelate" };
   clip?: GenClipRecord;
   at?: number;
 }
@@ -3200,8 +3221,16 @@ async function fetchBlob(path: string, opts: RequestInit, timeoutMs: number): Pr
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  // A caller's own signal is linked, not replaced, as in requestOnce: its cancel is
+  // an AbortError, the deadline's a timeout.
+  const caller = opts.signal;
+  if (caller) {
+    if (caller.aborted) ctl.abort();
+    else caller.addEventListener("abort", () => ctl.abort(), { once: true });
+  }
   try {
     const res = await fetch(path, { ...opts, headers, signal: ctl.signal }).catch((e) => {
+      if (caller?.aborted) throw new DOMException("cancelled", "AbortError");
       throw ctl.signal.aborted ? new Error("Timed out — the server took too long.") : e;
     });
     if (res.status === 401) {
@@ -4121,6 +4150,20 @@ export const api = {
   },
   galleryThumbURL: (name: string) => `/api/imagegen/gallery/image/${encodeURIComponent(name)}/thumb`,
   galleryFullURL: (name: string) => `/api/imagegen/gallery/image/${encodeURIComponent(name)}`,
+  /** A gallery picture made pixel art and not kept: the PNG the Pixelate dialog shows. */
+  pixelatePreview: (req: PixelateRequest, signal?: AbortSignal) =>
+    fetchBlob("/api/imagegen/pixelate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...req, preview: true }),
+      signal,
+    }, 60_000),
+  /** A gallery picture made pixel art, the copy kept beside it in its folder. */
+  pixelatePicture: (req: PixelateRequest) =>
+    request<{ name: string; width: number; height: number }>("/api/imagegen/pixelate", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }, 60_000),
   galleryImageMetadata: (name: string) =>
     request<GalleryImageMetadata>(
       `/api/imagegen/gallery/image/${encodeURIComponent(name)}/metadata`,

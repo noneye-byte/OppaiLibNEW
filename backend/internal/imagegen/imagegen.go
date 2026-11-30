@@ -379,8 +379,8 @@ type GenerateRequest struct {
 	Controls []ControlUnit
 	// Forge is what only Forge takes; see forge.go.
 	Forge ForgeRun
-	// Pixel makes the picture pixel art, through Forge's sd-pixel extension; see
-	// pixel.go. Automatic1111 and Forge only.
+	// Pixel makes the pictures pixel art once they are back, from any generator; see
+	// pixel.go.
 	Pixel Pixel
 	// Progress, when set, is called as the generator reports on the run: the step
 	// count and, every few steps, a preview of the picture so far. Called from a
@@ -972,17 +972,11 @@ func (c *Client) Generate(ctx context.Context, base string, req GenerateRequest)
 		if req.Regions.Active() || len(req.Detailer.Custom) > 0 {
 			return nil, ErrRegionsUnsupported
 		}
-		if req.Pixel.Active() {
-			return nil, ErrPixelUnsupported
-		}
 		res, err := c.invokeGenerate(ctx, base, req)
-		return rejectBlackGeneration(res, err)
+		return req.Pixel.apply(rejectBlackGeneration(res, err))
 	}
 	if kind == KindComfy {
-		if req.Pixel.Active() {
-			return nil, ErrPixelUnsupported
-		}
-		return rejectBlackGeneration(c.comfyGenerate(ctx, base, req))
+		return req.Pixel.apply(rejectBlackGeneration(c.comfyGenerate(ctx, base, req)))
 	}
 	if req.UpscaleOnly {
 		return c.a1111Upscale(ctx, base, req)
@@ -994,7 +988,7 @@ func (c *Client) Generate(ctx context.Context, base string, req GenerateRequest)
 		req.VAE = ""
 		res, err = c.a1111Generate(ctx, base, req)
 	}
-	return rejectBlackGeneration(res, err)
+	return req.Pixel.apply(rejectBlackGeneration(res, err))
 }
 
 func rejectBlackGeneration(res *GenerateResult, err error) (*GenerateResult, error) {

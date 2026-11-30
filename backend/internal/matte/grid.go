@@ -2,8 +2,8 @@ package matte
 
 // Putting a cut clip on a pixel-art sprite's grid.
 //
-// A sprite drawn as pixel art is made so by Forge's sd-pixel extension (imagegen's
-// Pixel): the picture is shrunk to a grid of int(width/size) × int(height/size) cells
+// A sprite drawn as pixel art is made so once it is drawn (imagegen's Pixel, by
+// internal/pixelart): the picture is shrunk to a grid of int(width/size) × int(height/size) cells
 // and blown back up with nearest-neighbour, so every cell is one flat colour. Wan
 // animates that picture but does not keep it: its frames come back at its own size,
 // soft, with the cells smeared. And a picture's cutout is cut on the grid (web's
@@ -16,7 +16,7 @@ package matte
 // cell is placed as the nearest-neighbour enlargement places it, so the clip's cells
 // fall where the picture's did.
 //
-// The palette sd-pixel can limit a picture to is not applied: a palette chosen afresh
+// The palette a picture can be held to is not applied: a palette chosen afresh
 // for every frame would shift colours between frames, which is a flicker no pixel-art
 // sprite has.
 

@@ -86,6 +86,8 @@ type genRecord struct {
 	Regions     *genRecordRegions `json:"regions,omitempty"`
 	// Clip is what only a clip has, beside the fields a picture shares with it.
 	Clip    *genRecordClip `json:"clip,omitempty"`
+	// Pixelated is how a picture was made pixel art, after it was drawn or as it was.
+	Pixelated *genRecordPixel `json:"pixelated,omitempty"`
 	Backend string         `json:"backend"`
 	At      int64          `json:"at"`
 }
@@ -156,6 +158,16 @@ func recordLoras(loras []imagegen.LoraWeight) []imagegen.ImageMetadataLora {
 	return out
 }
 
+// genRecordPixel is how a picture was made pixel art: its cells' side, the colours it
+// was held to (0 for any), whether a cell took its commonest colour, and whether it was
+// kept at one pixel a cell.
+type genRecordPixel struct {
+	Size    int  `json:"size"`
+	Palette int  `json:"palette,omitempty"`
+	Crisp   bool `json:"crisp,omitempty"`
+	Cells   bool `json:"cells,omitempty"`
+}
+
 type genRecordStart struct {
 	Name string `json:"name"`
 	Mode string `json:"mode"`
@@ -213,6 +225,9 @@ func genRecordOf(gen imagegen.GenerateRequest, seed int64, width, height int) ge
 		for _, p := range r.Parts {
 			rec.Regions.Parts = append(rec.Regions.Parts, genRecordRegionPart{Prompt: p.Prompt, Loras: recordLoras(p.Loras), Share: p.Share})
 		}
+	}
+	if p := gen.Pixel; p.Active() {
+		rec.Pixelated = &genRecordPixel{Size: p.Size, Palette: p.Palette, Crisp: p.Crisp}
 	}
 	if up := gen.Upscale; gen.UpscaleOnly {
 		rec.Upscaled = &genRecordUpscale{Upscaler: up.Upscaler, Scale: up.Scale}

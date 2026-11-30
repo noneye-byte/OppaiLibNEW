@@ -206,3 +206,29 @@ func TestAOneShotIsToldAtLengthHoweverShortTheirLine(t *testing.T) {
 		t.Fatal("asking for the scene is not the scene")
 	}
 }
+
+// Her card is written for texting, and a model matches the length of its examples and
+// its style line before any instruction about length: once the scene is set, both give
+// way to the storyteller's, and nobody in a scene may be a minor whatever it says.
+func TestOnceTheSceneIsSetHerTextingStyleAndExamplesGiveWay(t *testing.T) {
+	s, token, f := turnServer(t, func(n int, body map[string]any) (int, map[string]any) {
+		return http.StatusOK, say("set it for me.")
+	})
+	runTurn(t, s, token, oneShotOpen)
+	runTurn(t, s, token, oneShotSay("a lighthouse in a storm"))
+
+	card := defaultLibbyCard()
+	asking, scene := systemPrompt(f.chats()[0]), systemPrompt(f.chats()[1])
+	if !strings.Contains(asking, "Example dialogue") || !strings.Contains(asking, card.Style) {
+		t.Fatal("asking for the scene should still sound like her texting")
+	}
+	if strings.Contains(scene, "Example dialogue") || strings.Contains(scene, card.Style) {
+		t.Fatalf("the scene kept her texting examples or style: %s", scene)
+	}
+	if !strings.Contains(scene, oneShotStyle) {
+		t.Fatal("the scene was not told how a storyteller writes")
+	}
+	if !strings.Contains(scene, "nobody in it is under eighteen") {
+		t.Fatal("the scene's one hard line is missing")
+	}
+}

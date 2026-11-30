@@ -347,8 +347,8 @@ type generateReq struct {
 	ReferenceFaceWeight float64 `json:"referenceFaceWeight"`
 	// Forge is what only Forge takes (imagegen/forge.go).
 	Forge forgeReq `json:"forge"`
-	// Pixel makes the picture pixel art with Forge's sd-pixel: a sprite set drawn as
-	// pixel art (imagegen/pixel.go).
+	// Pixel makes the pictures pixel art once they are back, from any generator: a
+	// sprite set drawn as pixel art, or Create's Pixel art (imagegen/pixel.go).
 	Pixel *pixelReq `json:"pixel,omitempty"`
 	// ModelSettings has the checkpoint's family's steps, CFG and sampler beat the ones
 	// here: set by a run that did not choose them for this checkpoint, as Libby's do.
@@ -374,11 +374,13 @@ type forgeReq struct {
 	PiD         string   `json:"pid"`
 }
 
-// pixelReq is imagegen.Pixel as the studio sends it: a cell's side in pixels, and the
-// colours the picture is held to (0 for any).
+// pixelReq is imagegen.Pixel as the studio sends it: a cell's side in pixels, the
+// colours the picture is held to (0 for any), and whether a cell takes its commonest
+// colour rather than its average.
 type pixelReq struct {
-	Size    int `json:"size"`
-	Palette int `json:"palette"`
+	Size    int  `json:"size"`
+	Palette int  `json:"palette"`
+	Crisp   bool `json:"crisp,omitempty"`
 }
 
 type regionsReq struct {
@@ -511,7 +513,7 @@ func (s *Server) handleImageGenGenerate(w http.ResponseWriter, r *http.Request) 
 			err = errReferenceUnsupported
 			status = http.StatusConflict
 		} else if errors.Is(err, imagegen.ErrComfyPictureUnsupported) || errors.Is(err, imagegen.ErrInpaintUnsupported) || errors.Is(err, imagegen.ErrUpscaleUnsupported) ||
-			errors.Is(err, imagegen.ErrRegionsUnsupported) || errors.Is(err, imagegen.ErrPixelUnsupported) || errors.Is(err, imagegen.ErrPixelMissing) {
+			errors.Is(err, imagegen.ErrRegionsUnsupported) {
 			status = http.StatusConflict
 		} else {
 			s.log.Warn("image generate", "err", err)
@@ -781,7 +783,7 @@ func (s *Server) prepareGenerate(req *generateReq) (gen imagegen.GenerateRequest
 	}
 	if p := req.Pixel; p != nil {
 		gen.Pixel = imagegen.Pixel{
-			Size: min(max(p.Size, 0), imagegen.MaxPixelSize), Palette: min(max(p.Palette, 0), imagegen.MaxPixelPalette),
+			Size: min(max(p.Size, 0), imagegen.MaxPixelSize), Palette: min(max(p.Palette, 0), imagegen.MaxPixelPalette), Crisp: p.Crisp,
 		}
 	}
 	for _, r := range req.Forge.References {

@@ -1,4 +1,4 @@
-import type { DetailerPassParams, GalleryImageMetadata, GenClipRecord, GenerateParams, RegionsParams } from "./api.js";
+import type { DetailerPassParams, GalleryImageMetadata, GenClipRecord, GenerateParams, GenPixelRecord, RegionsParams } from "./api.js";
 
 /**
  * The complete record of how one image was made, and how to write it down.
@@ -64,7 +64,7 @@ export interface GenInfo {
   controlImage?: string;
   /** The picture the run started from instead of noise, by name, and how: from the
       whole of it, repainting a painted area, or redoing only its faces. */
-  startedFrom?: { name: string; mode: "img2img" | "inpaint" | "faces" | "upscale" };
+  startedFrom?: { name: string; mode: "img2img" | "inpaint" | "faces" | "upscale" | "pixelate" };
   /** How far an image-to-image run was let move from its picture (0–1). */
   denoise?: number;
   /** The face/detail refiner pass, when enabled. */
@@ -86,6 +86,8 @@ export interface GenInfo {
   hires?: { upscaler: string; scale: number; denoise?: number; steps?: number };
   /** A finished picture enlarged and not redrawn. */
   upscaled?: { upscaler: string; scale: number };
+  /** Made pixel art, as it was drawn or after. */
+  pixelated?: GenPixelRecord;
   /** What only a clip has: its frames, rate, second model and the like. */
   clip?: GenClipRecord;
   /** Destination board, for backends that have them. */
@@ -245,6 +247,7 @@ export function toInfotext(info: GenInfo): string {
     if (info.hires.denoise !== undefined && info.denoise === undefined) kv.push(`Denoising strength: ${info.hires.denoise}`);
   }
   if (info.upscaled) kv.push(`Upscaled: ${info.upscaled.scale}x with ${info.upscaled.upscaler}`);
+  if (info.pixelated) kv.push(`Pixel art: ${pixelLabel(info.pixelated)}`);
   if (info.refiner) {
     kv.push(`ADetailer model: ${info.refiner.model}`);
     // ADetailer's own names for its later tabs: "ADetailer model 2nd".
@@ -266,6 +269,15 @@ export function toInfotext(info: GenInfo): string {
 
   lines.push(kv.join(", "));
   return lines.join("\n");
+}
+
+/** How a picture was made pixel art, in a few words: "8 px cells, 16 colours, crisp". */
+export function pixelLabel(p: GenPixelRecord): string {
+  const parts = [`${p.size} px cells`];
+  if (p.palette && p.palette > 1) parts.push(`${p.palette} colours`);
+  if (p.crisp) parts.push("crisp");
+  if (p.cells) parts.push("one pixel a cell");
+  return parts.join(", ");
 }
 
 function ordinal(n: number): string {
@@ -312,6 +324,7 @@ export function fromGalleryMetadata(meta: GalleryImageMetadata): GenInfo {
     regions: meta.regions?.parts?.length ? meta.regions : undefined,
     hires: meta.hires,
     upscaled: meta.upscaled,
+    pixelated: meta.pixelated,
     startedFrom: meta.startedFrom,
     clip: meta.clip,
     backend: meta.backend || "invokeai",

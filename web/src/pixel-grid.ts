@@ -1,7 +1,7 @@
 // Pixel-art sprites.
 //
-// A sprite set can be drawn as pixel art. The picture itself is made so on Forge, by
-// the sd-pixel extension (backend/internal/imagegen/pixel.go): shrunk by a whole factor
+// A sprite set can be drawn as pixel art. The picture itself is made so by the server
+// once it is drawn (backend/internal/pixelart): shrunk by a whole factor
 // to a grid of int(width / size) × int(height / size) cells, optionally held to a
 // palette, and blown back up to its size with nearest-neighbour, so every cell is one
 // flat colour and the rest of the studio takes it as any other picture.
@@ -17,7 +17,7 @@
 // any size.
 
 /** The cell sizes offered, in the picture's pixels. Small enough to keep her face
-    readable at a sprite's size; sd-pixel goes to 32. */
+    readable at a sprite's size; the server goes to 32. */
 export const PIXEL_SIZES = [4, 6, 8, 12, 16] as const;
 
 /** The palettes offered; 0 leaves the colours be. */
@@ -59,7 +59,7 @@ export function pixelOfConfig(config: string | undefined): PixelArt | null {
   }
 }
 
-/** The cells sd-pixel shrinks a width×height picture to with cells of side size. */
+/** The cells the server shrinks a width×height picture to with cells of side size. */
 export function gridFor(width: number, height: number, size: number): Grid {
   return { cols: Math.max(1, Math.trunc(width / size)), rows: Math.max(1, Math.trunc(height / size)) };
 }

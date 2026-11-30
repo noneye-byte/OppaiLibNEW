@@ -560,7 +560,7 @@ export class OppaiImageGen extends LitElement {
   @state() private outfitMiscBatch = false;
   @state() private outfitTier = 0;
   @state() private outfitBackground: SpriteBackdrop = "white";
-  /** Pixel art by Forge's sd-pixel: a cell's side in pixels, 0 for off, and the colours
+  /** A sprite set's pixel art, made of each square once it is drawn: a cell's side in pixels, 0 for off, and the colours
       it is held to, 0 for any. See pixel-grid.ts. */
   @state() private outfitPixel = 0;
   @state() private outfitPalette = 0;
@@ -848,6 +848,12 @@ export class OppaiImageGen extends LitElement {
   @state() private hiresSteps = 0;
   @state() private upscaleUpscaler = "";
   @state() private upscaleBy = 2;
+  /** Create's own pixel art, made of each picture once it is back (any generator): a
+      cell's side, 0 for off, the colours it is held to, and crisp cells. Apart from the
+      sprite board's outfitPixel, which a set is drawn with. */
+  @state() private pixelArt = 0;
+  @state() private pixelArtPalette = 0;
+  @state() private pixelArtCrisp = false;
   /** Which of the LoRA categories the picker shows. */
 
   @state() private generating = false;
@@ -2160,6 +2166,7 @@ export class OppaiImageGen extends LitElement {
     "detailerConfidence", "detailerDenoise", "detailerMaskBlur", "detailerFaces", "detailerHands", "detailerCustom",
     "regionsOn", "regionsRows", "regionPeople",
     "hiresEnabled", "hiresUpscaler", "hiresScale", "hiresDenoise", "hiresSteps", "upscaleUpscaler", "upscaleBy",
+    "pixelArt", "pixelArtPalette", "pixelArtCrisp",
     "showOptions", "shots",
   ]);
 
@@ -2426,6 +2433,9 @@ export class OppaiImageGen extends LitElement {
       hiresSteps: this.hiresSteps,
       upscaleUpscaler: this.upscaleUpscaler,
       upscaleBy: this.upscaleBy,
+      pixelArt: this.pixelArt,
+      pixelArtPalette: this.pixelArtPalette,
+      pixelArtCrisp: this.pixelArtCrisp,
       showOptions: this.showOptions,
       shots: this.shots.map((s) => ({
         id: s.id, seed: s.seed, saved: s.saved, info: s.info,
@@ -2536,6 +2546,9 @@ export class OppaiImageGen extends LitElement {
     if (d.hiresSteps !== undefined) this.hiresSteps = d.hiresSteps;
     if (d.upscaleUpscaler !== undefined) this.upscaleUpscaler = d.upscaleUpscaler;
     if (d.upscaleBy !== undefined) this.upscaleBy = d.upscaleBy;
+    if (d.pixelArt !== undefined) this.pixelArt = pixelSize(d.pixelArt);
+    if (d.pixelArtPalette !== undefined) this.pixelArtPalette = pixelPalette(d.pixelArtPalette);
+    if (d.pixelArtCrisp !== undefined) this.pixelArtCrisp = !!d.pixelArtCrisp;
     if (d.showOptions !== undefined) this.showOptions = d.showOptions;
     if (d.shots) this.shots = d.shots.map((s) => ({ ...s }));
 
@@ -3609,8 +3622,8 @@ export class OppaiImageGen extends LitElement {
   }
 
   /** A pixel-art square's grid, which its clip's cut is put back on; undefined for any
-      other square. Read off the picture itself, which is the size sd-pixel worked at
-      after any hires fix. */
+      other square. Read off the picture itself, which is the size it was made pixel art
+      at, after any hires fix. */
   private async squareGrid(shot: Shot | undefined): Promise<Grid | undefined> {
     const pixel = shot ? pixelOfConfig(shot.outfitConfig) : null;
     if (!shot || !pixel) return undefined;
@@ -4054,7 +4067,11 @@ export class OppaiImageGen extends LitElement {
       // redrawn until they are right, and each of them landing in the gallery as well
       // buried everything made there on purpose.
       noGallery: outfit ? true : undefined,
-      pixel: outfit && this.outfitPixel > 1 ? { size: this.outfitPixel, palette: this.outfitPalette } : undefined,
+      pixel: outfit
+        ? (this.outfitPixel > 1 ? { size: this.outfitPixel, palette: this.outfitPalette } : undefined)
+        // Not on a redo of faces or an upscale, which are the picture again, not a new one.
+        : this.pixelArt > 1 && (!src || src.mode === "img2img" || src.mode === "inpaint")
+          ? { size: this.pixelArt, palette: this.pixelArtPalette, crisp: this.pixelArtCrisp || undefined } : undefined,
     };
     // Held to its references, when there are any and this is not the only one. From
     // noise and a seed of its own all the same: see sprite-reference.ts.
@@ -5914,6 +5931,9 @@ export class OppaiImageGen extends LitElement {
         ${this.hiresEnabled && this.canUpscale ? html`<button class="recipe-chip on" title="Hires fix is on" @click=${() => this.openCreateTab("settings")}>
           <span class="material-symbols-rounded">open_in_full</span>Hires ${this.hiresScale}×
         </button>` : nothing}
+        ${this.pixelArt > 1 ? html`<button class="recipe-chip on" title="Each picture is made pixel art" @click=${() => this.openCreateTab("settings")}>
+          <span class="material-symbols-rounded">grid_view</span>Pixel ${this.pixelArt} px
+        </button>` : nothing}
         ${detailer ? html`<button class="recipe-chip on" title="ADetailer runs after each picture" @click=${() => this.openCreateTab("detailer")}>
           <span class="material-symbols-rounded">face_retouching_natural</span>${fixLabel(this.detailerPasses)}
         </button>` : nothing}
@@ -7214,12 +7234,9 @@ export class OppaiImageGen extends LitElement {
             ${palette ? String(palette) : "Any"}
           </button>`)}
         </div>` : nothing}
-        <div class="sec-note">${this.status?.backend && this.status.backend !== "a1111"
-          ? "Pixel art is made by Forge's sd-pixel extension, so it needs Forge (or Automatic1111) — not this generator."
-          : html`Drawn by Forge's sd-pixel extension: each square is shrunk to cells this many pixels across and blown
-            back up, so it keeps its size. Its cutout is cut on the grid, and its clip's cut is put back on it. The first
-            time, OppaiLib turns sd-pixel on for txt2img in Forge's settings and asks for Forge to be restarted. Changing
-            it starts a new set.`}</div>
+        <div class="sec-note">OppaiLib makes each square pixel art once it is drawn, on any generator: shrunk to
+          cells this many pixels across and blown back up, so it keeps its size. Its cutout is cut on the grid, and its
+          clip's cut is put back on it. Changing it starts a new set.</div>
       </div>
       <div>
         <label class="field">Default underwear colour</label>
@@ -7543,6 +7560,7 @@ export class OppaiImageGen extends LitElement {
             @change=${(e: Event) => (this.seamlessY = (e.target as HTMLInputElement).checked)} /> Seamless Y</label>
         ` : nothing}
         ${this.canUpscale ? this.renderUpscaleSettings() : nothing}
+        ${this.renderPixelArtSettings()}
         ${forge
           ? html`<div class="full"><oppai-forge-panel .status=${this.status} .family=${family} .model=${this.pickedModel}
               .choices=${this.forgeChoices} .references=${this.forgeReferences} ?fromPicture=${!!this.source}
@@ -7738,6 +7756,31 @@ export class OppaiImageGen extends LitElement {
           their own — pick a character for each person here instead.</span>
       </div>` : nothing}
     </div>`;
+  }
+
+  /** Create's pixel art: each picture made so once it is back. */
+  private renderPixelArtSettings() {
+    return html`
+      <div>
+        <label class="field">Pixel art</label>
+        <select class="num" aria-label="Pixel art cell size" @change=${(e: Event) => (this.pixelArt = Number((e.target as HTMLSelectElement).value))}>
+          ${[0, ...PIXEL_SIZES].map((n) => html`<option value=${n} ?selected=${n === this.pixelArt}>${n ? `${n} px cells` : "Off"}</option>`)}
+        </select>
+      </div>
+      ${this.pixelArt > 1 ? html`
+        <div>
+          <label class="field">Colours</label>
+          <select class="num" aria-label="Pixel art palette" @change=${(e: Event) => (this.pixelArtPalette = Number((e.target as HTMLSelectElement).value))}>
+            ${PIXEL_PALETTES.map((n) => html`<option value=${n} ?selected=${n === this.pixelArtPalette}>${n ? `${n} colours` : "Any"}</option>`)}
+          </select>
+        </div>
+        <label class="switch-row full"><input type="checkbox" .checked=${this.pixelArtCrisp}
+          @change=${(e: Event) => (this.pixelArtCrisp = (e.target as HTMLInputElement).checked)} />
+          Crisp cells — each its commonest colour</label>` : nothing}
+      <div class="full sec-note">${this.pixelArt > 1
+        ? `Each picture comes back shrunk to cells ${this.pixelArt} px across and blown back up, so it keeps its size; prompt it as pixel art for the cleanest grid.`
+        : "Makes each picture pixel art once it is drawn. A picture already made can be tried at a few sizes with Pixelate, on its menu in the gallery."}</div>
+    `;
   }
 
   /** The hires fix, and what an upscale of a finished picture uses (A1111). */

@@ -6,11 +6,12 @@ import { api, mascotSay, type ChatCharacter, type GalleryBoard, type GalleryImag
 import { libbyReact, type LibbyItemFacts } from "../libby-voice.js";
 import { shareImageWithCharacter } from "../chat-share.js";
 import { openMenu, menuDivider, type MenuItem } from "../context-menu.js";
-import { copyText, fromGalleryMetadata, toInfotext, toJSON, type GenInfo } from "../gen-info.js";
+import { copyText, fromGalleryMetadata, pixelLabel, toInfotext, toJSON, type GenInfo } from "../gen-info.js";
 import { downloadGenerationPNG } from "../png-metadata.js";
 import { profileUpdates } from "../ui-metrics.js";
 import { isPickClick, pickClick } from "../pick-range.js";
 import { groupByDay } from "../gallery-days.js";
+import "./imagegen-pixelate.js";
 
 const PAGE = 40;
 /** What a gallery tile carries when dragged: the JSON list of its picture names. Folders
@@ -151,6 +152,8 @@ export class OppaiInvokeGallery extends LitElement {
   /** The cover picker in the open picture's panel, and what it would cover. */
   @state() private coverOpen = false;
   @state() private coverFor = "";
+  /** The picture the Pixelate dialog is open on, if any. */
+  @state() private pixelating: GalleryImage | null = null;
   private metadata = new Map<string, GenInfo>();
   private more?: IntersectionObserver;
 
@@ -997,6 +1000,7 @@ export class OppaiInvokeGallery extends LitElement {
         ...(this.canFixFaces ? [{ label: this.fixLabel, icon: "face_retouching_natural", run: () => this.usePicture(img, "faces") }] : []),
         ...(this.upscaleLabel ? [{ label: this.upscaleLabel, icon: "open_in_full", run: () => this.usePicture(img, "upscale") }] : []),
         ...(this.canAnimate ? [{ label: "Animate", icon: "animation", run: () => this.usePicture(img, "animate") }] : []),
+        { label: "Pixelate…", icon: "grid_view", run: () => (this.pixelating = img) },
         menuDivider,
         ...moves,
         ...(this.canSetCovers ? [{ label: "Use as a LoRA's cover…", icon: "photo_library", run: () => this.openCover(img) }] : []),
@@ -1391,6 +1395,9 @@ export class OppaiInvokeGallery extends LitElement {
       </div>
       ${this.browsing ? this.renderBrowse(current, count) : nothing}
       ${this.viewing ? this.renderViewer(this.viewing) : nothing}
+      ${this.pixelating ? html`<oppai-pixelate .name=${this.pixelating.name} .label=${this.labelOf(this.pixelating)}
+        .width=${this.pixelating.width ?? 0} .height=${this.pixelating.height ?? 0} .canKeep=${this.own}
+        @close=${() => (this.pixelating = null)} @pixelated=${() => void this.refresh()}></oppai-pixelate>` : nothing}
     `;
   }
 
@@ -1485,6 +1492,7 @@ export class OppaiInvokeGallery extends LitElement {
               ${this.canFixFaces ? use("face_retouching_natural", this.fixLabel, "Redo it with ADetailer's passes, and nothing else", () => this.usePicture(img, "faces")) : nothing}
               ${this.upscaleLabel ? use("open_in_full", this.upscaleLabel, "Enlarge it without redrawing; the copy lands in the gallery", () => this.usePicture(img, "upscale")) : nothing}
               ${this.canAnimate ? use("animation", "Animate", "Make a few seconds of video from it", () => this.usePicture(img, "animate")) : nothing}
+              ${use("grid_view", "Pixelate", "Try it as pixel art at a few cell sizes, then keep the copy or download it", () => (this.pixelating = img))}
               ${use("background_replace", "Cut out", "Cut the figure out of its background", () => this.dispatchEvent(new CustomEvent("cut-out", {
                 detail: { url: api.galleryFullURL(img.name), name: img.name }, bubbles: true, composed: true,
               })))}
@@ -1586,6 +1594,7 @@ export class OppaiInvokeGallery extends LitElement {
           ${i.clipSkip ? html`<dt>Clip skip</dt><dd>${i.clipSkip}</dd>` : nothing}
           ${i.loras.length ? html`<dt>LoRAs</dt><dd>${i.loras.map((l) => `${l.name} ${l.weight}`).join(", ")}</dd>` : nothing}
           ${size ? html`<dt>Size</dt><dd>${size}</dd>` : nothing}
+          ${i.pixelated ? html`<dt>Pixel art</dt><dd>${pixelLabel(i.pixelated)}</dd>` : nothing}
           ${img.size ? html`<dt>File</dt><dd>${img.size < 1048576 ? `${Math.max(1, Math.round(img.size / 1024))} KB` : `${(img.size / 1048576).toFixed(1)} MB`}</dd>` : nothing}
           ${when ? html`<dt>Made</dt><dd>${when}</dd>` : nothing}
         </dl>

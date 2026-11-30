@@ -174,6 +174,10 @@ export interface GenDraft {
   hiresSteps?: number;
   upscaleUpscaler?: string;
   upscaleBy?: number;
+  /** Create's pixel art: a cell's side (0 off), its palette (0 any), crisp cells. */
+  pixelArt?: number;
+  pixelArtPalette?: number;
+  pixelArtCrisp?: boolean;
 
   showOptions?: boolean;
 
