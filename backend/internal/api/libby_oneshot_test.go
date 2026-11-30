@@ -12,6 +12,10 @@ const oneShotID = "0123456789abcdef0123456789abcdef"
 
 const oneShotOpen = `{"conversationId":"` + oneShotID + `","conversation":{"characterId":"libby","title":"One-shot","mode":"sweet","oneShot":true},"task":"oneshot"}`
 
+// longScene is a reply long enough to be the scene, so a test is not also asking again
+// for one too short (storyTooShort).
+var longScene = strings.Repeat("*The rain comes in sideways off the sea and the lamp turns overhead.* ", 12)
+
 func oneShotSay(text string) string {
 	raw, _ := json.Marshal(text)
 	return `{"conversationId":"` + oneShotID + `","messages":[{"id":"` + randomID() + `","role":"user","content":` + string(raw) + `,"at":` + jsonNumber(time.Now().UnixMilli()) + `}]}`
@@ -180,7 +184,10 @@ func jsonOf(v any) string { b, _ := json.Marshal(v); return string(b) }
 // the scene out at length and given the room to, and the first page lays out the world.
 func TestAOneShotIsToldAtLengthHoweverShortTheirLine(t *testing.T) {
 	s, token, f := turnServer(t, func(n int, body map[string]any) (int, map[string]any) {
-		return http.StatusOK, say("set it for me.")
+		if n == 0 {
+			return http.StatusOK, say("set it for me.")
+		}
+		return http.StatusOK, say(longScene)
 	})
 	runTurn(t, s, token, oneShotOpen)
 	runTurn(t, s, token, oneShotSay("a lighthouse in a storm"))
@@ -212,7 +219,10 @@ func TestAOneShotIsToldAtLengthHoweverShortTheirLine(t *testing.T) {
 // way to the storyteller's, and nobody in a scene may be a minor whatever it says.
 func TestOnceTheSceneIsSetHerTextingStyleAndExamplesGiveWay(t *testing.T) {
 	s, token, f := turnServer(t, func(n int, body map[string]any) (int, map[string]any) {
-		return http.StatusOK, say("set it for me.")
+		if n == 0 {
+			return http.StatusOK, say("set it for me.")
+		}
+		return http.StatusOK, say(longScene)
 	})
 	runTurn(t, s, token, oneShotOpen)
 	runTurn(t, s, token, oneShotSay("a lighthouse in a storm"))
@@ -228,7 +238,62 @@ func TestOnceTheSceneIsSetHerTextingStyleAndExamplesGiveWay(t *testing.T) {
 	if !strings.Contains(scene, oneShotStyle) {
 		t.Fatal("the scene was not told how a storyteller writes")
 	}
-	if !strings.Contains(scene, "nobody in it is under eighteen") {
+	if !strings.Contains(scene, "everyone in it is an adult") {
 		t.Fatal("the scene's one hard line is missing")
+	}
+	// Said as "someone still at school", the line read "21, at college" as a minor.
+	if !strings.Contains(scene, "a 21-year-old student are all grown-up scenes") || strings.Contains(scene, "still at school") {
+		t.Fatal("the line does not say an adult at college is an adult")
+	}
+}
+
+// A model that answers a scene with one line has fallen back into texting; it is asked
+// once more, with that said last, and the longer of the two is what she says.
+func TestASceneToldInOneLineIsAskedForAgainAtLength(t *testing.T) {
+	s, token, f := turnServer(t, func(n int, body map[string]any) (int, map[string]any) {
+		switch n {
+		case 0:
+			return http.StatusOK, say("set it for me.")
+		case 1:
+			return http.StatusOK, say("Oh hell no.")
+		}
+		return http.StatusOK, say(longScene)
+	})
+	runTurn(t, s, token, oneShotOpen)
+	runTurn(t, s, token, oneShotSay("You are 21 at college, and someone walks in."))
+
+	chats := f.chats()
+	if len(chats) != 3 {
+		t.Fatalf("%d requests, want the opener, the scene and one retry", len(chats))
+	}
+	msgs := chats[2]["messages"].([]any)
+	var lastSystem string
+	for _, raw := range msgs {
+		if m := raw.(map[string]any); m["role"] == "system" {
+			lastSystem, _ = m["content"].(string)
+		}
+	}
+	if !strings.HasSuffix(lastSystem, storyNudge) {
+		t.Fatalf("the retry was not told, last, that it was a line: %q", lastSystem)
+	}
+	c := storedConversation(t, s)
+	if got := c.Messages[len(c.Messages)-1].Content; !strings.Contains(got, "lamp turns overhead") {
+		t.Fatalf("kept %q, not the scene", got)
+	}
+}
+
+// JSON mode's envelope is the last thing she reads, so what it calls messages is the
+// length she writes: texts for texting, paragraphs for a scene.
+func TestJSONModeAsksForParagraphsWhenTheReplyIsOneMessage(t *testing.T) {
+	tools := []llmTool{{Type: "function", Function: llmToolFunction{Name: "set_state", Description: "d", Parameters: map[string]any{}}}}
+	if d := jsonModeDirective(tools, shapeTexts); !strings.Contains(d, "each text you send") {
+		t.Fatalf("texting lost its texts: %s", d)
+	}
+	story := jsonModeDirective(tools, shapeStory)
+	if strings.Contains(story, "each text you send") || !strings.Contains(story, "one paragraph an entry, four to eight") {
+		t.Fatalf("a scene was asked for texts: %s", story)
+	}
+	if d := jsonModeDirective(tools, shapeScene); strings.Contains(d, "each text you send") || !strings.Contains(d, "not a separate text") {
+		t.Fatalf("a one-message reply was asked for texts: %s", d)
 	}
 }

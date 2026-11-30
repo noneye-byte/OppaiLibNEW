@@ -175,7 +175,7 @@ func (t *turnRun) run() error {
 
 	for round := 0; round < maxTurnRounds; round++ {
 		began := time.Now()
-		reply, used, err := s.completeTurn(t.ctx, payload, msgs, tools, mode)
+		reply, used, err := s.completeTurn(t.ctx, payload, msgs, tools, mode, shape)
 		mode = used
 		var refused *chatBackendStatusError
 		if err != nil && round == 0 && len(t.p.pictures) > 0 && errors.As(err, &refused) {
@@ -184,7 +184,7 @@ func (t *turnRun) run() error {
 			rememberBlind(cur.ChatURL, t.model)
 			fitted = withoutEyes(fitted)
 			msgs = toLLMMessages(fitted, nil)
-			reply, mode, err = s.completeTurn(t.ctx, payload, msgs, tools, mode)
+			reply, mode, err = s.completeTurn(t.ctx, payload, msgs, tools, mode, shape)
 		}
 		if err != nil && round == 0 && refusedLateNote(err) && hasLateNote(fitted) {
 			// A chat template that will not have a system message after the conversation
@@ -196,7 +196,7 @@ func (t *turnRun) run() error {
 			if knownBlind(cur.ChatURL, t.model) {
 				msgs = toLLMMessages(fitted, nil)
 			}
-			reply, mode, err = s.completeTurn(t.ctx, payload, msgs, tools, mode)
+			reply, mode, err = s.completeTurn(t.ctx, payload, msgs, tools, mode, shape)
 		}
 		if err == nil {
 			t.timeRound(round, began, reply)
@@ -211,8 +211,18 @@ func (t *turnRun) run() error {
 		}
 		if round == 0 && t.isLibby && len(reply.Calls) == 0 && soundsLikeRefusal(reply.Text) {
 			s.log.Info("libby refused; asking again", "model", t.model)
-			again, _, againErr := s.completeTurn(t.ctx, payload, toLLMMessages(insistOnAdult(fitted), t.p.pictures), tools, mode)
+			again, _, againErr := s.completeTurn(t.ctx, payload, toLLMMessages(insistOnAdult(fitted), t.p.pictures), tools, mode, shape)
 			if againErr == nil && (strings.TrimSpace(again.Text) != "" || len(again.Calls) > 0) {
+				reply = again
+			}
+		}
+		if round == 0 && shape == shapeStory && storyTooShort(reply.Text) {
+			// The scene came back as a line. Every directive already asks for paragraphs,
+			// and a model that wrote one line anyway has usually fallen into the texting it
+			// does everywhere else, so it is asked once more with that said last.
+			s.log.Info("libby one-shot reply too short; asking again", "model", t.model, "words", len(strings.Fields(reply.Text)))
+			again, _, againErr := s.completeTurn(t.ctx, payload, toLLMMessages(insistOnStory(fitted), t.p.pictures), tools, mode, shape)
+			if againErr == nil && len(strings.Fields(again.Text)) > len(strings.Fields(reply.Text)) {
 				reply = again
 			}
 		}

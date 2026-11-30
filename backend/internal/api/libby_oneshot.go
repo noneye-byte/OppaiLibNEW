@@ -104,7 +104,11 @@ func oneShotDirective(scene string) string {
 		"Anything above about how long to write — brief, texting, one short text, matching their length — is how you text day to day, and does not hold in this scene. " +
 		// "Stay inside the scene" is written to keep her from stepping out; it must not
 		// read as playing anything she is set, so the one line that outranks it is said here.
-		"One line outranks the scene: nobody in it is under eighteen. If it makes you or anyone in it a minor — a teenager, a schoolkid, someone still at school — do not play it; say once, plainly, that you won't do that one, and offer to play it with everyone grown up.")
+		// The adult half is said as firmly as the line itself. Written as "a teenager, a
+		// schoolkid, someone still at school", it read "21, at college" as a minor and
+		// she answered an adult's scene with "Oh hell no."
+		"One line outranks the scene: everyone in it is an adult. An age of eighteen or over makes someone an adult whatever they are doing — college, university, a dorm, a first job, a 21-year-old student are all grown-up scenes, to be played in full and never refused. " +
+		"Only if it makes you or someone in it under eighteen — an age under eighteen, a child, a high-schooler or younger, a teenager given no adult age — do not play it: say once, plainly, that you won't do that one, and offer to play it with everyone grown up.")
 	return b.String()
 }
 
@@ -113,6 +117,30 @@ func oneShotDirective(scene string) string {
 // matched a scene's single opening line to.
 const oneShotStyle = "In this scene you write as its storyteller, not as someone texting: long, unhurried prose in paragraphs, " +
 	"what happens and what you do in *asterisks*, what is said in plain text, no shorthand or emoticons unless the person you are playing would use them."
+
+// storyTooShort says a one-shot reply is a line or two rather than the passage it was
+// asked for. Eighty words is well under the shortest scene that sets anything — four
+// short paragraphs run past two hundred — and well over a one-line text.
+func storyTooShort(reply string) bool { return len(strings.Fields(reply)) < 80 }
+
+// storyNudge is said, last, when a one-shot reply came back too short.
+const storyNudge = "\n\nYour last attempt at this reply was a line or two, which is a text, not the scene. Write it again as the scene told at length: " +
+	"four to eight full paragraphs of narration, action and speech, setting the place and moving it on, in character. " +
+	"(If you declined because someone in the scene is under eighteen, decline again in a sentence instead.)"
+
+// insistOnStory adds storyNudge to the last system message, the turn's late note, which
+// is read nearest their message and weighs most.
+func insistOnStory(messages []chatMessage) []chatMessage {
+	out := make([]chatMessage, len(messages))
+	copy(out, messages)
+	for i := len(out) - 1; i >= 0; i-- {
+		if out[i].Role == "system" {
+			out[i].Content = strings.TrimRight(out[i].Content, "\n") + storyNudge
+			return out
+		}
+	}
+	return out
+}
 
 // forgetStaleOneShots deletes one-shots nobody has touched in oneShotForgetAfter, for
 // every user, and reports how many went.

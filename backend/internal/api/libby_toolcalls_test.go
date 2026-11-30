@@ -82,7 +82,7 @@ func TestToolExchangesBecomeTextForATemplateWithoutTools(t *testing.T) {
 		{Role: "system", Content: "you are her"},
 		{Role: "assistant", Content: "", ToolCalls: []llmToolCall{newToolCall("a", "take_photo", map[string]any{})}},
 		{Role: "tool", Name: "take_photo", ToolCallID: "a", Content: "sent"},
-	}, []llmTool{{Type: "function", Function: llmToolFunction{Name: "take_photo", Description: "d", Parameters: map[string]any{}}}})
+	}, []llmTool{{Type: "function", Function: llmToolFunction{Name: "take_photo", Description: "d", Parameters: map[string]any{}}}}, shapeTexts)
 	for _, m := range msgs {
 		if m.Role == "tool" || len(m.ToolCalls) > 0 {
 			t.Fatalf("a tool-shaped message survived: %+v", m)

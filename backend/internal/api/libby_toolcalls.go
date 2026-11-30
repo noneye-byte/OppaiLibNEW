@@ -339,10 +339,27 @@ func jsonModeSchema(tools []llmTool) map[string]any {
 
 // jsonModeDirective tells a model without tools how to act. The tool list is written
 // out because there is no other channel for it.
-func jsonModeDirective(tools []llmTool) string {
+//
+// It is the last thing she reads before their message, so what it calls messages is
+// what she writes. "Each text you send" was right for texting and wrong for every shape
+// that arrives as one message: a one-shot, told everywhere above to run four to eight
+// paragraphs, still came back as one short string, because the envelope's own words
+// asked for texts. Entries are joined with blank lines, so for those shapes an entry is
+// a paragraph.
+func jsonModeDirective(tools []llmTool, shape replyShape) string {
 	var b strings.Builder
-	b.WriteString("\n\nAnswer with one JSON object and nothing else: {\"messages\": [\"each text you send, in order\"], \"actions\": [{\"tool\": \"<name>\", \"args\": {…}}]}. ")
-	b.WriteString("messages is what you say; actions is what you do, and may be empty. The actions you can take:\n")
+	switch shape {
+	case shapeTexts:
+		b.WriteString("\n\nAnswer with one JSON object and nothing else: {\"messages\": [\"each text you send, in order\"], \"actions\": [{\"tool\": \"<name>\", \"args\": {…}}]}. ")
+		b.WriteString("messages is what you say; ")
+	case shapeStory:
+		b.WriteString("\n\nAnswer with one JSON object and nothing else: {\"messages\": [\"the first paragraph of the scene\", \"the next paragraph\", …], \"actions\": [{\"tool\": \"<name>\", \"args\": {…}}]}. ")
+		b.WriteString("messages is the scene as you tell it, one paragraph an entry, four to eight of them, each several sentences long — never a single short line; ")
+	default:
+		b.WriteString("\n\nAnswer with one JSON object and nothing else: {\"messages\": [\"each paragraph of your reply, in order\"], \"actions\": [{\"tool\": \"<name>\", \"args\": {…}}]}. ")
+		b.WriteString("messages is what you say, as one reply: an entry is a paragraph of it, not a separate text; ")
+	}
+	b.WriteString("actions is what you do, and may be empty. The actions you can take:\n")
 	for _, t := range tools {
 		params, _ := json.Marshal(t.Function.Parameters)
 		b.WriteString("- " + t.Function.Name + ": " + t.Function.Description + " Args schema: " + string(params) + "\n")

@@ -158,8 +158,9 @@ func refusedTools(err error) bool {
 }
 
 // completeTurn runs one round. payload is everything but the messages and tools, which
-// are passed separately because JSON mode rewrites both.
-func (s *Server) completeTurn(ctx context.Context, payload map[string]any, messages []llmMessage, tools []llmTool, mode toolMode) (llmReply, toolMode, error) {
+// are passed separately because JSON mode rewrites both. shape is the reply's, which JSON
+// mode's envelope has to name (jsonModeDirective).
+func (s *Server) completeTurn(ctx context.Context, payload map[string]any, messages []llmMessage, tools []llmTool, mode toolMode, shape replyShape) (llmReply, toolMode, error) {
 	cur := s.settings.Get()
 	model, _ := payload["model"].(string)
 	known := make(map[string]bool, len(tools))
@@ -193,7 +194,7 @@ func (s *Server) completeTurn(ctx context.Context, payload map[string]any, messa
 		rememberToolless(cur.ChatURL, model)
 	}
 	out := cloneMap(payload)
-	out["messages"] = withJSONMode(messages, tools)
+	out["messages"] = withJSONMode(messages, tools, shape)
 	if len(tools) > 0 {
 		// Both, because each backend reads one: llama.cpp and vLLM take the schema,
 		// text-generation-webui ignores it and takes the grammar (jsonModeGrammar). A
@@ -234,9 +235,9 @@ func (s *Server) completeTurn(ctx context.Context, payload map[string]any, messa
 // of the whole conversation, which the backend then read again every time the list
 // moved. The last system message is the turn's late note (fitChatTurnCached), read
 // afresh anyway.
-func withJSONMode(messages []llmMessage, tools []llmTool) []llmMessage {
+func withJSONMode(messages []llmMessage, tools []llmTool, shape replyShape) []llmMessage {
 	out := make([]llmMessage, 0, len(messages))
-	directive := jsonModeDirective(tools)
+	directive := jsonModeDirective(tools, shape)
 	host := -1
 	for i, m := range messages {
 		if _, ok := m.Content.(string); ok && m.Role == "system" {
