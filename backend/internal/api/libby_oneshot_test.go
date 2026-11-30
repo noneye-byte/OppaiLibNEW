@@ -297,3 +297,40 @@ func TestJSONModeAsksForParagraphsWhenTheReplyIsOneMessage(t *testing.T) {
 		t.Fatalf("a one-message reply was asked for texts: %s", d)
 	}
 }
+
+// Her day to day is a chat on a phone with her partner, in her own room, on their clock,
+// with limits of her own; a scene is none of that. Once it is set she is told none of it,
+// is offered nothing that belongs to a chat, and is told she is alone unless it says not.
+func TestASetSceneIsNotAChatOnHerPhone(t *testing.T) {
+	s, token, f := turnServer(t, func(n int, body map[string]any) (int, map[string]any) {
+		if n == 0 {
+			return http.StatusOK, say("set it for me.")
+		}
+		return http.StatusOK, say(longScene)
+	})
+	runTurn(t, s, token, oneShotOpen)
+	runTurn(t, s, token, oneShotSay("You are 21, alone in your dorm, late at night."))
+
+	card := defaultLibbyCard()
+	asking, scene := systemPrompt(f.chats()[0]), systemPrompt(f.chats()[1])
+	chatOnly := []string{"talking through text", "video call", "Stable identity", card.Limits, card.Scenario, card.SystemPrompt, card.Routine, "where they are —"}
+	for _, line := range chatOnly {
+		if !strings.Contains(asking, line) {
+			t.Fatalf("asking for the scene lost %q, which is still her chat", line)
+		}
+		if strings.Contains(scene, line) {
+			t.Fatalf("the scene was told %q", line)
+		}
+	}
+	for _, line := range []string{"nobody in it is texting or on a phone", "You are alone unless the scene puts someone with you", "Nothing is off limits in it", "everyone in it is an adult"} {
+		if !strings.Contains(scene, line) {
+			t.Fatalf("the scene was not told %q", line)
+		}
+	}
+	for _, name := range toolNames(f.chats()[1]) {
+		switch name {
+		case toolReact, toolReplyTo, toolCall, toolVoiceNote, toolPlanScene, toolSendSticker, toolSendSaved:
+			t.Fatalf("a scene offered %s, which belongs to a chat", name)
+		}
+	}
+}

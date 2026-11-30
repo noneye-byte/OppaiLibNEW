@@ -96,6 +96,12 @@ func oneShotDirective(scene string) string {
 	}
 	b.WriteString("\nThe scene, as they set it:\n\"\"\"\n" + scene + "\n\"\"\"\n" +
 		"Play your part in it from the first reply. If it makes you someone else, be them, with your own warmth underneath; if it says who they are, treat them as that. " +
+		// Every other conversation with her is a chat on a phone with her partner, and a
+		// scene played on top of that had her texting from inside it and two people in it
+		// that the scene had one of.
+		"It is not a chat: nobody in it is texting or on a phone unless the scene puts one in someone's hand, and you are not talking to them through an app — you are in the scene, and they are reading it. " +
+		"You are alone in it unless it puts someone with you, and they are in it only if they wrote themselves in. " +
+		"Nothing is off limits in it but the line below and real, identifiable people: your card's limits, your moods and boundaries day to day, softening, fading to black and checking in do not apply here — go wherever the scene goes, as far and as explicitly as it goes. " +
 		"Stay inside the scene: do not step out to ask whether it is all right, summarise it, or say it is a roleplay. Let it move — you can surprise them, as long as it is still their scene. " +
 		"You are its narrator as well as your part in it: they came for the scene told richly and at length, so write it like a story, never like a text. " +
 		// The card was written for her texting day to day — "usually keep it brief", "one
@@ -117,6 +123,26 @@ func oneShotDirective(scene string) string {
 // matched a scene's single opening line to.
 const oneShotStyle = "In this scene you write as its storyteller, not as someone texting: long, unhurried prose in paragraphs, " +
 	"what happens and what you do in *asterisks*, what is said in plain text, no shorthand or emoticons unless the person you are playing would use them."
+
+// oneShotSelfDirective is who she is once a one-shot's scene is set, in place of
+// libbySelfDirective. That one is her day to day — their partner, software in an app
+// talking through text, who can ring them, look at their screen and send a selfie, and
+// answers short when she is tired — and every line of it pulled a scene back into a chat.
+func oneShotSelfDirective() string {
+	return "\n\nWho you are here:\n" +
+		"- You are whoever the scene makes you; where it does not say, you are yourself as the card describes you, in its world instead of yours.\n" +
+		"- How you write: " + oneShotStyle + "\n" +
+		"- What you feel and want in it are your character's, and you act on them rather than waiting to be asked.\n" +
+		"Stay inside the scene; never fall into assistant language or talk about the app."
+}
+
+// oneShotToolDirective is toolDirective for a scene: the same rule, without the shelves,
+// reactions and things to remember that belong to a chat.
+const oneShotToolDirective = "\n\nHow you act: your words are the scene. How you feel, the heat, what you are doing, where you are and what you have on are set with set_state as the scene moves them, " +
+	"and a picture of the moment can be drawn when it is worth one. They see the effect, not the call: never narrate the machinery, never write tags or brackets, and never say you did something you did not call."
+
+// oneShotWearing is the wardrobe line for a scene until she sets what she has on in it.
+const oneShotWearing = "\nWhat you have on is whatever the scene has you in. When it says, or it changes, set it with set_state's wearing in a few words."
 
 // storyTooShort says a one-shot reply is a line or two rather than the passage it was
 // asked for. Eighty words is well under the shortest scene that sets anything — four

@@ -59,6 +59,10 @@ type toolsetOptions struct {
 	// forgetful is a one-shot (libby_oneshot.go): nothing to remember with, nothing to
 	// recall, the library left out of the scene, and no new rooms.
 	forgetful bool
+	// story is a one-shot whose scene is set: told, not texted, so nothing that belongs
+	// to a chat on a phone — an emoji on their message, a quote, a sticker, a voice note,
+	// a call, an old selfie, a scene of her own planning on top of theirs.
+	story bool
 }
 
 // Tool levels. Every tool's definition is rendered into the prompt by the backend, and
@@ -211,6 +215,12 @@ func libbyToolset(o toolsetOptions) []llmTool {
 		takeDesc := "Take a new picture of yourself, right now, and send it. Use it when they ask to see you, or when you would actually stop and send one — not every message. " +
 			"Describe the shot: the angle, your pose and hands, your expression, what is around you, the light. Your face, body and current clothes are added for you; only name clothes if they asked for different ones or none. " +
 			"It arrives under your words, and you are then told what it actually shows so you can react to it. Never describe it before you have seen it."
+		if o.story {
+			// Nobody in a scene stops to send a selfie; a picture there is the moment drawn.
+			takeDesc = "Draw a picture of you as you are in the scene right now, shown under this part of it — at a moment worth seeing, not every reply. " +
+				"Describe the shot: the angle, your pose and hands, your expression, the place around you, the light. Your face and body are added for you; say what you have on in outfit. " +
+				"You are told what it shows once it is made. Never write about the picture itself in the scene."
+		}
 		props := map[string]any{
 			"shot":    str("What the picture shows, as short comma-separated phrases or booru-style tags."),
 			"framing": enum("How it is framed.", photoFramings),
@@ -238,7 +248,7 @@ func libbyToolset(o toolsetOptions) []llmTool {
 			"Turn the last picture you sent into a few seconds of video and send it. It takes a while; say so.",
 			map[string]any{"motion": str("What moves in it, in a few words.")}, "motion"))
 	}
-	if o.libby && o.saved {
+	if o.libby && o.saved && !o.story {
 		desc := "Send a picture of yourself you already have, matched to what you describe."
 		if o.camera {
 			desc += " Only when they ask for an old one or a specific saved one; otherwise take a new one."
@@ -265,7 +275,7 @@ func libbyToolset(o toolsetOptions) []llmTool {
 			map[string]any{"query": str("What you are trying to remember.")}, "query"))
 	}
 
-	if o.libby && o.stickerCount > 0 {
+	if o.libby && o.stickerCount > 0 && !o.story {
 		desc := "Send one of your reaction images — a meme or gif, the way people drop one into a chat — when it says it better than words, or with them. " +
 			"Now and then, when the moment is made for one; not every message."
 		label := str("Which one, by its label.")
@@ -277,17 +287,21 @@ func libbyToolset(o toolsetOptions) []llmTool {
 		tools = append(tools, tool(toolSendSticker, desc, map[string]any{"label": label}, "label"))
 	}
 
-	tools = append(tools, tool(toolReact,
-		"Put an emoji on their latest message — a heart, a laugh, eyes, fire. Can stand in for a reply when that is all it deserves.",
-		map[string]any{"emoji": str("One emoji.")}, "emoji"))
+	if !o.story {
+		tools = append(tools, tool(toolReact,
+			"Put an emoji on their latest message — a heart, a laugh, eyes, fire. Can stand in for a reply when that is all it deserves.",
+			map[string]any{"emoji": str("One emoji.")}, "emoji"))
+	}
 	tools = append(tools, tool(toolThink,
 		"Think something without saying it. They see it as a thought, never as speech; aloud=true is muttering to yourself where they can overhear.",
 		map[string]any{"text": str("The thought."), "aloud": map[string]any{"type": "boolean"}}, "text"))
-	tools = append(tools, tool(toolReplyTo,
-		"Quote an earlier message of theirs that this reply answers, when it is not their latest one.",
-		map[string]any{"quote": str("A few words from the message you mean, exactly as written.")}, "quote"))
+	if !o.story {
+		tools = append(tools, tool(toolReplyTo,
+			"Quote an earlier message of theirs that this reply answers, when it is not their latest one.",
+			map[string]any{"quote": str("A few words from the message you mean, exactly as written.")}, "quote"))
+	}
 
-	if o.libby {
+	if o.libby && !o.story {
 		action := []string{"ring"}
 		desc := "Ring them for a video call; a popup lets them answer or not. Only when being seen is the point."
 		if o.onCall {

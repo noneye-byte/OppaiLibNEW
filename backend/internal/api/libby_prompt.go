@@ -82,11 +82,23 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 	}
 	userName := strings.TrimSpace(v.ws.Profile.DisplayName)
 	expand := func(text string) string { return expandCardMacros(text, character.Name, userName) }
+	// A one-shot whose scene is set is told as a story rather than texted (libby_oneshot.go),
+	// and most of what follows is her day to day, which the scene is not.
+	forgotten := v.conv.forgotten()
+	storyTold := forgotten && oneShotScene(v.conv) != ""
 	// A card's own fields, and for Libby the ones that tie her to the place: a card
 	// character has no shelves and no habits around the house, as in SillyTavern.
 	routine, tastes := "", ""
-	if isLibby {
+	if isLibby && !storyTold {
 		routine, tastes = expand(character.Routine), expand(character.Tastes)
+	}
+	limits, scenario, instructions := expand(character.Limits), expand(character.Scenario), expand(character.SystemPrompt)
+	if storyTold {
+		// Her limits are how she is with them day to day ("won't be talked into a mood",
+		// "goes quiet or heads off"), the scenario is the two of them talking in the
+		// library, and her instructions say keep it brief and stop for their reply: each
+		// is a line the scene they set was pulled back across.
+		limits, scenario, instructions = "", "", ""
 	}
 	cardFields := []struct{ label, value string }{
 		{"Description", expand(character.Description)},
@@ -95,9 +107,9 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 		{"Kinks and turn-ons", expand(character.Kinks)},
 		{"What you are usually doing around the place", routine},
 		{"Your taste in what is on the shelves", tastes},
-		{"Your own limits", expand(character.Limits)},
-		{"Scenario", expand(character.Scenario)},
-		{"Character instructions", expand(character.SystemPrompt)},
+		{"Your own limits", limits},
+		{"Scenario", scenario},
+		{"Character instructions", instructions},
 	}
 	parts := []string{"Character name: " + character.Name}
 	for _, f := range cardFields {
@@ -111,8 +123,6 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 	//
 	// A one-shot's scene leaves them out: every example is a text a line long, and a model
 	// copies the length of its examples before it reads any instruction about length.
-	forgotten := v.conv.forgotten()
-	storyTold := forgotten && oneShotScene(v.conv) != ""
 	if examples := exampleDialogueDirective(scrubDirectives(expand(character.ExampleDialogue))); examples != "" && !storyTold {
 		parts = append(parts, examples)
 	}
@@ -134,7 +144,13 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 	if isLibby {
 		fmt.Fprintf(&late, "\n\nYou came into this turn looking %s at heat %d of 5; that is where the last one left you, not a setting to hold. Carry it in, then feel what you actually feel now.", v.conv.Emotion, v.conv.Intensity)
 	}
-	late.WriteString(s.wardrobeDirective(character, v.conv.Intensity, in.Outfit, v.conv.Wearing))
+	if storyTold && v.conv.Wearing == "" {
+		// Her wardrobe is what she has on at home tonight; in a scene she is in whatever
+		// the scene has her in, until she sets it.
+		late.WriteString(oneShotWearing)
+	} else {
+		late.WriteString(s.wardrobeDirective(character, v.conv.Intensity, in.Outfit, v.conv.Wearing))
+	}
 	if strings.TrimSpace(character.Kinks) != "" {
 		head += "\nYour kinks are what you actually want, not a list to recite or announce. " +
 			"Let them show in what you notice, what you steer towards, and what you ask for. " +
@@ -169,11 +185,11 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 	}
 	p.limits = map[string]bool{}
 	if isLibby {
-		self := character
 		if storyTold {
-			self.Style = oneShotStyle
+			head += oneShotSelfDirective()
+		} else {
+			head += s.libbySelfDirective(cur, character)
 		}
-		head += s.libbySelfDirective(cur, self)
 		s.chatMu.Lock()
 		store, _ := s.readLibbyMemory(v.userID)
 		p.limits = activityLimits(store)
@@ -185,7 +201,11 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 		// Who she is stays in a one-shot, and so do the limits read above, which are
 		// theirs; what she knows of them, their history and the other conversations stay
 		// out of a scene that is its own thing.
-		addStable("who she is", rankSelfFacts, selfPromptBlock(store))
+		if !storyTold {
+			// What she has settled about herself is her life with them — missing them,
+			// teasing them about compliments — which the scene leaves outside.
+			addStable("who she is", rankSelfFacts, selfPromptBlock(store))
+		}
 		if !forgotten {
 			addStable("what she remembers about you", rankMemoryList, memoryPromptBlock(store))
 			addStable("her own wants", rankWantsList, wantsPromptBlock(wants))
@@ -217,10 +237,10 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 			}
 		}
 		// What their ratings say they like in her pictures, for the shots she frames.
-		if liked := likedTags(v.ws.SendWeights, 8); len(liked) > 0 && cur.ImageGenEnabled {
+		if liked := likedTags(v.ws.SendWeights, 8); len(liked) > 0 && cur.ImageGenEnabled && !storyTold {
 			addDeferred("what they love in your pictures", rankPhotoCatalogue, "\n\nIn the pictures of you they have loved: "+strings.Join(liked, ", ")+". Lean that way when you frame one, without copying it.", signals.photo || v.conv.Intensity >= 3)
 		}
-		if !cur.ImageGenEnabled {
+		if !cur.ImageGenEnabled && !storyTold {
 			addDeferred("her photos", rankPhotoCatalogue, "\n\n"+photoCatalogue(v.ws, character.ID, p.sentImgs, p.selfPics, p.sentLib, v.latestUser, ""), signals.photo || v.conv.Intensity >= 3)
 		}
 		add("a scene she planned", rankActivity, scenePromptBlock(v.conv.Scene))
@@ -229,7 +249,7 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 	// The screen, a shared link and shared shelves are the library's, and a card
 	// character has no part in the library: only Libby is told about them.
 	viewing := ""
-	if isLibby {
+	if isLibby && !storyTold {
 		viewing = s.viewingDirective(ctx, in.Viewing, in.Mode, v.conv.Intensity, isLibby, v.userID)
 		late.WriteString(callPromptBlock(in.Call) + viewing)
 		if in.Link != "" {
@@ -276,10 +296,12 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 	// every turn — how links are written, how she acts — goes up into head instead.
 	var tail strings.Builder
 	tail.WriteString(late.String())
-	if isLibby {
+	if isLibby && storyTold {
+		head += oneShotToolDirective
+	} else if isLibby {
 		head += "\n\n" + linkDirective + toolDirective
 	}
-	if isLibby {
+	if isLibby && !storyTold {
 		addDeferred("what she is doing", rankActivity, "\n\n"+activityToolDirective(v.conv.Intensity, v.conv.Activity, p.limits), true)
 		addDeferred("where she is", rankActivity, "\n\n"+placeToolDirective(p.rooms, v.conv.Background, canCamera && !forgotten),
 			in.Call || signals.place || v.conv.Intensity >= 3 || v.conv.Background == "")
@@ -295,6 +317,8 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 		// Hers only: a card's scenario has its own clock, and a tavern keeper told it is
 		// Friday night in October has been pulled out of her world.
 		tail.WriteString(clockDirective(v.now))
+	}
+	if isLibby {
 		// Her face and heat are hers: a card character's expression is read off the reply
 		// afterwards, the way SillyTavern's expressions are (chat_expressions.go).
 		tail.WriteString(moodPromptBlock(v.books.moods, v.conv.Emotion))
@@ -386,6 +410,7 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 		scene:      v.conv.Scene != nil,
 		level:      toolLevelFor(limit),
 		forgetful:  forgotten,
+		story:      storyTold,
 	}
 	if canCamera && isLibby {
 		p.tools.loras = cur.LibbyCameraLoras

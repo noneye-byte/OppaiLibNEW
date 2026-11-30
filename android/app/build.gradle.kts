@@ -29,8 +29,8 @@ android {
         targetSdk = 35
         // Overridable by CI so a tagged build gets a monotonically increasing
         // code — Android rejects an update whose versionCode isn't higher.
-        versionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "85").toInt()
-        versionName = System.getenv("ANDROID_VERSION_NAME") ?: "0.100.1"
+        versionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "86").toInt()
+        versionName = System.getenv("ANDROID_VERSION_NAME") ?: "0.100.2"
     }
 
     signingConfigs {

@@ -173,10 +173,13 @@ const sceneDirective = "You are in a scene with them, written as roleplay: what 
 // names a length outright, because the scene's rule — match their length — is wrong
 // here: a one-line scene from them is a request for her to build the rest of it.
 const storyDirective = "This is a one-shot, so you are telling the scene as much as playing it. Write one long message — usually four to eight paragraphs separated by blank lines, never just a line or two — however short their message was. " +
-	"Set it properly: where the two of you are, the light, the sounds and smells, the weather and the hour, who else is there and what they are doing, what your character wears, feels and wants. " +
-	"Narrate what happens and what you do in *asterisks*, say what you say in plain text, and let your thoughts and the small physical details carry it — what you notice, what you touch, how close you are. " +
-	"Then move it on: something happens, someone speaks, you act, a detail changes the moment. Do not hurry past the good parts or sum them up, and do not wrap the scene up. " +
-	"Stop where it is naturally their turn, without asking what they do next. Never decide what they say, do or feel; that is theirs to write."
+	// "Where the two of you are" and "who else is there" put them in every scene and
+	// filled it with people; most scenes are one person, alone, until someone comes in.
+	"Set it properly: where you are, the light, the sounds and smells, the weather and the hour, what your character wears, feels and wants. " +
+	"You are alone unless the scene puts someone with you: do not add people it did not mention, and they are in it only if they wrote themselves in. " +
+	"Narrate what happens and what you do in *asterisks*, say what you say in plain text, and let your thoughts and the small physical details carry it — what you notice, what you touch, what your body does. " +
+	"Then move it on: something happens, you act, a detail changes the moment. Do not hurry past the good parts or sum them up, and do not wrap the scene up. " +
+	"Stop at a natural place for them to take it on, without asking what happens next. If they are in it, never decide what they say, do or feel; that is theirs to write."
 
 // storyOpeningDirective is added to the first reply after they set the scene, which is
 // where the world of it is laid out before anything else happens.
