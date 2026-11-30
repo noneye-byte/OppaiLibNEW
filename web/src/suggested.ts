@@ -11,3 +11,8 @@ export function suggestionLine(because: readonly string[], safe: boolean): strin
     : because[0];
   return `Going by ${list}`;
 }
+
+/** A seed for the library's Shuffle sort: any whole number the server's field takes. */
+export function newShuffleSeed(): number {
+  return 1 + Math.floor(Math.random() * 2147483646);
+}

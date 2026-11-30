@@ -738,7 +738,10 @@ export class OppaiChat extends LitElement {
     .icon-btn:disabled { opacity:.4; cursor:default; }
 
     /* ── the chat list ───────────────────────────────────────────────────── */
-    .side { min-width:0; display:flex; flex-direction:column; background:var(--side); border-right:1px solid var(--line); }
+    /* min-height:0, or the grid row grows to the pane's content: the New chat roster —
+       friends, Play, Add someone, the drop zone — outgrew the screen, .client clipped
+       it, and .friends never had a height to scroll inside. */
+    .side { min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--side); border-right:1px solid var(--line); }
     .side-head { min-height:var(--bar); flex:0 0 var(--bar); display:flex; align-items:center; gap:4px; padding:0 8px 0 18px; }
     .side-head h1 { flex:1; min-width:0; margin:0; font-size:22px; font-weight:750; letter-spacing:-.01em; }
     .me-avatar { width:34px; height:34px; flex:0 0 34px; border-radius:50%; overflow:hidden; display:grid; place-items:center; font-size:12px; }

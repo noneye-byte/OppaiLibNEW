@@ -175,3 +175,34 @@ func TestAOneShotLeftAloneIsForgotten(t *testing.T) {
 }
 
 func jsonOf(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+// A one-shot is a story told, not a chat: however short their line, she is told to write
+// the scene out at length and given the room to, and the first page lays out the world.
+func TestAOneShotIsToldAtLengthHoweverShortTheirLine(t *testing.T) {
+	s, token, f := turnServer(t, func(n int, body map[string]any) (int, map[string]any) {
+		return http.StatusOK, say("set it for me.")
+	})
+	runTurn(t, s, token, oneShotOpen)
+	runTurn(t, s, token, oneShotSay("a lighthouse in a storm"))
+	runTurn(t, s, token, oneShotSay("ok"))
+
+	opening, later := f.chats()[1], f.chats()[2]
+	for _, body := range []map[string]any{opening, later} {
+		if !strings.Contains(systemPrompt(body), storyDirective) {
+			t.Fatalf("not told to tell it at length: %s", systemPrompt(body))
+		}
+		casual := samplingPresets[taskCasual].MaxTokens
+		if got := intFromAny(body["max_tokens"]); got <= samplingPresets[taskCreative].MaxTokens || got <= casual {
+			t.Fatalf("max_tokens = %d, no more room than a chat", got)
+		}
+	}
+	if !strings.Contains(systemPrompt(opening), storyOpeningDirective) {
+		t.Fatal("the scene's first reply was not told to open it")
+	}
+	if strings.Contains(systemPrompt(later), storyOpeningDirective) {
+		t.Fatal("a later reply was told to open the scene again")
+	}
+	if strings.Contains(systemPrompt(f.chats()[0]), storyDirective) {
+		t.Fatal("asking for the scene is not the scene")
+	}
+}

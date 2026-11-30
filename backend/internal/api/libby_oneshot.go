@@ -73,6 +73,18 @@ func oneShotScene(c chatConversation) string {
 	return ""
 }
 
+// oneShotOpening says this turn answers the scene itself: theirs is the only message
+// they have written, so what she writes now is the scene's first page.
+func oneShotOpening(c chatConversation) bool {
+	written := 0
+	for _, m := range c.Messages {
+		if m.Role == "user" && m.Thought == "" && strings.TrimSpace(m.Content) != "" {
+			written++
+		}
+	}
+	return written == 1
+}
+
 // oneShotDirective is the head of a one-shot's prompt: what it is and, once they have
 // said, the scene. It goes in head because it holds still for the whole of one.
 func oneShotDirective(scene string) string {
@@ -84,7 +96,8 @@ func oneShotDirective(scene string) string {
 	}
 	b.WriteString("\nThe scene, as they set it:\n\"\"\"\n" + scene + "\n\"\"\"\n" +
 		"Play your part in it from the first reply. If it makes you someone else, be them, with your own warmth underneath; if it says who they are, treat them as that. " +
-		"Stay inside the scene: do not step out to ask whether it is all right, summarise it, or say it is a roleplay. Let it move — you can surprise them, as long as it is still their scene.")
+		"Stay inside the scene: do not step out to ask whether it is all right, summarise it, or say it is a roleplay. Let it move — you can surprise them, as long as it is still their scene. " +
+		"You are its narrator as well as your part in it: they came for the scene told richly and at length, so write it like a story, never like a text.")
 	return b.String()
 }
 

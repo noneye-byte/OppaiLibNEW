@@ -26,6 +26,10 @@ import (
 //     register, a beat or a few paragraphs, as long as theirs was.
 //   - detail: they asked for the scene written out in full. The long scene of
 //     chat_detail.go, only when there is a scene for it to be.
+//   - story:  a one-shot under way (libby_oneshot.go). They set a scene to be told,
+//     not texted about, so every reply is a long passage of it, narrated and acted.
+//     Read as "texts" like any other conversation, a one-shot came back as a couple
+//     of lines that set nothing.
 //
 // Everything but texts is one message: not split into bubbles, not cut at a count.
 
@@ -36,6 +40,7 @@ const (
 	shapeAnswer
 	shapeScene
 	shapeDetail
+	shapeStory
 )
 
 func (r replyShape) String() string {
@@ -46,6 +51,8 @@ func (r replyShape) String() string {
 		return "scene"
 	case shapeDetail:
 		return "detail"
+	case shapeStory:
+		return "story"
 	}
 	return "texts"
 }
@@ -63,6 +70,9 @@ type shapeInput struct {
 	// mode is the conversation's stored mode; intensity its heat, 1 to 5.
 	mode      string
 	intensity int
+	// oneShot is a one-shot whose scene has been set. Not while she is still asking
+	// for it: that opener is a line or two, like any question.
+	oneShot bool
 }
 
 var (
@@ -116,6 +126,9 @@ func readReplyShape(in shapeInput) replyShape {
 		// message said — the count for these is already one or two.
 		return shapeTexts
 	}
+	if in.oneShot {
+		return shapeStory
+	}
 	inScene := hasAction(in.latest) || (hasAction(in.previous) && hasAction(in.herLast)) || in.mode == "roleplay"
 	if detailAsked(in.latest) {
 		if inScene || in.intensity >= 3 || in.mode == "horny" || sceneAsk.MatchString(in.latest) {
@@ -156,6 +169,19 @@ const sceneDirective = "You are in a scene with them, written as roleplay: what 
 	"Answer in that register as one message, in the first person and the present tense. Take the scene one step on from what they just did — react to it, do something, say something — and match their length: a line of action gets a short beat back, a paragraph gets a paragraph or two. " +
 	"Stay in the moment rather than skipping ahead or summing up. Never decide what they say or do — that is theirs to write."
 
+// storyDirective is the shape of every reply in a one-shot once the scene is set. It
+// names a length outright, because the scene's rule — match their length — is wrong
+// here: a one-line scene from them is a request for her to build the rest of it.
+const storyDirective = "This is a one-shot, so you are telling the scene as much as playing it. Write one long message — usually four to eight paragraphs separated by blank lines, never just a line or two — however short their message was. " +
+	"Set it properly: where the two of you are, the light, the sounds and smells, the weather and the hour, who else is there and what they are doing, what your character wears, feels and wants. " +
+	"Narrate what happens and what you do in *asterisks*, say what you say in plain text, and let your thoughts and the small physical details carry it — what you notice, what you touch, how close you are. " +
+	"Then move it on: something happens, someone speaks, you act, a detail changes the moment. Do not hurry past the good parts or sum them up, and do not wrap the scene up. " +
+	"Stop where it is naturally their turn, without asking what they do next. Never decide what they say, do or feel; that is theirs to write."
+
+// storyOpeningDirective is added to the first reply after they set the scene, which is
+// where the world of it is laid out before anything else happens.
+const storyOpeningDirective = " This is the first reply of the scene: open it the way a story opens — establish the place and the moment in rich, specific detail, and who you are in it, before the first thing happens."
+
 // shapeDirective is what the turn is told about its shape. texts is the drawn count, read
 // only for shapeTexts. Libby only: a card character always answers in one message and
 // is told so by the card and chat_detail.go.
@@ -163,6 +189,8 @@ func shapeDirective(shape replyShape, latest string, texts int) string {
 	switch shape {
 	case shapeDetail:
 		return detailDirective
+	case shapeStory:
+		return storyDirective
 	case shapeScene:
 		return sceneDirective
 	case shapeAnswer:

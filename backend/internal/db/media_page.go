@@ -34,7 +34,40 @@ const (
 	SortOldest  MediaSort = "oldest"
 	SortRating  MediaSort = "rating"
 	SortLargest MediaSort = "largest"
+	// SortShuffle is a random order that holds still for one seed, so page two of a
+	// shuffle is the rest of the same shuffle rather than a fresh one that repeats
+	// half of page one. The client picks the seed; a new seed is a reshuffle.
+	SortShuffle MediaSort = "shuffle"
+	// SortForYou is best for your taste first. It is worked out from the tags in the
+	// library index, not in SQL, so the API layer answers it (media_feed.go); here
+	// it only has to be a name, and falls back to newest if it ever reaches a query.
+	SortForYou MediaSort = "foryou"
 )
+
+// shuffleMul and shuffleMod are the shuffle's hash: a multiply into a prime field,
+// then a square, because a multiply alone orders ids by a fixed stride and reads as a
+// pattern rather than a shuffle. Everything stays inside int64 for ids into the
+// billions, which is what lets SQLite and Go compute the same key.
+const (
+	shuffleMul = 1103515245
+	shuffleMod = 2147483647
+)
+
+// ShuffleKey is where an id falls in the shuffle for a seed, exactly as the SQL
+// ORDER BY computes it, so a searched shuffle and a listed one agree.
+func ShuffleKey(id, seed int64) int64 {
+	seed = ShuffleSeed(seed)
+	k := (id*shuffleMul + seed) % shuffleMod
+	return (k*k + seed) % shuffleMod
+}
+
+// ShuffleSeed brings a client's seed into the field.
+func ShuffleSeed(seed int64) int64 {
+	if seed < 0 {
+		seed = -seed
+	}
+	return seed % shuffleMod
+}
 
 // orderBy is the ORDER BY for a sort. Every one ends in a unique column so paging
 // is stable: two rows with the same rating must not be able to swap places between
@@ -64,9 +97,24 @@ func ParseMediaSort(s string) MediaSort {
 		return SortRating
 	case SortLargest:
 		return SortLargest
+	case SortShuffle:
+		return SortShuffle
+	case SortForYou:
+		return SortForYou
 	default:
 		return SortNewest
 	}
+}
+
+// order is the ORDER BY for a filter: its sort, with the seed a shuffle needs. The
+// seed is an integer the server parsed, written into the clause as a number.
+func (f MediaFilter) order() string {
+	if f.Sort == SortShuffle {
+		seed := ShuffleSeed(f.Seed)
+		k := fmt.Sprintf("((id * %d + %d) %% %d)", shuffleMul, seed, shuffleMod)
+		return fmt.Sprintf("((%s * %s + %d) %% %d), id", k, k, seed, shuffleMod)
+	}
+	return f.Sort.orderBy()
 }
 
 // MediaFilter is everything a library query can narrow on in SQL.
@@ -79,6 +127,8 @@ type MediaFilter struct {
 	// sort by rating answers only for the first screenful.
 	MinRating int
 	Sort      MediaSort
+	// Seed is the shuffle's, read only when Sort is SortShuffle.
+	Seed int64
 }
 
 // where builds the shared WHERE clause, so the count and the page can never
@@ -150,7 +200,7 @@ func (d *DB) MediaPage(ctx context.Context, f MediaFilter, limit, offset int) ([
 	args = append(args, limit, offset)
 	rows, err := d.sql.QueryContext(ctx,
 		`SELECT `+mediaColumns+` FROM media`+where+
-			` ORDER BY `+f.Sort.orderBy()+` LIMIT ? OFFSET ?`, args...)
+			` ORDER BY `+f.order()+` LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, err
 	}

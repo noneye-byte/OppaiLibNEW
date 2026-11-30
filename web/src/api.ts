@@ -256,7 +256,7 @@ export const MEDIA_PAGE_SIZE = 60;
 
 /** The orders the library can be asked for. No title sort: titles are encrypted, so
  *  the server cannot order by one — see db.MediaSort. */
-export type MediaSort = "newest" | "oldest" | "rating" | "largest";
+export type MediaSort = "newest" | "oldest" | "rating" | "largest" | "shuffle" | "foryou";
 
 /** One library query. Everything is optional; the empty query is "the newest page of
  *  everything". */
@@ -270,6 +270,8 @@ export interface MediaQuery {
   /** Rated at least this many stars (1–5); absent or 0 keeps everything. */
   minRating?: number;
   sort?: MediaSort;
+  /** The shuffle's seed: one seed is one order, page after page. */
+  seed?: number;
   limit?: number;
   offset?: number;
   /** Cancels this page when the query it belongs to has been superseded. */
@@ -3334,6 +3336,7 @@ export const api = {
     if (query.favorite) q.set("favorite", "1");
     if (query.minRating) q.set("minRating", String(query.minRating));
     if (query.sort && query.sort !== "newest") q.set("sort", query.sort);
+    if (query.sort === "shuffle" && query.seed) q.set("seed", String(query.seed));
     q.set("limit", String(query.limit ?? MEDIA_PAGE_SIZE));
     q.set("offset", String(query.offset ?? 0));
     return request<MediaPage>(`/api/media?${q}`, { signal: query.signal });
@@ -3417,6 +3420,13 @@ export const api = {
   suggestedMedia: (seen: number[], signal?: AbortSignal) =>
     request<{ items: Media[]; because: string[] }>(
       `/api/media/suggested${seen.length ? `?seen=${seen.join(",")}` : ""}`, { signal }),
+  /** More like one item: what shares what is distinctive about it, closest first. */
+  similarMedia: (id: number, limit = 12, signal?: AbortSignal) =>
+    request<{ items: Media[]; because: string[] }>(`/api/media/${id}/similar?limit=${limit}`, { signal }),
+  /** Home's Rediscover row: loved a while ago, not opened lately. */
+  rediscoverMedia: (seen: number[], signal?: AbortSignal) =>
+    request<{ items: Media[] }>(
+      `/api/media/rediscover${seen.length ? `?seen=${seen.join(",")}` : ""}`, { signal }),
   getMedia: (id: number) => request<Media>(`/api/media/${id}`),
   // <img>/<video> can't set headers; auth rides on the HttpOnly session cookie
   // set at login (same-origin request).

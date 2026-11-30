@@ -142,7 +142,8 @@ func (s *Server) ingestBlob(ctx context.Context, src io.Reader, meta ingestMeta)
 //	favorite=1       favourites only
 //	minRating=4      rated four stars or more
 //	q=blue hair      words that must all match a title, note or tag
-//	sort=newest      newest (default) | oldest | rating | largest
+//	sort=newest      newest (default) | oldest | rating | largest | shuffle | foryou
+//	seed=123         the shuffle's seed: the same seed is the same order, page to page
 //	limit / offset   the page, limit capped at 200
 //
 // The response carries `total`, which is what makes paging possible for the client:
@@ -171,15 +172,29 @@ func (s *Server) handleListMedia(w http.ResponseWriter, r *http.Request) {
 		MinRating:    minRating,
 		Sort:         db.ParseMediaSort(q.Get("sort")),
 	}
+	filter.Seed, _ = strconv.ParseInt(q.Get("seed"), 10, 64)
+	// For you is read off the user, so it needs them; see media_feed.go.
+	var forYou *suggestAsk
+	if filter.Sort == db.SortForYou {
+		if u, ok := s.chatUser(r); ok {
+			if ask, err := s.suggestAskFor(ctx, u.ID, nil); err == nil {
+				forYou = &ask
+			}
+		}
+		if forYou == nil {
+			filter.Sort = db.SortNewest
+		}
+	}
 
 	var (
 		rows  []*db.MediaRow
 		total int
 		err   error
 	)
-	if terms := searchTerms(q.Get("q")); len(terms) > 0 {
+	if terms := searchTerms(q.Get("q")); len(terms) > 0 || librarySortNeedsIndex(filter.Sort) {
 		// Ciphertext cannot be matched in SQL, so a query goes to the in-memory index
-		// and comes back as the ids on this page. See media_search.go.
+		// and comes back as the ids on this page. See media_search.go. So does For you,
+		// which is worked out from the index's tags.
 		var ids []int64
 		ids, total = s.searchLibraryPage(ctx, librarySearch{
 			terms:        terms,
@@ -188,6 +203,8 @@ func (s *Server) handleListMedia(w http.ResponseWriter, r *http.Request) {
 			tag:          filter.Tag,
 			minRating:    filter.MinRating,
 			sort:         filter.Sort,
+			seed:         filter.Seed,
+			forYou:       forYou,
 		}, limit, offset)
 		rows, err = s.db.MediaByIDs(ctx, ids)
 	} else {

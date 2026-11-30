@@ -355,7 +355,11 @@ func containsAny(s string, needles []string) bool {
 // already two systems deciding one number; a third would make the chosen values impossible
 // to reason about from the outside, which is exactly what the copyable log below is for.
 func tuneSampling(in chatRequest, latestUser string, tier modelTier) (chatTask, samplingPreset) {
-	task := classifyChatTask(in, latestUser)
+	return tuneSamplingFor(classifyChatTask(in, latestUser), in, tier)
+}
+
+// tuneSamplingFor is tuneSampling for a task already decided.
+func tuneSamplingFor(task chatTask, in chatRequest, tier modelTier) (chatTask, samplingPreset) {
 	preset, known := samplingPresets[task]
 	if !known {
 		task, preset = taskCasual, samplingPresets[taskCasual]
@@ -384,6 +388,16 @@ func tuneSampling(in chatRequest, latestUser string, tier modelTier) (chatTask, 
 		}
 		preset.RepetitionRange += 512
 	}
+	preset.clamp(tier)
+	return task, preset
+}
+
+// storySampling is a one-shot's: the creative preset, with half again its allowance.
+// Asked for four to eight paragraphs, a reply held to the scene's cap stopped in the
+// middle of the third, and a cut-off reply also loses the tool calls written after it.
+func storySampling(in chatRequest, tier modelTier) (chatTask, samplingPreset) {
+	task, preset := tuneSamplingFor(taskCreative, in, tier)
+	preset.MaxTokens = preset.MaxTokens * 3 / 2
 	preset.clamp(tier)
 	return task, preset
 }

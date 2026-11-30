@@ -107,7 +107,11 @@ func (t *turnRun) run() error {
 		shape = readReplyShape(shapeInput{
 			task: task, latest: v.latestUser, previous: v.prevUser, herLast: lastAssistantText(v.in.Messages),
 			mode: v.in.Mode, intensity: v.conv.Intensity,
+			oneShot: v.conv.forgotten() && oneShotScene(v.conv) != "",
 		})
+	}
+	if shape == shapeStory {
+		task, preset = storySampling(v.in, tier)
 	}
 	detailed := shape.oneMessage() || !t.isLibby
 	texts := textsForTurn(task, v.latestUser, rollTexts())
@@ -116,6 +120,9 @@ func (t *turnRun) run() error {
 	}
 	if t.isLibby {
 		t.p.tail += "\n\n" + shapeDirective(shape, v.latestUser, texts)
+		if shape == shapeStory && oneShotOpening(v.conv) {
+			t.p.tail += storyOpeningDirective
+		}
 	}
 	// A card character gets no tools. Its whole set was a mood, a reaction, a thought and
 	// a quote — Libby's machinery, not a card's — and offering any tool put a backend

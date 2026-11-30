@@ -430,6 +430,8 @@ func (s *Server) Handler() http.Handler {
 	// paging through them. See handleMediaStats.
 	mux.HandleFunc("GET /api/media/stats", s.requireAuth(s.handleMediaStats))
 	mux.HandleFunc("GET /api/media/suggested", s.requireAuth(s.handleSuggestedMedia))
+	mux.HandleFunc("GET /api/media/rediscover", s.requireAuth(s.handleRediscoverMedia))
+	mux.HandleFunc("GET /api/media/{id}/similar", s.requireAuth(s.handleSimilarMedia))
 	// The filter chips' tags, most-used first. See handleTopTags.
 	mux.HandleFunc("GET /api/tags/top", s.requireAuth(s.handleTopTags))
 	mux.HandleFunc("POST /api/media", s.requireAuth(s.handleUploadMedia))

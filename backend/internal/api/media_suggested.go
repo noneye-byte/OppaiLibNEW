@@ -92,6 +92,9 @@ type suggestAsk struct {
 	taste          libbyTaste         // hers: a nudge, as on her shelf
 	weights        map[string]float64 // the user's: "never" keeps an item out
 	pick           func(total float64) float64
+	// allKinds reads taste off every kind, not only the row's pictures and videos: the
+	// For-you sort orders a Games or Comics screen too (media_feed.go).
+	allKinds bool
 }
 
 // suggestSkipTag is a tag that says nothing about taste: every picture of her has it.
@@ -110,66 +113,10 @@ func tagShareOf(e *libraryEntry, tag string) float64 {
 // most to choose them, for the row to say so. Empty with nothing to go on, because a row
 // of guesses would be Recently added under another name.
 func suggestFrom(entries map[int64]*libraryEntry, ask suggestAsk) ([]int64, []string) {
-	seeds := map[int64]float64{}
-	for _, id := range ask.opened {
-		seeds[id] += seedOpened
-	}
-	for _, id := range ask.marked {
-		seeds[id] += seedMarked
-	}
-	seen := make(map[int64]bool, len(seeds))
-	for id := range seeds {
-		seen[id] = true
-	}
-
-	// How common each tag is, and how much each says about you.
-	shelved := 0
-	common := map[string]int{}
-	lean := map[string]float64{}
-	for id, e := range entries {
-		if suggestGroup(e.link.Kind) == "" {
-			continue
-		}
-		shelved++
-		seed := seeds[id] + seedRating(e.rating)
-		if e.favorite {
-			seed += seedFavorite
-		}
-		if e.favorite || e.rating > 0 {
-			seen[id] = true
-		}
-		for _, tag := range e.tags {
-			common[tag]++
-			if seed != 0 && !suggestSkipTag(tag) {
-				lean[tag] += seed * tagShareOf(e, tag)
-			}
-		}
-	}
-
+	worth, seen := readTasteWords(entries, ask)
 	type scored struct {
 		tag   string
 		score float64
-	}
-	words := make([]scored, 0, len(lean))
-	for tag, l := range lean {
-		share := float64(common[tag]) / float64(shelved)
-		if l <= 0 || share > suggestCommonShare {
-			continue
-		}
-		words = append(words, scored{tag, l * math.Log(1/share)})
-	}
-	sort.Slice(words, func(a, b int) bool {
-		if words[a].score != words[b].score {
-			return words[a].score > words[b].score
-		}
-		return words[a].tag < words[b].tag
-	})
-	if len(words) > suggestTopTags {
-		words = words[:suggestTopTags]
-	}
-	worth := make(map[string]float64, len(words))
-	for _, w := range words {
-		worth[w.tag] = w.score
 	}
 
 	// Everything unseen that carries one of those words, best first within its half.
@@ -183,18 +130,11 @@ func suggestFrom(entries map[int64]*libraryEntry, ask suggestAsk) ([]int64, []st
 		if group == "" || seen[id] || len(e.tags) == 0 {
 			continue
 		}
-		score := 0.0
-		for _, tag := range e.tags {
-			if w, ok := worth[tag]; ok {
-				score += w * tagShareOf(e, tag)
-			}
-		}
-		score *= tagWeight(ask.weights, e.tags)
+		score := tasteFit(e, worth, ask)
 		if score <= 0 {
 			continue
 		}
-		score *= 1 + tastePull*float64(ask.taste.score(e.tags)) // she has a say, not the last word
-		groups[group] = append(groups[group], candidate{id, score / math.Sqrt(float64(len(e.tags)))})
+		groups[group] = append(groups[group], candidate{id, score})
 	}
 
 	// A draw from the best of each half, without replacement.
@@ -280,33 +220,14 @@ func (s *Server) handleSuggestedMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	ask := suggestAsk{limit: suggestDefaultLimit}
-	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 {
-		ask.limit = min(n, suggestMaxLimit)
-	}
-	for _, field := range strings.Split(r.URL.Query().Get("seen"), ",") {
-		if id, err := strconv.ParseInt(strings.TrimSpace(field), 10, 64); err == nil && id > 0 && len(ask.opened) < suggestMaxSeen {
-			ask.opened = append(ask.opened, id)
-		}
-	}
-	watched, marked, err := s.db.EngagedMedia(ctx, u.ID)
+	ask, err := s.suggestAskFor(ctx, u.ID, seenParam(r))
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "db error")
 		return
 	}
-	ask.opened = append(ask.opened, watched...)
-	ask.marked = marked
-
-	s.chatMu.Lock()
-	ws, _ := s.readChatWorkspace(u.ID)
-	wants, _ := s.readLibbyWants(u.ID)
-	s.chatMu.Unlock()
-	character := defaultLibbyCard()
-	if selected, found := findChatCharacter(ws, "libby"); found {
-		character = selected
+	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 {
+		ask.limit = min(n, suggestMaxLimit)
 	}
-	ask.taste = buildLibbyTaste(character.Kinks+" "+character.Tastes, wantTexts(wants))
-	ask.weights = ws.SendWeights
 
 	body := struct {
 		Items   []models.Media `json:"items"`
@@ -321,21 +242,101 @@ func (s *Server) handleSuggestedMedia(w http.ResponseWriter, r *http.Request) {
 	ids, because := suggestFrom(idx.entries, ask)
 	idx.mu.RUnlock()
 
-	rows, err := s.db.MediaByIDs(ctx, ids)
+	items, err := s.mediaRowsInOrder(ctx, ids)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "db error")
 		return
 	}
-	found := make([]int64, 0, len(rows))
-	for _, row := range rows {
-		body.Items = append(body.Items, s.toModel(row))
-		found = append(found, row.ID)
-	}
-	if tags, err := s.db.TagsForMediaBatch(ctx, found); err == nil {
-		for i := range body.Items {
-			body.Items[i].Tags = tags[body.Items[i].ID]
-		}
-	}
+	body.Items = items
 	body.Because = because
 	writeJSON(w, http.StatusOK, body)
+}
+
+// readTasteWords is the half of a suggestion that reads you: the tags that say most about
+// what you care for, each with what it is worth, and the items already seen — opened,
+// marked, rated or favourited — which a suggestion leaves out and a sort puts after.
+func readTasteWords(entries map[int64]*libraryEntry, ask suggestAsk) (map[string]float64, map[int64]bool) {
+	seeds := map[int64]float64{}
+	for _, id := range ask.opened {
+		seeds[id] += seedOpened
+	}
+	for _, id := range ask.marked {
+		seeds[id] += seedMarked
+	}
+	seen := make(map[int64]bool, len(seeds))
+	for id := range seeds {
+		seen[id] = true
+	}
+
+	// How common each tag is, and how much each says about you.
+	shelved := 0
+	common := map[string]int{}
+	lean := map[string]float64{}
+	for id, e := range entries {
+		if suggestGroup(e.link.Kind) == "" && !ask.allKinds {
+			continue
+		}
+		shelved++
+		seed := seeds[id] + seedRating(e.rating)
+		if e.favorite {
+			seed += seedFavorite
+		}
+		if e.favorite || e.rating > 0 {
+			seen[id] = true
+		}
+		for _, tag := range e.tags {
+			common[tag]++
+			if seed != 0 && !suggestSkipTag(tag) {
+				lean[tag] += seed * tagShareOf(e, tag)
+			}
+		}
+	}
+
+	type scored struct {
+		tag   string
+		score float64
+	}
+	words := make([]scored, 0, len(lean))
+	for tag, l := range lean {
+		share := float64(common[tag]) / float64(shelved)
+		if l <= 0 || share > suggestCommonShare {
+			continue
+		}
+		words = append(words, scored{tag, l * math.Log(1/share)})
+	}
+	sort.Slice(words, func(a, b int) bool {
+		if words[a].score != words[b].score {
+			return words[a].score > words[b].score
+		}
+		return words[a].tag < words[b].tag
+	})
+	if len(words) > suggestTopTags {
+		words = words[:suggestTopTags]
+	}
+	worth := make(map[string]float64, len(words))
+	for _, w := range words {
+		worth[w.tag] = w.score
+	}
+	return worth, seen
+}
+
+// tasteFit is how well an item answers to the words readTasteWords found: what its tags
+// are worth, held back by the user's "never" weights, nudged by her taste, and divided by
+// the root of how many tags it has so volume is not mistaken for fit.
+func tasteFit(e *libraryEntry, worth map[string]float64, ask suggestAsk) float64 {
+	if len(e.tags) == 0 {
+		return 0
+	}
+	score := 0.0
+	for _, tag := range e.tags {
+		if w, ok := worth[tag]; ok {
+			score += w * tagShareOf(e, tag)
+		}
+	}
+	score *= tagWeight(ask.weights, e.tags)
+	if score <= 0 {
+		return 0
+	}
+	score *= 1 + tastePull*float64(ask.taste.score(e.tags)) // she has a say, not the last word
+	return score / math.Sqrt(float64(len(e.tags)))
 }

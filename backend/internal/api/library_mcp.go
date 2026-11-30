@@ -46,6 +46,8 @@ const (
 	toolRecentLibrary  = "recent_additions"
 	toolLibraryInfo    = "library_overview"
 	toolWatching       = "what_was_watching"
+	toolSimilarLibrary = "more_like_this"
+	toolUnfinished     = "left_unfinished"
 
 	// scopeMCP is a key that opens the MCP endpoint and nothing else.
 	scopeMCP = "mcp"
@@ -56,7 +58,12 @@ const (
 // libbyLibraryTools are the ones offered to her, in the order they are offered. The
 // overview and what they were watching stay in her prompt — they are small and she
 // needs them unasked — so they are for outside clients only.
-var libbyLibraryTools = []string{toolSearchLibrary, toolLibraryItem, toolSuggestLibrary, toolRecentLibrary}
+//
+// more_like_this and left_unfinished are the two ways of being pointed at something
+// that a fresh handful could not answer: "anything like that one?" was a search for
+// the words she guessed it was about, and "what was I in the middle of?" had nothing
+// to read at all past the last few hours.
+var libbyLibraryTools = []string{toolSearchLibrary, toolLibraryItem, toolSuggestLibrary, toolSimilarLibrary, toolRecentLibrary, toolUnfinished}
 
 // libraryKinds is the kind vocabulary a tool accepts, "any" first.
 var libraryKinds = []string{"any", "video", "gif", "image", "comic", "game"}
@@ -129,6 +136,20 @@ func (s *Server) buildLibraryMCP() *mcp.Server {
 			"kind": enum("What kind of thing; any for a few of each.", libraryKinds),
 		}),
 		Call: s.mcpSuggestLibrary,
+	})
+	m.Add(mcp.Tool{
+		Name: toolSimilarLibrary, Title: "More like this", ReadOnly: true,
+		Description: "The items most like one they name — sharing what is distinctive about it, not just its kind — leaving out what was already shown. For \"anything like that?\" and for following up on something they loved.",
+		InputSchema: object(map[string]any{
+			"item": str("The item's title, or its id from a search."),
+		}, "item"),
+		Call: s.mcpSimilarLibrary,
+	})
+	m.Add(mcp.Tool{
+		Name: toolUnfinished, Title: "Left unfinished", ReadOnly: true,
+		Description: "What they started and did not finish — videos and comics left part-way — most recent first, with how far they got.",
+		InputSchema: object(map[string]any{}),
+		Call:        s.mcpUnfinishedLibrary,
 	})
 	m.Add(mcp.Tool{
 		Name: toolRecentLibrary, Title: "Recent additions", ReadOnly: true,
@@ -383,27 +404,153 @@ func (s *Server) mcpSuggestLibrary(ctx context.Context, args map[string]any) (mc
 	return mcp.Result{Text: "A fresh handful, none already shown:\n" + strings.TrimSpace(b.String()), Structured: map[string]any{"items": items}}, nil
 }
 
+// mcpRecentLibrary reads the newest straight off the library index. It used to build
+// her whole context block for it — the stats, a query and a decrypt per kind for the
+// shortlists, then the recent list — to keep one slice of it, on a turn where she was
+// already waiting on the tool.
 func (s *Server) mcpRecentLibrary(ctx context.Context, args map[string]any) (mcp.Result, error) {
 	limit := argIntIn(args, "limit", 10, 1, mcpSearchMax)
-	full := s.buildLibbyContext(ctx, true)
-	if len(full.Recent) == 0 {
-		return mcp.Result{Text: "Nothing has been added yet."}, nil
+	var recent []*libraryEntry
+	if idx := s.ensureLibraryIndex(ctx); idx != nil {
+		idx.mu.RLock()
+		recent = newestEntries(idx.entries, limit)
+		idx.mu.RUnlock()
 	}
-	recent := full.Recent
-	if len(recent) > limit {
-		recent = recent[:limit]
+	if len(recent) == 0 {
+		return mcp.Result{Text: "Nothing has been added yet."}, nil
 	}
 	lines := make([]string, 0, len(recent))
 	items := make([]mcpItem, 0, len(recent))
-	for _, it := range recent {
-		line := fmt.Sprintf("- #%d %q (%s, %s ago)", it.ID, it.Title, it.Kind, humanDuration(secondsSince(it.At)))
-		if len(it.Tags) > 0 {
-			line += " — " + strings.Join(firstN(it.Tags, libraryFeedTags), ", ")
+	for _, e := range recent {
+		line := fmt.Sprintf("- #%d %q (%s, %s ago)", e.link.ID, e.link.Title, e.link.Kind, humanDuration(secondsSince(e.at)))
+		if len(e.tags) > 0 {
+			line += " — " + strings.Join(firstN(e.tags, libraryFeedTags), ", ")
 		}
 		lines = append(lines, line)
-		items = append(items, mcpItem{ID: it.ID, Title: it.Title, Kind: it.Kind, Tags: it.Tags})
+		items = append(items, mcpItem{ID: e.link.ID, Title: e.link.Title, Kind: e.link.Kind, Tags: firstN(e.tags, 8)})
 	}
 	return mcp.Result{Text: "Newest first:\n" + strings.Join(lines, "\n"), Structured: map[string]any{"items": items}}, nil
+}
+
+// newestEntries is the n most recently added, newest first, without sorting the whole
+// library to find them.
+func newestEntries(entries map[int64]*libraryEntry, n int) []*libraryEntry {
+	newer := func(x, y *libraryEntry) bool {
+		if x.at != y.at {
+			return x.at > y.at
+		}
+		return x.link.ID > y.link.ID
+	}
+	out := make([]*libraryEntry, 0, n+1)
+	for _, e := range entries {
+		if len(out) == n && !newer(e, out[n-1]) {
+			continue
+		}
+		i := sort.Search(len(out), func(i int) bool { return newer(e, out[i]) })
+		out = append(out, nil)
+		copy(out[i+1:], out[i:])
+		out[i] = e
+		if len(out) > n {
+			out = out[:n]
+		}
+	}
+	return out
+}
+
+// mcpSimilarLibrary is more_like_this: the items sharing what is distinctive about one.
+func (s *Server) mcpSimilarLibrary(ctx context.Context, args map[string]any) (mcp.Result, error) {
+	ref := argString(args, "item")
+	if strings.TrimSpace(ref) == "" {
+		return mcp.Result{Text: "Name the item, or give its id from a search.", IsError: true}, nil
+	}
+	id, ok := s.resolveLibraryItem(ctx, ref)
+	if !ok {
+		return mcp.Result{Text: fmt.Sprintf("Nothing on the shelves is %q.", ref), IsError: true}, nil
+	}
+	l := librarianFrom(ctx)
+	idx := s.ensureLibraryIndex(ctx)
+	if idx == nil {
+		return mcp.Result{Text: "The library could not be read just now.", IsError: true}, nil
+	}
+	idx.mu.RLock()
+	defer idx.mu.RUnlock()
+	seed := idx.entries[id]
+	if seed == nil {
+		return mcp.Result{Text: fmt.Sprintf("There is no item #%d.", id), IsError: true}, nil
+	}
+	ids, because := similarTo(idx.entries, id, libraryFeedMax, l.choice.weights, l.choice.shown)
+	if len(ids) == 0 {
+		return mcp.Result{Text: fmt.Sprintf("Nothing else on the shelves is much like %q — it has no tags in common with anything, or none that say much.", seed.link.Title),
+			Structured: map[string]any{"items": []mcpItem{}}}, nil
+	}
+	lines := make([]string, 0, len(ids))
+	items := make([]mcpItem, 0, len(ids))
+	for _, other := range ids {
+		e := idx.entries[other]
+		lines = append(lines, fmt.Sprintf("- #%d %s", e.link.ID, feedItemLine(e.link, e.tags)))
+		items = append(items, mcpItem{ID: e.link.ID, Title: e.link.Title, Kind: e.link.Kind, Tags: firstN(e.tags, 8)})
+	}
+	text := fmt.Sprintf("Most like %q, closest first", seed.link.Title)
+	if len(because) > 0 {
+		text += " (what they share most: " + strings.Join(because, ", ") + ")"
+	}
+	return mcp.Result{Text: text + ":\n" + strings.Join(lines, "\n"), Structured: map[string]any{"items": items}}, nil
+}
+
+// unfinishedMax is how many left_unfinished names: past a handful it is a list to read
+// out rather than a few things to bring up.
+const unfinishedMax = 8
+
+// mcpUnfinishedLibrary is left_unfinished: what they are part-way through, as the web's
+// Resume shelf has it, with how far they got.
+func (s *Server) mcpUnfinishedLibrary(ctx context.Context, _ map[string]any) (mcp.Result, error) {
+	l := librarianFrom(ctx)
+	if l.userID == 0 {
+		return mcp.Result{Text: "Whose? There is nobody signed in to ask about.", IsError: true}, nil
+	}
+	ids, err := s.db.ResumeIDs(ctx, l.userID, unfinishedMax)
+	if err != nil {
+		return mcp.Result{Text: "Their progress could not be read just now.", IsError: true}, nil
+	}
+	if len(ids) == 0 {
+		return mcp.Result{Text: "Nothing is left part-way: they have finished everything they started, or not started anything yet.", Structured: map[string]any{"items": []mcpItem{}}}, nil
+	}
+	progress, _ := s.db.ProgressForMedia(ctx, l.userID, ids)
+	idx := s.ensureLibraryIndex(ctx)
+	if idx == nil {
+		return mcp.Result{Text: "The library could not be read just now.", IsError: true}, nil
+	}
+	idx.mu.RLock()
+	defer idx.mu.RUnlock()
+	lines := make([]string, 0, len(ids))
+	items := make([]mcpItem, 0, len(ids))
+	for _, id := range ids {
+		e := idx.entries[id]
+		if e == nil {
+			continue
+		}
+		line := fmt.Sprintf("- #%d %q (%s", id, e.link.Title, e.link.Kind)
+		// A comic's position is a page index, not seconds (db.Progress).
+		if p, ok := progress[id]; ok && p.Position > 0 {
+			switch {
+			case e.link.Kind == "comic" && p.Duration > 0:
+				line += fmt.Sprintf(", on page %d of %d", int(p.Position)+1, int(p.Duration))
+			case e.link.Kind == "comic":
+				line += fmt.Sprintf(", on page %d", int(p.Position)+1)
+			case p.Duration > 0:
+				line += fmt.Sprintf(", %s in of %s", formatTimecode(p.Position), formatTimecode(p.Duration))
+			default:
+				line += ", " + formatTimecode(p.Position) + " in"
+			}
+			line += fmt.Sprintf(", %s ago", humanDuration(secondsSince(p.UpdatedAt)))
+		}
+		lines = append(lines, line+")")
+		items = append(items, mcpItem{ID: id, Title: e.link.Title, Kind: e.link.Kind, Tags: firstN(e.tags, 8)})
+	}
+	if len(lines) == 0 {
+		return mcp.Result{Text: "Nothing is left part-way.", Structured: map[string]any{"items": []mcpItem{}}}, nil
+	}
+	return mcp.Result{Text: "Left part-way, most recent first:\n" + strings.Join(lines, "\n"), Structured: map[string]any{"items": items}}, nil
 }
 
 /* ------------------------------------------------------- Libby's side */
@@ -439,7 +586,8 @@ func libraryToolsOffered(level int) bool { return level != toolsMinimal }
 
 // libraryPullNote is what her prompt says in place of the shelves it no longer carries.
 const libraryPullNote = "\n\nYou cannot see the shelves from here — look. Before you say whether something is in the library, or name a title, search_library for it; " +
-	"open one with library_item when you want to know what is in it; ask suggest_from_library when they want to be pointed at something, and recent_additions when they ask what is new. " +
+	"open one with library_item when you want to know what is in it; ask suggest_from_library when they want to be pointed at something, more_like_this when they want something like one they named or loved, " +
+	"recent_additions when they ask what is new, and left_unfinished when they wonder what to carry on with — or when you want to nudge them back to something they left. " +
 	"Never name a title you have not seen in a result."
 
 // execLibraryTool runs one of the library's tools for her. What she looked up is always

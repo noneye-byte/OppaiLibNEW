@@ -113,3 +113,17 @@ func TestHerLastMessageIsTheOneBeforeTheirRun(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestOnceTheSceneIsSetAOneShotIsAlwaysAStory(t *testing.T) {
+	for _, msg := range []string{"ok", "lol", "what's the plot", "*kisses you*", "describe the room"} {
+		if got := readReplyShape(shapeInput{task: taskCasual, latest: msg, intensity: 1, oneShot: true}); got != shapeStory {
+			t.Fatalf("%q in a one-shot came out as %s", msg, got)
+		}
+	}
+	if got := readReplyShape(shapeInput{task: taskReaction, latest: "look", oneShot: true}); got != shapeTexts {
+		t.Fatalf("a beat about a picture in a one-shot came out as %s", got)
+	}
+	if !shapeStory.oneMessage() {
+		t.Fatal("a story was split into texts")
+	}
+}

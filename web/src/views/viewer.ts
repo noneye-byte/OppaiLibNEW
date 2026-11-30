@@ -73,6 +73,9 @@ export class OppaiViewer extends LitElement {
   @state() private full: Media | null = null;
   /** The marked moments of the open video, in timeline order. */
   @state() private bookmarks: Bookmark[] = [];
+  /** More like this: what shares what is distinctive about the open item, from the
+   *  server's index (GET /api/media/{id}/similar). Empty until it arrives. */
+  @state() private similar: Media[] = [];
   @state() private marking = false;
   /** Hands-free browsing: advancing on a timer (stills) or at the end (videos). */
   @state() private slideshow: SlideshowPrefs = loadSlideshow();
@@ -1034,6 +1037,10 @@ export class OppaiViewer extends LitElement {
       .catch(() => (this.full = m));
     this.comic = null;
     if (m.kind === "comic") this.loadComic(m.id);
+    this.similar = [];
+    api.similarMedia(m.id, 12)
+      .then((res) => { if (this.media.id === m.id) this.similar = res.items ?? []; })
+      .catch(() => {});
     this.bookmarks = [];
     if (m.kind === "video" || m.kind === "gif") {
       api.bookmarks(m.id).then((res) => { if (this.media.id === m.id) this.bookmarks = res.bookmarks; }).catch(() => {});
@@ -1927,6 +1934,7 @@ export class OppaiViewer extends LitElement {
         ${m.kind === "video" || m.kind === "image" ? this.renderUpNext(m) : nothing}
         ${this.renderTimeline(m)}
         ${this.renderBookmarks(m)}
+        ${this.renderSimilar()}
         ${m.kind === "game" ? nothing : this.renderMeta(m)}
       </div>
       ${this.screenshot
@@ -1972,6 +1980,34 @@ export class OppaiViewer extends LitElement {
               </button>
             `,
           )}
+        </div>
+      </div>
+    `;
+  }
+
+  /**
+   * More like this, under the open item: the up-next strip's look, but a way out of the
+   * list you came from rather than along it. Picking one hands the shell the row, so
+   * the item it opens is one it knows (library.ts, onOpenSimilar).
+   */
+  private renderSimilar() {
+    if (!this.similar.length) return nothing;
+    const from = this.similar;
+    return html`
+      <div class="upnext similar">
+        <div class="upnext-label">More like this</div>
+        <div class="strip">
+          ${from.map((x) => html`
+            <button
+              class="strip-item ${x.kind === "image" || x.kind === "gif" ? "portrait" : ""}"
+              title=${x.title}
+              @click=${() => this.dispatchEvent(new CustomEvent("open-similar", { detail: { id: x.id, from }, bubbles: true, composed: true }))}
+            >
+              ${hasThumbnail(x)
+                ? html`<img src=${api.thumbURL(x.id)} loading="lazy" alt=${x.title} />`
+                : html`<span class="strip-blank" style="background:${swatchFor(x)};"></span>`}
+              ${x.kind === "video" ? html`<span class="strip-play material-symbols-rounded">play_circle</span>` : nothing}
+            </button>`)}
         </div>
       </div>
     `;

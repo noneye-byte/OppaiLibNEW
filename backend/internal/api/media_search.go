@@ -36,6 +36,9 @@ type librarySearch struct {
 	tag          string
 	minRating    int
 	sort         db.MediaSort
+	// seed is the shuffle's; forYou is who For-you is for, read only for that sort.
+	seed   int64
+	forYou *suggestAsk
 }
 
 // searchTerms normalises a raw query string into index words.
@@ -63,7 +66,7 @@ func searchTerms(q string) []string {
 // sorted by newest must be in that order whether or not they also typed something.
 func (s *Server) searchLibraryPage(ctx context.Context, q librarySearch, limit, offset int) ([]int64, int) {
 	idx := s.ensureLibraryIndex(ctx)
-	if idx == nil || len(q.terms) == 0 {
+	if idx == nil || (len(q.terms) == 0 && !librarySortNeedsIndex(q.sort)) {
 		return nil, 0
 	}
 
@@ -77,7 +80,14 @@ func (s *Server) searchLibraryPage(ctx context.Context, q librarySearch, limit, 
 	// set and each later one narrows it, so the work after the first is bounded by
 	// what survived rather than by the vocabulary — and a query whose first word is
 	// rare stays cheap however common its second is.
+	// No words is every row: a sort only the index can answer, over the whole library.
 	var matched map[int64]bool
+	if len(q.terms) == 0 {
+		matched = make(map[int64]bool, len(idx.entries))
+		for id := range idx.entries {
+			matched[id] = true
+		}
+	}
 	for _, term := range q.terms {
 		hits := make(map[int64]bool, 64)
 		for word, ids := range idx.words {
@@ -113,7 +123,21 @@ func (s *Server) searchLibraryPage(ctx context.Context, q librarySearch, limit, 
 		}
 		entries = append(entries, entry)
 	}
-	sortLibraryEntries(entries, q.sort)
+	switch {
+	case q.sort == db.SortForYou && q.forYou != nil:
+		ranks := forYouRanks(idx.entries, *q.forYou)
+		sort.Slice(entries, func(a, b int) bool { return lessForYou(ranks, entries[a], entries[b]) })
+	case q.sort == db.SortShuffle:
+		sort.Slice(entries, func(a, b int) bool {
+			ka, kb := db.ShuffleKey(entries[a].link.ID, q.seed), db.ShuffleKey(entries[b].link.ID, q.seed)
+			if ka != kb {
+				return ka < kb
+			}
+			return entries[a].link.ID < entries[b].link.ID
+		})
+	default:
+		sortLibraryEntries(entries, q.sort)
+	}
 
 	total := len(entries)
 	if offset >= total {

@@ -54,7 +54,7 @@ import {
   studioEditable,
 } from "../media-meta.js";
 import { loadRecents, noteOpened, recentlyOpened } from "../recents.js";
-import { suggestionLine } from "../suggested.js";
+import { newShuffleSeed, suggestionLine } from "../suggested.js";
 import "../context-menu.js";
 import { libbyWhere } from "./libby-drawer.js";
 import "./libby-drawer.js";
@@ -171,6 +171,9 @@ export class OppaiLibrary extends LitElement {
   /** The order the grid is in. Title is absent on purpose: titles are encrypted, so
    *  the server cannot sort by one. */
   @state() private sort: MediaSort = "newest";
+  /** The shuffle's seed. Held still while it is the sort, so loading more is the rest
+   *  of the same shuffle; a new one is a reshuffle. */
+  @state() private shuffleSeed = newShuffleSeed();
   /** The library's shape, for Home's counts. Null until it arrives. */
   @state() private stats: LibraryStats | null = null;
   /** Home's shelves, each a bounded query rather than a slice of everything. */
@@ -179,6 +182,8 @@ export class OppaiLibrary extends LitElement {
     /** Libby Suggested: what she picked, and the tags that did the most to pick it. */
     suggested: Media[];
     because: string[];
+    /** Rediscover: loved a while ago and not opened lately (media_feed.go). */
+    rediscover: Media[];
     favorites: Media[];
     newest: Media[];
     byKind: Record<Kind, Media[]>;
@@ -2010,13 +2015,15 @@ export class OppaiLibrary extends LitElement {
    * and filter chip are the whole of it.
    */
   private get query(): MediaQuery {
-    return buildQuery(this.section, this.search, this.filters[this.section], this.refine, this.sort);
+    const q = buildQuery(this.section, this.search, this.filters[this.section], this.refine, this.sort);
+    if (q.sort === "shuffle") q.seed = this.shuffleSeed;
+    return q;
   }
 
   /** A string that changes exactly when the query does, for deciding whether a
    *  page that has arrived still belongs on screen. */
   private queryKey(q: MediaQuery): string {
-    return [q.kind ?? "", q.q ?? "", q.tag ?? "", q.favorite ? "fav" : "", q.minRating ?? 0, q.sort ?? "newest"].join("|");
+    return [q.kind ?? "", q.q ?? "", q.tag ?? "", q.favorite ? "fav" : "", q.minRating ?? 0, q.sort ?? "newest", q.seed ?? 0].join("|");
   }
 
   /**
@@ -2088,11 +2095,12 @@ export class OppaiLibrary extends LitElement {
     const row = (q: MediaQuery) =>
       api.listMedia({ ...q, limit: 12, signal: abort.signal }).then((p) => p.items ?? []).catch(() => []);
     try {
-      const [stats, resume, suggested, favorites, newest, moments, ...kinds] = await Promise.all([
+      const [stats, resume, suggested, rediscover, favorites, newest, moments, ...kinds] = await Promise.all([
         api.libraryStats(abort.signal).catch(() => null),
         api.resumeShelf(abort.signal).then((r) => r.items ?? []).catch(() => []),
         api.suggestedMedia(this.recents.map((r) => r.id), abort.signal)
           .catch(() => ({ items: [] as Media[], because: [] as string[] })),
+        api.rediscoverMedia(this.recents.map((r) => r.id), abort.signal).then((r) => r.items ?? []).catch(() => [] as Media[]),
         row({ favorite: true }),
         row({}),
         api.recentBookmarks(12, abort.signal).then((r) => r.bookmarks ?? []).catch(() => [] as Bookmark[]),
@@ -2104,9 +2112,9 @@ export class OppaiLibrary extends LitElement {
       this.stats = stats;
       this.home = {
         resume, favorites, newest, byKind, moments,
-        suggested: suggested.items ?? [], because: suggested.because ?? [],
+        suggested: suggested.items ?? [], because: suggested.because ?? [], rediscover,
       };
-      this.noteServerFavorites([...favorites, ...newest, ...resume, ...this.home.suggested]);
+      this.noteServerFavorites([...favorites, ...newest, ...resume, ...this.home.suggested, ...rediscover]);
     } catch {
       /* Home degrades to whatever shelves did arrive. */
     }
@@ -2270,6 +2278,26 @@ export class OppaiLibrary extends LitElement {
   private closeItem = () => {
     this.selectedId = null;
   };
+  /**
+   * The viewer's More like this. The item picked need not be in the list the viewer
+   * was opened on, so the row comes with it, to be known (knownItem), and the item goes
+   * in after the current one — the arrow keys then go on along the list you came from,
+   * and back lands where you were.
+   */
+  private onOpenSimilar = (event: Event) => {
+    const { id, from } = (event as CustomEvent<{ id: number; from: Media[] }>).detail;
+    const items = new Map(this.viewerItems);
+    for (const m of from) if (!items.has(m.id)) items.set(m.id, m);
+    this.viewerItems = items;
+    if (!this.viewerList.includes(id)) {
+      const list = [...this.viewerList];
+      list.splice(list.indexOf(this.selectedId ?? -1) + 1, 0, id);
+      this.viewerList = list;
+    }
+    this.noteServerFavorites(from);
+    this.recents = noteOpened(id);
+    this.selectedId = id;
+  };
   /** Whether the open viewer put an entry on the history stack. */
   private viewerPushed = false;
   /** Back closes the viewer. The flag is cleared first so willUpdate does not pop
@@ -2312,8 +2340,16 @@ export class OppaiLibrary extends LitElement {
     void this.reload();
   }
   private setSort(sort: MediaSort) {
-    if (sort === this.sort) return;
+    if (sort === this.sort) {
+      // Picking Shuffle again is asking for another one.
+      if (sort === "shuffle") this.reshuffle();
+      return;
+    }
     this.sort = sort;
+    void this.reload();
+  }
+  private reshuffle() {
+    this.shuffleSeed = newShuffleSeed();
     void this.reload();
   }
   private setRefine(change: Partial<LibraryFilters>) {
@@ -2773,7 +2809,7 @@ export class OppaiLibrary extends LitElement {
     const found = this.items.find((m) => m.id === id) ?? this.viewerItems.get(id);
     if (found || !this.home) return found ?? null;
     const h = this.home;
-    for (const list of [h.suggested, h.favorites, h.newest, h.resume, ...Object.values(h.byKind)]) {
+    for (const list of [h.suggested, h.rediscover, h.favorites, h.newest, h.resume, ...Object.values(h.byKind)]) {
       const m = list.find((x) => x.id === id);
       if (m) return m;
     }
@@ -2910,6 +2946,7 @@ export class OppaiLibrary extends LitElement {
                 @toggle-favorite=${() => this.toggleFavorite(activeItem.id)}
                 @navigate=${(e: CustomEvent<{ dir: number }>) => this.stepItem(e.detail.dir)}
                 @jump=${(e: CustomEvent<{ id: number }>) => (this.selectedId = e.detail.id)}
+                @open-similar=${this.onOpenSimilar}
                 @changed=${() => { this.refresh(); void this.refetchViewerItem(activeItem.id); }}
                 @deleted=${() => {
                   this.closeItem();
@@ -3335,6 +3372,7 @@ export class OppaiLibrary extends LitElement {
     const sorts: { id: MediaSort; label: string }[] = [
       { id: "newest", label: "Newest" }, { id: "oldest", label: "Oldest" },
       { id: "rating", label: "Top rated" }, { id: "largest", label: "Largest" },
+      { id: "foryou", label: "For you" }, { id: "shuffle", label: "Shuffle" },
     ];
     return html`<div class="filters-wrap">
       <button
@@ -3468,6 +3506,7 @@ export class OppaiLibrary extends LitElement {
         ${row("Keep going", continueRow.slice(1), null, 110)}
         ${row("Libby suggests", this.home.suggested, null, 130, suggestionLine(this.home.because, this.safe), true)}
         ${row("Favourites", favorites, () => this.go("favorites"), 170)}
+        ${row("Rediscover", this.home.rediscover, null, 195, "Loved a while ago, not opened since")}
         ${this.renderMoments(this.home.moments)}
         ${row("Recently added", newest.slice(0, 12), null, 220)}
 
@@ -3703,16 +3742,21 @@ export class OppaiLibrary extends LitElement {
     </div>`;
   }
 
-  /** How the grid is ordered. Four orders, none by title: titles are encrypted, so
-   *  the server cannot sort by one. */
+  /** How the grid is ordered. None by title: titles are encrypted, so the server
+   *  cannot sort by one. For you and Shuffle are the two that are not facts about the
+   *  files — see media_feed.go. */
   private renderSort() {
     const options: { id: MediaSort; label: string }[] = [
       { id: "newest", label: "Newest first" },
       { id: "oldest", label: "Oldest first" },
       { id: "rating", label: "Highest rated" },
       { id: "largest", label: "Largest first" },
+      { id: "foryou", label: "For you" },
+      { id: "shuffle", label: "Shuffle" },
     ];
-    return html`<label class="sort">
+    const again = this.sort === "shuffle" ? html`<button class="tool icon" title="Shuffle again" aria-label="Shuffle again"
+      @click=${() => this.reshuffle()}><span aria-hidden="true" class="material-symbols-rounded">casino</span></button>` : nothing;
+    return html`${again}<label class="sort">
       <span class="sort-label">Sort</span>
       <select
         aria-label="Sort order"

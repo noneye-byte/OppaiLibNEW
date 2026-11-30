@@ -53,6 +53,8 @@ is WebAuthn working as designed.
 |--------|------|-------|
 | GET | `/api/media?kind=&q=&tag=&favorite=&minRating=&sort=&limit=&offset=` | one page of the library → `{items, total}`. See below. |
 | GET | `/api/media/stats` | the library's shape without its rows → `{total, byKind, favorites, thisWeek, bytes}` |
+| GET | `/api/media/{id}/similar?limit=` | more like one item → `{items, because}`: what shares the tags that are distinctive about it (rarer tags weigh more, a cosine over tag vectors), the same kind counting a little more, best first and the same every time. `limit` default 12, at most 48; a tag at "never" keeps an item out. Empty when its tags are shared with nothing |
+| GET | `/api/media/rediscover?seen=&limit=` | Home's Rediscover row → `{items}`: favourites and four stars and up, added over two weeks ago, that are not among the last 60 watched or bookmarked or in `seen`; a weighted draw, older and better-loved first, so it differs between loads. `limit` default 24, at most 48 |
 | GET | `/api/media/suggested?seen=&limit=` | Home's Libby Suggested row → `{items, because}`: images, GIFs and videos you have not got to, picked by the tags of what you favourited, rated, watched, bookmarked or opened (`seen`, ids this device opened, at most 48), rarer tags counting for more. Pictures and videos take turns, `limit` is at most 48 (default 24), a tag at "never" in the send weights keeps an item out and Libby's taste nudges the draw, so the row differs between loads. `because` is up to three tags that did the most to pick it. Empty with nothing to go on |
 | GET | `/api/tags/top?kind=&limit=` | the most-used tags, for filter chips → `{items:[{name,count}]}` |
 | POST | `/api/media` | multipart: `file` (required), `title`, `source`, `kind`. → `{id, sha256, deduped}` |
@@ -77,7 +79,8 @@ is WebAuthn working as designed.
 | `tag` | one exact tag, as the filter chips use |
 | `favorite` | `1` for favourites only |
 | `minRating` | `1`–`5`: rated at least this many stars. `0`, absent or out of range keeps everything |
-| `sort` | `newest` (default), `oldest`, `rating`, `largest` |
+| `sort` | `newest` (default), `oldest`, `rating`, `largest`, `shuffle`, `foryou`. `foryou` is best for your taste first, read the way the Suggested row reads you (favourites, ratings, watching, bookmarks, Libby's taste, the send weights), over every kind: unseen items that fit, then seen ones that fit, then the rest newest first. It is answered from the library index, not SQL |
+| `seed` | the shuffle's: one seed is one order, page after page; a new seed is a reshuffle |
 | `limit` | capped at 200, default 50 |
 | `offset` | where the page starts |
 
@@ -712,7 +715,7 @@ heat, activity, place, wearing, scene beat), `take_photo`, `edit_photo`, `make_c
 `send_saved_photo`, `send_from_library`, `send_reaction_image` (one of her reaction
 images by label — a message with `sticker: <id>`), `remember`, `recall`, `react`, `think`,
 `reply_to`, `call`, `voice_note`, `plan_scene` and `offer`, and the library's MCP tools
-(`search_library`, `library_item`, `suggest_from_library`, `recent_additions`; see
+(`search_library`, `library_item`, `suggest_from_library`, `more_like_this`, `recent_additions`, `left_unfinished`; see
 "The library over MCP"). With those offered, the library is no longer fed into her
 prompt by what the message seems to ask — only its size and what was open a moment ago
 are; she looks the rest up. The smallest windows (`toolsMinimal`) are fed as before.
@@ -809,7 +812,9 @@ adding needs and nothing that shows anything: `/api/uploads` and every route und
 An MCP key opens `/api/mcp` and nothing else. Tools: `search_library {query, kind?,
 limit?}`, `library_item {item}` (a title or `#id`: tags, the vision model's description,
 length, rating, notes, progress, bookmarks), `suggest_from_library {kind?}`,
-`recent_additions {limit?}`, `library_overview`, `what_was_watching`. Each answers in
+`more_like_this {item}` (as `/api/media/{id}/similar`, leaving out what this conversation
+already showed), `recent_additions {limit?}`, `left_unfinished` (the Resume shelf: what
+is part-way, with how far), `library_overview`, `what_was_watching`. Each answers in
 text and, except the last, with `structuredContent`.
 
 ## The graphics card
