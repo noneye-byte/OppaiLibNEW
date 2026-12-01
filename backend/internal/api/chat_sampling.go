@@ -392,15 +392,27 @@ func tuneSamplingFor(task chatTask, in chatRequest, tier modelTier) (chatTask, s
 	return task, preset
 }
 
-// storySampling is a one-shot's: the creative preset, with half again its allowance.
+// storySampling is a one-shot's: the creative preset, with an allowance of its own.
 // Asked for four to eight paragraphs, a reply held to the scene's cap stopped in the
 // middle of the third, and a cut-off reply also loses the tool calls written after it.
+// Six to ten paragraphs of action and talk run to well over a thousand tokens, past the
+// envelope's ceiling, so a story is set after the clamp rather than through it: a long
+// wait is what was asked for here, and the window still bounds it (fitChatTurnCached).
 func storySampling(in chatRequest, tier modelTier) (chatTask, samplingPreset) {
 	task, preset := tuneSamplingFor(taskCreative, in, tier)
-	preset.MaxTokens = preset.MaxTokens * 3 / 2
 	preset.clamp(tier)
+	preset.MaxTokens = storyMaxTokens
+	if tier == tierLarge {
+		preset.MaxTokens = storyMaxTokensLarge
+	}
 	return task, preset
 }
+
+// storyMaxTokens is a story's allowance on a small model and on a large one.
+const (
+	storyMaxTokens      = 2048
+	storyMaxTokensLarge = 3072
+)
 
 // samplingFields renders a preset as the JSON keys the backend expects.
 //

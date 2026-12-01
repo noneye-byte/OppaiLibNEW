@@ -121,7 +121,7 @@ func oneShotDirective(scene string) string {
 // oneShotStyle is how she writes once a one-shot's scene is set, in place of the card's
 // Style: that line is how she texts, and its "one line gets one line" was the length she
 // matched a scene's single opening line to.
-const oneShotStyle = "In this scene you write as its storyteller, not as someone texting: long, unhurried prose in paragraphs, " +
+const oneShotStyle = "In this scene you write as its storyteller, not as someone texting: long prose in paragraphs that keeps moving, mostly action and dialogue, " +
 	"what happens and what you do in *asterisks*, what is said in plain text, no shorthand or emoticons unless the person you are playing would use them."
 
 // oneShotSelfDirective is who she is once a one-shot's scene is set, in place of
@@ -145,13 +145,13 @@ const oneShotToolDirective = "\n\nHow you act: your words are the scene. How you
 const oneShotWearing = "\nWhat you have on is whatever the scene has you in. When it says, or it changes, set it with set_state's wearing in a few words."
 
 // storyTooShort says a one-shot reply is a line or two rather than the passage it was
-// asked for. Eighty words is well under the shortest scene that sets anything — four
-// short paragraphs run past two hundred — and well over a one-line text.
-func storyTooShort(reply string) bool { return len(strings.Fields(reply)) < 80 }
+// asked for. A hundred and fifty words is well under the shortest scene it is asked
+// for — six short paragraphs run past three hundred — and well over a few lines.
+func storyTooShort(reply string) bool { return len(strings.Fields(reply)) < 150 }
 
 // storyNudge is said, last, when a one-shot reply came back too short.
 const storyNudge = "\n\nYour last attempt at this reply was a line or two, which is a text, not the scene. Write it again as the scene told at length: " +
-	"four to eight full paragraphs of narration, action and speech, setting the place and moving it on, in character. " +
+	"six to ten full paragraphs, mostly action and dialogue, moving it on, in character. " +
 	"(If you declined because someone in the scene is under eighteen, decline again in a sentence instead.)"
 
 // insistOnStory adds storyNudge to the last system message, the turn's late note, which

@@ -172,18 +172,26 @@ const sceneDirective = "You are in a scene with them, written as roleplay: what 
 // storyDirective is the shape of every reply in a one-shot once the scene is set. It
 // names a length outright, because the scene's rule — match their length — is wrong
 // here: a one-line scene from them is a request for her to build the rest of it.
-const storyDirective = "This is a one-shot, so you are telling the scene as much as playing it. Write one long message — usually four to eight paragraphs separated by blank lines, never just a line or two — however short their message was. " +
-	// "Where the two of you are" and "who else is there" put them in every scene and
-	// filled it with people; most scenes are one person, alone, until someone comes in.
-	"Set it properly: where you are, the light, the sounds and smells, the weather and the hour, what your character wears, feels and wants. " +
+//
+// Asked to "set it properly" with the light, the smells and the weather, she wrote
+// scenery: paragraphs of description with a line of speech in the middle. What was
+// wanted was a scene that moves, so the mix is named — mostly action and talk, the
+// setting coming in through what is done in it — and the good parts are to be played
+// out beat by beat rather than described from above.
+//
+// "Where the two of you are" and "who else is there" put them in every scene and filled
+// it with people; most scenes are one person, alone, until someone comes in.
+const storyDirective = "This is a one-shot, so you are telling the scene as much as playing it. Write one long message — six to ten paragraphs separated by blank lines, never just a line or two — however short their message was. " +
+	"Keep it moving: it is mostly action and dialogue, not description. In every paragraph something happens — someone does something, says something, reacts to it — and the place, the light, the sounds and what you have on come in through what is done in them, a detail at a time, never a paragraph of scenery on its own. " +
+	"Let people talk: what is said is written out in full, plain text, in lines and exchanges that go back and forth, never reported (\"she told him to leave\"). When you are alone, you still speak — under your breath, to yourself, out loud to the room — and your thoughts run through it. " +
 	"You are alone unless the scene puts someone with you: do not add people it did not mention, and they are in it only if they wrote themselves in. " +
-	"Narrate what happens and what you do in *asterisks*, say what you say in plain text, and let your thoughts and the small physical details carry it — what you notice, what you touch, what your body does. " +
-	"Then move it on: something happens, you act, a detail changes the moment. Do not hurry past the good parts or sum them up, and do not wrap the scene up. " +
+	"Narrate what you do in *asterisks*, with the small physical details that carry it — what you notice, what you touch, what your body does. " +
+	"Do not hurry past the good parts or sum them up: play them out, beat by beat, with what is said and done in each. Do not wrap the scene up. " +
 	"Stop at a natural place for them to take it on, without asking what happens next. If they are in it, never decide what they say, do or feel; that is theirs to write."
 
 // storyOpeningDirective is added to the first reply after they set the scene, which is
-// where the world of it is laid out before anything else happens.
-const storyOpeningDirective = " This is the first reply of the scene: open it the way a story opens — establish the place and the moment in rich, specific detail, and who you are in it, before the first thing happens."
+// where the world of it is laid out — briefly, and then the scene starts.
+const storyOpeningDirective = " This is the first reply of the scene: open it the way a story opens — one paragraph that puts you in the place and the moment, specific and vivid, then straight into what is happening, with action and talk from the second paragraph on."
 
 // shapeDirective is what the turn is told about its shape. texts is the drawn count, read
 // only for shapeTexts. Libby only: a card character always answers in one message and

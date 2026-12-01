@@ -14,7 +14,7 @@ const oneShotOpen = `{"conversationId":"` + oneShotID + `","conversation":{"char
 
 // longScene is a reply long enough to be the scene, so a test is not also asking again
 // for one too short (storyTooShort).
-var longScene = strings.Repeat("*The rain comes in sideways off the sea and the lamp turns overhead.* ", 12)
+var longScene = strings.Repeat("*The rain comes in sideways off the sea and the lamp turns overhead.* ", 14)
 
 func oneShotSay(text string) string {
 	raw, _ := json.Marshal(text)
@@ -199,7 +199,7 @@ func TestAOneShotIsToldAtLengthHoweverShortTheirLine(t *testing.T) {
 			t.Fatalf("not told to tell it at length: %s", systemPrompt(body))
 		}
 		casual := samplingPresets[taskCasual].MaxTokens
-		if got := intFromAny(body["max_tokens"]); got <= samplingPresets[taskCreative].MaxTokens || got <= casual {
+		if got := intFromAny(body["max_tokens"]); got < storyMaxTokens || got <= casual {
 			t.Fatalf("max_tokens = %d, no more room than a chat", got)
 		}
 	}
@@ -290,7 +290,7 @@ func TestJSONModeAsksForParagraphsWhenTheReplyIsOneMessage(t *testing.T) {
 		t.Fatalf("texting lost its texts: %s", d)
 	}
 	story := jsonModeDirective(tools, shapeStory)
-	if strings.Contains(story, "each text you send") || !strings.Contains(story, "one paragraph an entry, four to eight") {
+	if strings.Contains(story, "each text you send") || !strings.Contains(story, "one paragraph an entry, six to ten") {
 		t.Fatalf("a scene was asked for texts: %s", story)
 	}
 	if d := jsonModeDirective(tools, shapeScene); strings.Contains(d, "each text you send") || !strings.Contains(d, "not a separate text") {

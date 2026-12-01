@@ -354,7 +354,7 @@ func jsonModeDirective(tools []llmTool, shape replyShape) string {
 		b.WriteString("messages is what you say; ")
 	case shapeStory:
 		b.WriteString("\n\nAnswer with one JSON object and nothing else: {\"messages\": [\"the first paragraph of the scene\", \"the next paragraph\", …], \"actions\": [{\"tool\": \"<name>\", \"args\": {…}}]}. ")
-		b.WriteString("messages is the scene as you tell it, one paragraph an entry, four to eight of them, each several sentences long — never a single short line; ")
+		b.WriteString("messages is the scene as you tell it, one paragraph an entry, six to ten of them, each several sentences of action and speech — never a single short line; ")
 	default:
 		b.WriteString("\n\nAnswer with one JSON object and nothing else: {\"messages\": [\"each paragraph of your reply, in order\"], \"actions\": [{\"tool\": \"<name>\", \"args\": {…}}]}. ")
 		b.WriteString("messages is what you say, as one reply: an entry is a paragraph of it, not a separate text; ")
