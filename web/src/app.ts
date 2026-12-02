@@ -8,6 +8,7 @@ import { libbyMotion, typeDuration } from "./libby-motion.js";
 import { bumpIntensity } from "./libby-meter.js";
 import { libbyOnUpload, type LibbyItemFacts } from "./libby-voice.js";
 import { profileUpdates } from "./ui-metrics.js";
+import { syncSharedColour } from "./shared-colour.js";
 import "./views/library.js";
 import "./views/upload-manager.js";
 
@@ -299,6 +300,7 @@ export class OppaiApp extends LitElement {
       try {
         this.user = await api.me();
         this.startProbe();
+        void syncSharedColour();
       } catch {
         setToken(null);
       }
@@ -313,6 +315,9 @@ export class OppaiApp extends LitElement {
     if (!getToken()) return;
     try {
       await api.me();
+      // The colour may have been picked in Launchy or Koko since; the check is as cheap
+      // as the probe and, like it, does not count as activity.
+      void syncSharedColour();
     } catch {
       /* 401 has already logged us out; anything else is transient */
     }
@@ -334,6 +339,7 @@ export class OppaiApp extends LitElement {
     this.mascotMessage = "";
     this.user = e.detail;
     this.startProbe();
+    void syncSharedColour();
   }
 
   private async logout() {

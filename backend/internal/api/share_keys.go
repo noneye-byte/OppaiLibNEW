@@ -35,8 +35,11 @@ const scopeShare = "share"
 
 // shareKeyPath is every route a share key opens. The upload routes are the resumable
 // upload's whole lifecycle (handlers_uploads.go) — the list included, since resuming
-// reads it — and the scrape pair is what a shared link becomes.
-var shareKeyPath = regexp.MustCompile(`^/api/(uploads(/[A-Za-z0-9_-]+(/chunk/\d+|/complete)?)?|scrape|scrape/import|share/key)$`)
+// reads it — and the scrape pair is what a shared link becomes. The colour is the one
+// exception to reading nothing: Koko holds a share key, and it is how Koko wears the
+// colour the user picked in OppaiLib (appearance.go). A colour says nothing about the
+// library.
+var shareKeyPath = regexp.MustCompile(`^/api/(uploads(/[A-Za-z0-9_-]+(/chunk/\d+|/complete)?)?|scrape|scrape/import|share/key|appearance)$`)
 
 func (s *Server) handleCreateShareKey(w http.ResponseWriter, r *http.Request) {
 	u, ok := r.Context().Value(userKey).(*db.UserRow)

@@ -60,11 +60,11 @@ func randomToken(n int) string {
 }
 
 // launchyKeyPath matches the routes outside /api/launchy that the launcher's sync
-// genuinely uses: a game's cover, its save bundles, and handing over an itch.io
-// sign-in. Everything else — the library, the chat, settings — is out of a key's
+// genuinely uses: a game's cover, its save bundles, handing over an itch.io
+// sign-in, and the colour shared with Koko and the web app (appearance.go). Everything else — the library, the chat, settings — is out of a key's
 // reach even though the key belongs to a full account, so a launcher's key lifted
 // from a PC opens the launcher's door and no other.
-var launchyKeyPath = regexp.MustCompile(`^/api/(media/\d+/thumb|media/\d+/saves(/\d+)?|games/sites/[a-z0-9.]+/login)$`)
+var launchyKeyPath = regexp.MustCompile(`^/api/(media/\d+/thumb|media/\d+/saves(/\d+)?|games/sites/[a-z0-9.]+/login|appearance)$`)
 
 // keyScopeAllows reports whether a key of this scope may make the request.
 func keyScopeAllows(scope string, r *http.Request) bool {

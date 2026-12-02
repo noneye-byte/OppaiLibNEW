@@ -31,6 +31,7 @@ import { CLIP_CUT_MODELS, clipCutModelHelp } from "../clip-cut-models.js";
 import {
   YOU_SEEDS, YOU_STYLES, hexFromCss, readYouPref, storedYou, youCss, youIsStale, youPreview, type YouPref, type YouStyle,
 } from "../material-you.js";
+import { pickedHere, YOU_CHANGED } from "../shared-colour.js";
 
 
 /** Libby's sections, drawn by the chat's settings panel through `only`. */
@@ -765,10 +766,16 @@ export class OppaiSettings extends LitElement {
     if (changed.has("startTab") && this.startTab) this.tab = this.startTab;
   }
 
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener(YOU_CHANGED, this.onSharedYou);
+  }
+
   connectedCallback() {
     super.connectedCallback();
     // A colour picked under an older mapping is made again with this one.
-    if (youIsStale(loadYouRaw())) this.pickYou(this.you);
+    if (youIsStale(loadYouRaw())) this.pickYou(this.you, false);
+    window.addEventListener(YOU_CHANGED, this.onSharedYou);
     profileUpdates(this, "settings");
     this.load();
     void this.loadGenLists();
@@ -937,11 +944,20 @@ export class OppaiSettings extends LitElement {
     applyTheme(pref);
   }
 
-  private pickYou(pref: YouPref) {
+  /** `picked` is a person's choice, which Launchy and Koko then follow; a colour only
+   *  made again under a newer mapping is not one. */
+  private pickYou(pref: YouPref, picked = true) {
+    const seedChanged = pref.seed !== this.you.seed;
     this.you = pref;
     saveYouRaw(storedYou(pref));
     withViewTransition(() => applyYou(youCss(pref)));
+    if (picked && seedChanged) pickedHere(pref.seed);
   }
+
+  /** A colour that arrived from Launchy, Koko or another device (shared-colour.ts). */
+  private onSharedYou = () => {
+    this.you = readYouPref(loadYouRaw());
+  };
 
   /** The system's accent colour, where the browser shares it (the CSS AccentColor
       keyword): Windows' accent on a desktop. Null when it does not. */
@@ -1213,7 +1229,8 @@ export class OppaiSettings extends LitElement {
             <div class="field-label">Colours</div>
             <div class="field-help">
               Material You: the whole palette worked out from one colour, as Android does from your
-              wallpaper. The app on your phone follows the phone's own.
+              wallpaper. Launchy and Koko wear the same colour, whichever of the three you pick it in.
+              The app on your phone follows the phone's own.
             </div>
           </div>
           <div class="field-control you">${this.renderSwatches()}</div>

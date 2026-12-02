@@ -358,6 +358,13 @@ export interface MediaPatch {
   removeTags?: string[];
 }
 
+/** The colour shared by OppaiLib, Launchy and Koko: #rrggbb, and when it was picked
+ *  (ms since 1970; 0 when it never was). See shared-colour.ts. */
+export interface SharedAppearance {
+  accent: string;
+  at: number;
+}
+
 export interface User {
   id: number;
   username: string;
@@ -3308,6 +3315,11 @@ export const api = {
   // The session probe. Deliberately does NOT count as activity server-side, so polling
   // it to check whether we're still signed in can't itself keep an idle tab alive.
   me: () => request<User>("/api/auth/me"),
+  /** The colour shared with Launchy and Koko (shared-colour.ts). Passive, like `me`. */
+  appearance: () => request<SharedAppearance>("/api/appearance"),
+  /** Offer a colour; the answer is whichever pick is the newer. */
+  offerAppearance: (a: SharedAppearance) =>
+    request<SharedAppearance>("/api/appearance", { method: "PUT", body: JSON.stringify(a) }),
   logout: () => request<void>("/api/auth/logout", { method: "POST" }),
 
   // ── passkeys ───────────────────────────────────────────────────────────

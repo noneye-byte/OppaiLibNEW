@@ -563,3 +563,13 @@ CREATE TABLE IF NOT EXISTS civitai_installs (
 -- not this, which would have put every title on disk in plaintext and undone
 -- title_enc.
 DROP TABLE IF EXISTS media_fts;
+
+-- The colour a user wears, shared by OppaiLib, Launchy and Koko (api/appearance.go).
+-- One row per user: the accent as #rrggbb, and when it was picked in ms since 1970 —
+-- by the person, in whichever of the three they picked it — so that the newer of two
+-- picks wins wherever they meet, however late one of them hears about the other.
+CREATE TABLE IF NOT EXISTS appearance (
+    user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    accent     TEXT    NOT NULL,
+    picked_at  INTEGER NOT NULL
+);

@@ -362,8 +362,8 @@ behind any router.
 | DELETE | `/api/launchy/keys/{id}` | session only — revokes one |
 | DELETE | `/api/launchy/key` | the calling key revokes itself (Launchy's Unlink); `400` from a session |
 | GET | `/api/launchy` | → `{connected, name, lastSeen, running, pending, version?, capabilities, accounts, sessions, downloads, sync, reportedAt?}` |
-| PUT | `/api/launchy/state` | the launcher's report: `{version, capabilities, accounts: [{site, signedIn, user, challenged}], sessions: [{gameId, title, startedAt}], downloads: [{id, gameId, title, label, status, message, startedAt, finishedAt}], sync: {running, lastSync, lastError}}` |
-| GET | `/api/launchy/commands?wait=&name=&running=` | the launcher's long poll; `wait` is capped at 25 s. Its arrival is the heartbeat |
+| PUT | `/api/launchy/state` | the launcher's report: `{version, capabilities, accounts: [{site, signedIn, user, challenged}], sessions: [{gameId, title, startedAt}], downloads: [{id, gameId, title, label, status, message, startedAt, finishedAt}], sync: {running, lastSync, lastError}, appearance?: {accent, at}}`; answers as `GET /api/launchy`, plus `appearance` — the newer of the launcher's colour and the one on file (see *The shared colour*) |
+| GET | `/api/launchy/commands?wait=&name=&running=` | the launcher's long poll; `wait` is capped at 25 s. Its arrival is the heartbeat. → `{commands, appearance?}`, the colour on file riding along |
 | POST | `/api/launchy/commands/{cmd}` | `{ok, error, message, status?, url?, body?, challenged?}` — how a request went; a `fetch` carries its page |
 | POST | `/api/launchy/requests` | `{action, gameId?, saveId?, downloadId?, source?}` → `202` the queued command |
 | GET | `/api/launchy/requests/{cmd}` | how that request went (`status`, and `message` or `error`) |
@@ -393,8 +393,8 @@ unpaired by itself. The web's Settings → Launchy makes a pairing code and open
 `launchy://link?server=<origin>&code=<code>`; Launchy asks the person at the PC to
 confirm, then trades the code at `/pair` for a key. The key never appears in a link.
 Only its SHA-256 is stored. A key reaches `/api/launchy/*` (minus the key and pairing
-routes), a game's `thumb` and `saves`, and `/api/games/sites/{site}/login` — anything
-else answers `403`. Linking a PC under the same name again replaces its old key.
+routes), a game's `thumb` and `saves`, `/api/games/sites/{site}/login` and
+`/api/appearance` — anything else answers `403`. Linking a PC under the same name again replaces its old key.
 
 **Requests.** `action` is one of `launch`, `stop`, `sync`, `backup-saves`,
 `restore-save` (needs `saveId`, refused with `409` while the game runs), `download`
@@ -405,6 +405,21 @@ unbidden is worse than an error — and every one but `launch` also when the lau
 does not list its capability (`stop`, `sync`, `saves`, `download`), which is how an
 older launcher is never sent something it cannot do. The server's own `fetch`
 requests ride the same queue, are not counted in `pending`, and cannot be read back.
+
+### The shared colour
+
+OppaiLib, Launchy and Koko wear one accent colour (`api/appearance.go`). Each keeps the
+colour it wears and when it was picked; whenever two of them meet, the newer pick wins.
+The server keeps the newest it has heard of, per user, and never picks one itself.
+`#ffaa8c`, OppaiLib's coral, is the web app's own palette (no Material You seed).
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/api/appearance` | → `{accent, at}`; `{"accent":"","at":0}` for a user who never picked. Passive, like `/api/auth/me`: it does not count as activity |
+| PUT | `/api/appearance` | `{accent: "#rrggbb", at: ms}` → the colour on file afterwards: the offer when it is the newer pick, the newer one otherwise. `400` for anything else. A time more than a day ahead of the server's clock is taken as now |
+
+Launchy's report and long poll carry the same `{accent, at}` both ways (above). Launchy
+and share keys reach these two routes.
 
 ## Settings
 
@@ -801,7 +816,8 @@ Libby's turn calls in-process (`backend/internal/mcp`, `api/library_mcp.go`).
 The phone ends its session whenever the app leaves the screen, which is exactly when a
 share from another app is being uploaded. A share key (`api/share_keys.go`) opens what
 adding needs and nothing that shows anything: `/api/uploads` and every route under it,
-`POST /api/scrape` and `POST /api/scrape/import`. Anything else answers 403.
+`POST /api/scrape` and `POST /api/scrape/import` — and `/api/appearance`, which is how
+Koko, holding a share key, wears the colour picked here. Anything else answers 403.
 
 | Method | Path | Notes |
 |--------|------|-------|

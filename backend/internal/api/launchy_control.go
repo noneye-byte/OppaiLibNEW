@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/youruser/oppailib/internal/db"
 	"github.com/youruser/oppailib/internal/gamesites"
 )
 
@@ -457,13 +458,26 @@ func (s *Server) handleLaunchyStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLaunchyReport(w http.ResponseWriter, r *http.Request) {
-	var report launchyReport
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&report); err != nil {
+	// The report also carries the colour the launcher wears (appearance.go), which
+	// is the user's rather than the launcher's, so it is kept apart from the report
+	// every client sees, and answered with whichever pick is the newer.
+	var body struct {
+		launchyReport
+		Appearance *db.Appearance `json:"appearance"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid report")
 		return
 	}
-	s.launchy.setReport(report)
-	writeJSON(w, http.StatusOK, s.launchy.status())
+	s.launchy.setReport(body.launchyReport)
+	out := struct {
+		launchyStatus
+		Appearance *db.Appearance `json:"appearance,omitempty"`
+	}{launchyStatus: s.launchy.status()}
+	if a, err := s.offerAppearance(r, body.Appearance); err == nil && a.PickedAt > 0 {
+		out.Appearance = &a
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleLaunchyCommands is the launcher's long poll. It doubles as the heartbeat:
@@ -487,16 +501,26 @@ func (s *Server) handleLaunchyCommands(w http.ResponseWriter, r *http.Request) {
 		wait = 25
 	}
 	deadline := time.After(time.Duration(wait) * time.Second)
+	// Each answer carries the user's colour as it stands (appearance.go), so a pick
+	// made on the phone or in Koko reaches the launcher within one poll; the launcher
+	// reports back when its own pick is the newer.
+	answer := func(cmds []*launchCommand) {
+		out := map[string]any{"commands": cmds}
+		if a, err := s.offerAppearance(r, nil); err == nil && a.PickedAt > 0 {
+			out["appearance"] = a
+		}
+		writeJSON(w, http.StatusOK, out)
+	}
 	for {
 		cmds := s.launchy.take()
 		if len(cmds) > 0 || wait == 0 {
-			writeJSON(w, http.StatusOK, map[string]any{"commands": cmds})
+			answer(cmds)
 			return
 		}
 		select {
 		case <-s.launchy.waiter():
 		case <-deadline:
-			writeJSON(w, http.StatusOK, map[string]any{"commands": []*launchCommand{}})
+			answer([]*launchCommand{})
 			return
 		case <-r.Context().Done():
 			return

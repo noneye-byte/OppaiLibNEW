@@ -818,6 +818,10 @@ func (s *Server) Handler() http.Handler {
 	// The desktop launcher's pairing: its sync, its long poll for launch requests,
 	// and the button every other client gets because of it. See handlers_launchy.go.
 	mux.HandleFunc("GET /api/launchy", s.requireAuth(s.handleLaunchyStatus))
+	// Passive, like /api/auth/me: the web app checks the colour on its session probe,
+	// and that must not keep an idle tab signed in.
+	mux.HandleFunc("GET /api/appearance", s.requireSession(s.handleGetAppearance, false))
+	mux.HandleFunc("PUT /api/appearance", s.requireAuth(s.handlePutAppearance))
 	mux.HandleFunc("PUT /api/launchy/state", s.requireAuth(s.handleLaunchyReport))
 	mux.HandleFunc("GET /api/launchy/commands", s.requireAuth(s.handleLaunchyCommands))
 	mux.HandleFunc("POST /api/launchy/commands/{cmd}", s.requireAuth(s.handleLaunchyCommandDone))
