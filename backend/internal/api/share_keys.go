@@ -36,13 +36,18 @@ const scopeShare = "share"
 // scopeKoko is the share key Koko, the browser, holds: everything a share key opens,
 // and also a look at the library for Koko's overview page (its Firefox View) — the
 // counts, what is part-way, what came in lately, what is worth going back to, and
-// their thumbnails. Reading only (GET), and only those: no search, no item pages, no
-// streams, no settings. Koko keeps its key behind its own lock screen; a share key
+// their thumbnails — and the files behind those tiles, so a video plays and a picture
+// or comic opens right there instead of sending you off to the web app. Reading only
+// (GET), and only those: no search, no item details or tags, no settings, no writes.
+// Koko keeps its key behind its own lock screen, and hands it only to requests its
+// own overview page makes (KokoOppai.sys.mjs), never to a web page; a share key
 // asked for with {"overview": true} is this kind.
 const scopeKoko = "koko"
 
-// kokoReadPath is what a Koko key may read, on top of what a share key opens.
-var kokoReadPath = regexp.MustCompile(`^/api/(stats|media/stats|resume|media|media/rediscover|media/\d+/thumb|collections)$`)
+// kokoReadPath is what a Koko key may read, on top of what a share key opens. The
+// stream is a file's bytes (Range included, for seeking a video); comic and page/N are
+// the comic reader's page count and one page at a time.
+var kokoReadPath = regexp.MustCompile(`^/api/(stats|media/stats|resume|media|media/rediscover|media/\d+/(thumb|stream|comic|page/\d+)|collections)$`)
 
 // shareScopes are the kinds this file makes, lists and revokes.
 var shareScopes = []string{scopeShare, scopeKoko}

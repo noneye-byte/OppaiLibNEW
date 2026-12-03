@@ -829,9 +829,13 @@ Koko, holding a share key, wears the colour picked here. Anything else answers 4
 **Koko's key** (scope `koko`, asked for with `overview: true`) opens everything a share
 key does and, read-only (GET), what Koko's overview page shows: `/api/stats`,
 `/api/media/stats`, `/api/resume`, `/api/media` (the list), `/api/media/rediscover`,
-`/api/media/{id}/thumb` and `/api/collections`. No item pages, streams, search by tag,
-settings or writes. It is listed and revoked with the share keys. The web app opens an
-item from `/?open=<id>`, which is how the overview links into the library.
+`/api/media/{id}/thumb` and `/api/collections`, and the files behind those tiles so the
+overview can play and show them: `/api/media/{id}/stream`, `/api/media/{id}/comic` and
+`/api/media/{id}/page/{n}`. No item details, search by tag, settings or writes. It is listed and revoked with the share keys. The web app opens an
+item from `/?open=<id>`, which is how the overview links into the library, and a screen
+from `/?go=<where>` (`web/src/deep-link.ts` lists them: each section, `create-image`,
+`create-video`, `add`, `game&face=…`, `settings&tab=…`), which is how Koko's menu
+reaches every part of the app. Both are taken off the address as soon as they are read.
 
 An MCP key opens `/api/mcp` and nothing else. Tools: `search_library {query, kind?,
 limit?}`, `library_item {item}` (a title or `#id`: tags, the vision model's description,

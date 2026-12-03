@@ -37,7 +37,7 @@ import { pickedHere, YOU_CHANGED } from "../shared-colour.js";
 /** Libby's sections, drawn by the chat's settings panel through `only`. */
 export type LibbySection = "libby-general" | "libby-model" | "libby-voice" | "libby-pictures";
 
-type SettingsTab =
+export type SettingsTab =
   | "appearance" | "account" | "library" | "scraping" | "ai" | "imagegen" | "android" | "launchy" | "mcp"
   | "storage" | "privacy" | "diagnostics" | "about";
 

@@ -37,9 +37,22 @@ func TestKokosKeyReadsTheOverviewAndNoMore(t *testing.T) {
 			}
 		}
 	}
+	// The files behind the tiles, so the overview can play and show them. A missing
+	// item is the handler's 404, which is the scope letting the request through.
+	for _, path := range []string{"/api/media/999/stream", "/api/media/999/comic", "/api/media/999/page/1"} {
+		if rec := do(t, h, koko, http.MethodGet, path, ""); rec.Code == http.StatusForbidden || rec.Code == http.StatusUnauthorized {
+			t.Errorf("koko GET %s: %d, want it let through", path, rec.Code)
+		}
+		if rec := do(t, h, phone, http.MethodGet, path, ""); rec.Code != http.StatusForbidden {
+			t.Errorf("phone GET %s: %d, want 403", path, rec.Code)
+		}
+	}
 	for _, c := range []struct{ method, path string }{
 		{http.MethodGet, "/api/media/1"},
-		{http.MethodGet, "/api/media/1/stream"},
+		{http.MethodGet, "/api/media/1/similar"},
+		{http.MethodGet, "/api/media/1/frames"},
+		{http.MethodGet, "/api/media/1/page/x"},
+		{http.MethodPut, "/api/media/1/thumb"},
 		{http.MethodGet, "/api/settings"},
 		{http.MethodGet, "/api/tags/top"},
 		{http.MethodPost, "/api/collections"},

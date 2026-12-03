@@ -31,6 +31,8 @@ import {
   navIsRail, nextDensity, phoneTabFor, saveDensity, saveNavWidth, type Density, type NavWidth, type PhoneTab,
 } from "../shell-prefs.js";
 import { loadLayout } from "../studio-session.js";
+import { GO_LINK_PARAMS, readGoLink } from "../deep-link.js";
+import type { SettingsTab } from "./settings.js";
 import { isIncognito } from "../incognito.js";
 import { iconStyles, motionStyles, loadTheme, saveTheme, applyTheme } from "../theme.js";
 import { logoSVG } from "../logo.js";
@@ -252,7 +254,7 @@ export class OppaiLibrary extends LitElement {
   /** A library picture handed to the Create screen to be redone. See studioEditable. */
   @state() private editMediaId = 0;
   /** The Settings panel to open on, when another screen sends someone to one. */
-  @state() private settingsTab: "imagegen" | "" = "";
+  @state() private settingsTab: SettingsTab | "" = "";
   @state() private search = "";
   @state() private filters: Record<string, string> = {};
   /** The header's Filters menu: kind, favourites and a minimum rating, on top of
@@ -1710,18 +1712,30 @@ export class OppaiLibrary extends LitElement {
   }
 
   /** `?open=<id>` opens that item: how Koko's overview page (its Firefox View) links
-   *  into the library. The parameter is taken off the address straight away, so a
-   *  reload or a bookmark lands on the library rather than the item again. */
+   *  into the library. `?go=<where>` opens a screen (see deep-link.ts): how Koko's
+   *  menu reaches every part of the app. The parameters are taken off the address
+   *  straight away, so a reload or a bookmark lands on the library rather than the
+   *  item or screen again. */
   private openFromLink() {
     let id = 0;
+    let link: ReturnType<typeof readGoLink> = null;
     try {
       const url = new URL(location.href);
+      const params = ["open", ...GO_LINK_PARAMS].filter((name) => url.searchParams.has(name));
+      if (!params.length) return;
       id = Number(url.searchParams.get("open"));
-      if (!url.searchParams.has("open")) return;
-      url.searchParams.delete("open");
+      link = readGoLink(url.searchParams);
+      for (const name of params) url.searchParams.delete(name);
       history.replaceState(history.state, "", url.pathname + (url.search || "") + url.hash);
     } catch {
       return;
+    }
+    if (link) {
+      this.go(link.section, link.mode);
+      if (link.face) this.pickGameFace(link.face);
+      // After go(): changing section clears the panel Settings was last sent to.
+      if (link.tab) this.settingsTab = link.tab as SettingsTab;
+      if (link.upload && !this.uploadOpen) this.toggleUpload();
     }
     if (Number.isInteger(id) && id > 0) this.openItem(id);
   }
