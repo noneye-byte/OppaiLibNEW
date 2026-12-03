@@ -821,10 +821,17 @@ Koko, holding a share key, wears the colour picked here. Anything else answers 4
 
 | Method | Path | Notes |
 |--------|------|-------|
-| POST | `/api/share/key` | (session) `{name}` → 201 `{key, id, name}`; the key is shown this once. One per name: asking again replaces the key of that name. A key cannot make one (403) |
+| POST | `/api/share/key` | (session) `{name, overview?}` → 201 `{key, id, name, overview}`; the key is shown this once. One per name: asking again replaces the key of that name. A key cannot make one (403). `overview: true` makes Koko's kind (below) |
 | DELETE | `/api/share/key` | (the key) the phone dropping its own key on sign-out → 204 |
-| GET | `/api/share/keys` | (session) → `{items:[{id, name, hint, createdAt, lastUsedAt?}]}` |
+| GET | `/api/share/keys` | (session) → `{items:[{id, name, hint, createdAt, lastUsedAt?, overview?}]}` |
 | DELETE | `/api/share/keys/{id}` | (session) revoke one — a lost phone. Share keys only (404 for any other kind) |
+
+**Koko's key** (scope `koko`, asked for with `overview: true`) opens everything a share
+key does and, read-only (GET), what Koko's overview page shows: `/api/stats`,
+`/api/media/stats`, `/api/resume`, `/api/media` (the list), `/api/media/rediscover`,
+`/api/media/{id}/thumb` and `/api/collections`. No item pages, streams, search by tag,
+settings or writes. It is listed and revoked with the share keys. The web app opens an
+item from `/?open=<id>`, which is how the overview links into the library.
 
 An MCP key opens `/api/mcp` and nothing else. Tools: `search_library {query, kind?,
 limit?}`, `library_item {item}` (a title or `#id`: tags, the vision model's description,

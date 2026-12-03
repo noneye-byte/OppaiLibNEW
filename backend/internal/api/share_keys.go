@@ -33,6 +33,37 @@ import (
 // through it, and cannot see one thing that is in it.
 const scopeShare = "share"
 
+// scopeKoko is the share key Koko, the browser, holds: everything a share key opens,
+// and also a look at the library for Koko's overview page (its Firefox View) — the
+// counts, what is part-way, what came in lately, what is worth going back to, and
+// their thumbnails. Reading only (GET), and only those: no search, no item pages, no
+// streams, no settings. Koko keeps its key behind its own lock screen; a share key
+// asked for with {"overview": true} is this kind.
+const scopeKoko = "koko"
+
+// kokoReadPath is what a Koko key may read, on top of what a share key opens.
+var kokoReadPath = regexp.MustCompile(`^/api/(stats|media/stats|resume|media|media/rediscover|media/\d+/thumb|collections)$`)
+
+// shareScopes are the kinds this file makes, lists and revokes.
+var shareScopes = []string{scopeShare, scopeKoko}
+
+func isShareScope(scope string) bool {
+	return scope == scopeShare || scope == scopeKoko
+}
+
+// listShareKeys lists both kinds of share key, the phone's and Koko's.
+func (s *Server) listShareKeys(r *http.Request, userID int64) ([]*db.APIKeyRow, error) {
+	var out []*db.APIKeyRow
+	for _, scope := range shareScopes {
+		keys, err := s.db.ListAPIKeys(r.Context(), userID, scope)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, keys...)
+	}
+	return out, nil
+}
+
 // shareKeyPath is every route a share key opens. The upload routes are the resumable
 // upload's whole lifecycle (handlers_uploads.go) — the list included, since resuming
 // reads it — and the scrape pair is what a shared link becomes. The colour is the one
@@ -54,15 +85,21 @@ func (s *Server) handleCreateShareKey(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Name string `json:"name"`
+		// Koko's overview: a key that can also read what its overview page shows.
+		Overview bool `json:"overview"`
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req)
 	name, _ := cleanLimited(req.Name, 80)
 	if name = strings.TrimSpace(name); name == "" {
 		name = "Phone"
 	}
+	scope := scopeShare
+	if req.Overview {
+		scope = scopeKoko
+	}
 	// One key per phone. A phone that asks again — reinstalled, or signed in afresh —
 	// replaces its key rather than leaving the old one working beside it.
-	if keys, err := s.db.ListAPIKeys(r.Context(), u.ID, scopeShare); err == nil {
+	if keys, err := s.listShareKeys(r, u.ID); err == nil {
 		for _, k := range keys {
 			if k.Name == name {
 				_, _ = s.db.DeleteAPIKey(r.Context(), u.ID, k.ID)
@@ -70,19 +107,19 @@ func (s *Server) handleCreateShareKey(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	key := apiKeyPrefix + randomToken(32)
-	id, err := s.db.CreateAPIKey(r.Context(), u.ID, scopeShare, name, hashAPIKey(key), key[len(key)-4:])
+	id, err := s.db.CreateAPIKey(r.Context(), u.ID, scope, name, hashAPIKey(key), key[len(key)-4:])
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "db error")
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"key": key, "id": id, "name": name})
+	writeJSON(w, http.StatusCreated, map[string]any{"key": key, "id": id, "name": name, "overview": scope == scopeKoko})
 }
 
 // handleDropShareKey is the phone revoking its own key when it is signed out, so a
 // sign-out leaves nothing that can still add to the library.
 func (s *Server) handleDropShareKey(w http.ResponseWriter, r *http.Request) {
 	row, ok := r.Context().Value(apiKeyCtx).(*db.APIKeyRow)
-	if !ok || row.Scope != scopeShare {
+	if !ok || !isShareScope(row.Scope) {
 		writeErr(w, http.StatusBadRequest, "only a share key can drop itself — revoke keys from the list instead")
 		return
 	}
@@ -95,14 +132,14 @@ func (s *Server) handleDropShareKey(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListShareKeys(w http.ResponseWriter, r *http.Request) {
 	u := r.Context().Value(userKey).(*db.UserRow)
-	keys, err := s.db.ListAPIKeys(r.Context(), u.ID, scopeShare)
+	keys, err := s.listShareKeys(r, u.ID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "db error")
 		return
 	}
 	out := make([]apiKeyView, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, apiKeyView{ID: k.ID, Name: k.Name, Hint: k.Hint, CreatedAt: k.CreatedAt, LastUsedAt: k.LastUsedAt})
+		out = append(out, apiKeyView{ID: k.ID, Name: k.Name, Hint: k.Hint, CreatedAt: k.CreatedAt, LastUsedAt: k.LastUsedAt, Overview: k.Scope == scopeKoko})
 	}
 	sort.SliceStable(out, func(a, b int) bool { return out[a].CreatedAt > out[b].CreatedAt })
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
@@ -116,7 +153,7 @@ func (s *Server) handleRevokeShareKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Only a share key: this list must not become a way to revoke another kind.
-	keys, err := s.db.ListAPIKeys(r.Context(), u.ID, scopeShare)
+	keys, err := s.listShareKeys(r, u.ID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "db error")
 		return

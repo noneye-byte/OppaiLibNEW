@@ -1706,6 +1706,24 @@ export class OppaiLibrary extends LitElement {
     window.addEventListener("oppai-incognito", this.onIncognito);
     window.addEventListener("popstate", this.onPopState);
     this.narrowQuery.addEventListener("change", this.onNarrow);
+    this.openFromLink();
+  }
+
+  /** `?open=<id>` opens that item: how Koko's overview page (its Firefox View) links
+   *  into the library. The parameter is taken off the address straight away, so a
+   *  reload or a bookmark lands on the library rather than the item again. */
+  private openFromLink() {
+    let id = 0;
+    try {
+      const url = new URL(location.href);
+      id = Number(url.searchParams.get("open"));
+      if (!url.searchParams.has("open")) return;
+      url.searchParams.delete("open");
+      history.replaceState(history.state, "", url.pathname + (url.search || "") + url.hash);
+    } catch {
+      return;
+    }
+    if (Number.isInteger(id) && id > 0) this.openItem(id);
   }
   disconnectedCallback() {
     super.disconnectedCallback();

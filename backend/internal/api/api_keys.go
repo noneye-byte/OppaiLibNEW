@@ -77,6 +77,13 @@ func keyScopeAllows(scope string, r *http.Request) bool {
 		// A phone's share key adds to the library and reads nothing of it. See share_keys.go.
 		return shareKeyPath.MatchString(r.URL.Path)
 	}
+	if scope == scopeKoko {
+		// Koko's: the same, and a read of what its overview page shows.
+		if shareKeyPath.MatchString(r.URL.Path) {
+			return true
+		}
+		return (r.Method == http.MethodGet || r.Method == http.MethodHead) && kokoReadPath.MatchString(r.URL.Path)
+	}
 	if scope != scopeLaunchy {
 		return false
 	}
@@ -103,6 +110,9 @@ func (s *Server) serveWithKey(w http.ResponseWriter, r *http.Request, key string
 		}
 		if row.Scope == scopeShare {
 			msg = "this key only adds what is shared to the phone"
+		}
+		if row.Scope == scopeKoko {
+			msg = "this key only adds to the library and reads Koko's overview"
 		}
 		writeErr(w, http.StatusForbidden, msg)
 		return
@@ -220,6 +230,8 @@ type apiKeyView struct {
 	Hint       string `json:"hint"`
 	CreatedAt  int64  `json:"createdAt"`
 	LastUsedAt int64  `json:"lastUsedAt,omitempty"`
+	// A share key that can also read Koko's overview (share_keys.go).
+	Overview bool `json:"overview,omitempty"`
 }
 
 func (s *Server) handleListLaunchyKeys(w http.ResponseWriter, r *http.Request) {
