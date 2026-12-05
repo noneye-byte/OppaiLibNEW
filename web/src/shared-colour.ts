@@ -5,14 +5,20 @@ import { applyYou, loadYouRaw, saveYouRaw } from "./theme.js";
 //
 // Each of the three keeps the colour it wears and when it was picked, and wherever two
 // of them meet the newer pick wins (backend api/appearance.go keeps the newest it has
-// heard of, per user). Here the colour is the Material You seed; OppaiLib's own coral
-// stands for "no seed", the darkroom palette as designed, since that is the colour it
+// heard of, per user). Here the colour is the Material You seed; the house cream
+// stands for "no seed", the espresso palette as designed, since that is the colour it
 // is built round. Only the seed travels: the palette style stays a choice per device.
+//
+// The old house colour, OppaiLib's coral, is read as the cream: it was every app's
+// default, so it is what most of them still store as picked, and this way the house
+// colour moved on everywhere at once (Koko's KokoTheme and Launchy's appearance.ts do
+// the same).
 //
 // When this device last picked is kept beside the choice rather than in it, so the
 // stored choice keeps the shape material-you.ts reads.
 
-export const OPPAI_CORAL = "#ffaa8c";
+export const HOUSE_CREAM = "#e7ceb4";
+const LEGACY_CORAL = "#ffaa8c";
 /** The event the settings view listens for, to show a colour that arrived from elsewhere. */
 export const YOU_CHANGED = "oppai-you-changed";
 
@@ -37,6 +43,7 @@ function setLocalAt(at: number): void {
 function clean(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const v = value.trim().toLowerCase();
+  if (v === LEGACY_CORAL) return HOUSE_CREAM;
   return /^#[0-9a-f]{6}$/.test(v) ? v : null;
 }
 
@@ -44,9 +51,9 @@ function clean(value: unknown): string | null {
 function localAccent(): string {
   try {
     const v = JSON.parse(loadYouRaw() ?? "null") as { seed?: unknown } | null;
-    return clean(v?.seed) ?? OPPAI_CORAL;
+    return clean(v?.seed) ?? HOUSE_CREAM;
   } catch {
-    return OPPAI_CORAL;
+    return HOUSE_CREAM;
   }
 }
 
@@ -57,7 +64,7 @@ async function wear(a: SharedAppearance): Promise<void> {
   setLocalAt(a.at);
   const { readYouPref, storedYou, youCss } = await import("./material-you.js");
   const pref = readYouPref(loadYouRaw());
-  const seed = accent === OPPAI_CORAL ? null : accent;
+  const seed = accent === HOUSE_CREAM ? null : accent;
   if (seed === pref.seed) return;
   const next = { seed, style: pref.style };
   saveYouRaw(storedYou(next));
@@ -70,7 +77,7 @@ export function pickedHere(seed: string | null): void {
   const at = Date.now();
   setLocalAt(at);
   api
-    .offerAppearance({ accent: seed ?? OPPAI_CORAL, at })
+    .offerAppearance({ accent: clean(seed) ?? HOUSE_CREAM, at })
     .then((a) => (a.at > at ? wear(a) : undefined))
     .catch(() => {
       /* offline: the next sync offers it again, since this pick is still the newer */

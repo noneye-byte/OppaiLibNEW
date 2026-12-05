@@ -1,13 +1,13 @@
 import { css } from "lit";
 
-// Design tokens for the OppaiLib UI: the "darkroom" palette.
+// Design tokens for the OppaiLib UI: the "espresso" palette, shared with Launchy and
+// Koko and built from the house pair #653025 (brown) and #E7CEB4 (cream).
 //
-// A photo library is judged by its pictures, and a tinted page tints them: the old
-// orange/tan surfaces put a brown cast on every thumbnail beside them, which is the
-// one thing a gallery's chrome must not do. So the surfaces are near-neutral ink (a
-// whisper of warmth, never enough to read as a colour) and the warmth lives in one
-// coral-apricot accent — a darkroom's safelight, used for where you are and what to
-// press, and nowhere else.
+// A photo library is judged by its pictures, so the chrome stays dark and quiet: very
+// dark browns on #653025's hue, warm off-white text, and the cream as the one accent,
+// used for where you are and what to press. #653025 itself fills containers (selected
+// and filled areas, brown ink on cream buttons). The light scheme flips the pair:
+// cream surfaces, brown for what to press.
 //
 // @material/web components read the --md-sys-color-* custom properties; the
 // hand-authored views read the parallel --oppai-* tokens. Both are defined for a full
@@ -27,53 +27,53 @@ export const globalStyles = `
     color-scheme: dark;
 
     /* ── M3 tokens · dark ────────────────────────────────────────── */
-    --md-sys-color-primary: #FFAA8C;
-    --md-sys-color-on-primary: #561F0C;
-    --md-sys-color-primary-container: #5E2A18;
-    --md-sys-color-on-primary-container: #FFDBCF;
-    --md-sys-color-secondary: #E2BFB4;
-    --md-sys-color-on-secondary: #422B23;
-    --md-sys-color-secondary-container: #3B2D29;
-    --md-sys-color-on-secondary-container: #FFDBCF;
+    --md-sys-color-primary: #E7CEB4;
+    --md-sys-color-on-primary: #653025;
+    --md-sys-color-primary-container: #653025;
+    --md-sys-color-on-primary-container: #F3E6D9;
+    --md-sys-color-secondary: #D9C2AE;
+    --md-sys-color-on-secondary: #3A2520;
+    --md-sys-color-secondary-container: #3A2520;
+    --md-sys-color-on-secondary-container: #F3E6D9;
     --md-sys-color-tertiary: #E3C58C;
     --md-sys-color-on-tertiary: #3F2E04;
 
-    --md-sys-color-surface: #0F0E10;
-    --md-sys-color-surface-dim: #0F0E10;
-    --md-sys-color-surface-bright: #363338;
-    --md-sys-color-surface-container-lowest: #0A090B;
-    --md-sys-color-surface-container-low: #141315;
-    --md-sys-color-surface-container: #19181B;
-    --md-sys-color-surface-container-high: #222024;
-    --md-sys-color-surface-container-highest: #2C2A2F;
+    --md-sys-color-surface: #140D0B;
+    --md-sys-color-surface-dim: #140D0B;
+    --md-sys-color-surface-bright: #45302A;
+    --md-sys-color-surface-container-lowest: #0E0907;
+    --md-sys-color-surface-container-low: #1B110F;
+    --md-sys-color-surface-container: #221613;
+    --md-sys-color-surface-container-high: #2C1E1B;
+    --md-sys-color-surface-container-highest: #392823;
 
-    --md-sys-color-on-surface: #F2EDEF;
-    --md-sys-color-on-surface-variant: #C9C1C6;
-    --md-sys-color-outline: #8E868C;
-    --md-sys-color-outline-variant: #3A373D;
+    --md-sys-color-on-surface: #EEE3DC;
+    --md-sys-color-on-surface-variant: #D2C5C1;
+    --md-sys-color-outline: #A29695;
+    --md-sys-color-outline-variant: #4B342E;
     --md-sys-color-error: #FFB4AB;
     --md-sys-color-on-error: #690005;
-    --md-sys-color-background: #0F0E10;
-    --md-sys-color-on-background: #F2EDEF;
+    --md-sys-color-background: #140D0B;
+    --md-sys-color-on-background: #EEE3DC;
     --md-icon-font: 'Material Symbols Rounded';
 
     /* ── Raw shell palette (parallel to the M3 tokens above) ─────── */
-    --oppai-bg: #0F0E10;
-    --oppai-nav: #131214;
-    --oppai-nav-hover: #1D1B1F;
-    --oppai-surface: #19181B;
-    --oppai-surface-2: #222024;
-    --oppai-accent: #3B2D29;
-    --oppai-on-accent: #FFDBCF;
-    --oppai-primary: #FFAA8C;
-    --oppai-primary-bright: #FFCDBB;
-    --oppai-primary-container: #5E2A18;
-    --oppai-on-primary: #561F0C;
-    --oppai-text: #F2EDEF;
-    --oppai-text-dim: #C9C1C6;
-    --oppai-text-muted: #8E868C;
-    --oppai-border: #232125;
-    --oppai-border-strong: #3A373D;
+    --oppai-bg: #140D0B;
+    --oppai-nav: #1A100E;
+    --oppai-nav-hover: #271915;
+    --oppai-surface: #221613;
+    --oppai-surface-2: #2C1E1B;
+    --oppai-accent: #3A2520;
+    --oppai-on-accent: #F3E6D9;
+    --oppai-primary: #E7CEB4;
+    --oppai-primary-bright: #F3E6D9;
+    --oppai-primary-container: #653025;
+    --oppai-on-primary: #653025;
+    --oppai-text: #EEE3DC;
+    --oppai-text-dim: #D2C5C1;
+    --oppai-text-muted: #A29695;
+    --oppai-border: #2D1F1C;
+    --oppai-border-strong: #4B342E;
     --oppai-fav: #FF8FA3;
     --oppai-scrim: rgba(4, 3, 5, 0.66);
 
@@ -90,52 +90,52 @@ export const globalStyles = `
     color-scheme: light;
 
     /* ── M3 tokens · light ───────────────────────────────────────── */
-    --md-sys-color-primary: #A23F22;
-    --md-sys-color-on-primary: #FFFFFF;
-    --md-sys-color-primary-container: #FFDBCF;
-    --md-sys-color-on-primary-container: #3A0B00;
-    --md-sys-color-secondary: #77574C;
-    --md-sys-color-on-secondary: #FFFFFF;
-    --md-sys-color-secondary-container: #FCE3DA;
-    --md-sys-color-on-secondary-container: #2C160E;
+    --md-sys-color-primary: #653025;
+    --md-sys-color-on-primary: #FBF3EA;
+    --md-sys-color-primary-container: #EBD5C0;
+    --md-sys-color-on-primary-container: #3A140D;
+    --md-sys-color-secondary: #7A5A4C;
+    --md-sys-color-on-secondary: #FFFCF8;
+    --md-sys-color-secondary-container: #F1E2D3;
+    --md-sys-color-on-secondary-container: #2E1710;
     --md-sys-color-tertiary: #6D5C2F;
 
-    --md-sys-color-surface: #FAF8F8;
-    --md-sys-color-surface-dim: #E2DEDF;
-    --md-sys-color-surface-bright: #FAF8F8;
-    --md-sys-color-surface-container-lowest: #FFFFFF;
-    --md-sys-color-surface-container-low: #F4F1F2;
-    --md-sys-color-surface-container: #EFEBEC;
-    --md-sys-color-surface-container-high: #E8E4E6;
-    --md-sys-color-surface-container-highest: #E2DEE0;
+    --md-sys-color-surface: #FBF5EE;
+    --md-sys-color-surface-dim: #E8D9CA;
+    --md-sys-color-surface-bright: #FBF5EE;
+    --md-sys-color-surface-container-lowest: #FFFCF8;
+    --md-sys-color-surface-container-low: #F6EDE3;
+    --md-sys-color-surface-container: #F1E5D8;
+    --md-sys-color-surface-container-high: #ECDDCE;
+    --md-sys-color-surface-container-highest: #E7D5C4;
 
-    --md-sys-color-on-surface: #1C1A1D;
-    --md-sys-color-on-surface-variant: #4C464B;
-    --md-sys-color-outline: #7E777C;
-    --md-sys-color-outline-variant: #D3CDD1;
+    --md-sys-color-on-surface: #2B1712;
+    --md-sys-color-on-surface-variant: #5A3F36;
+    --md-sys-color-outline: #8A7064;
+    --md-sys-color-outline-variant: #D9C5B2;
     --md-sys-color-error: #BA1A1A;
-    --md-sys-color-background: #FAF8F8;
-    --md-sys-color-on-background: #1C1A1D;
+    --md-sys-color-background: #FBF5EE;
+    --md-sys-color-on-background: #2B1712;
 
     /* ── Raw shell palette · light ───────────────────────────────── */
-    --oppai-bg: #FAF8F8;
-    --oppai-nav: #F3F0F1;
-    --oppai-nav-hover: #E8E4E6;
-    --oppai-surface: #F1EEEF;
-    --oppai-surface-2: #E9E5E7;
-    --oppai-accent: #FCE3DA;
-    --oppai-on-accent: #2C160E;
-    --oppai-primary: #A23F22;
-    --oppai-primary-bright: #A23F22;
-    --oppai-primary-container: #FFDBCF;
-    --oppai-on-primary: #FFFFFF;
-    --oppai-text: #1C1A1D;
-    --oppai-text-dim: #4C464B;
-    --oppai-text-muted: #7E777C;
-    --oppai-border: #E6E1E3;
-    --oppai-border-strong: #D3CDD1;
+    --oppai-bg: #FBF5EE;
+    --oppai-nav: #F5EBE0;
+    --oppai-nav-hover: #ECDDCE;
+    --oppai-surface: #F3E8DC;
+    --oppai-surface-2: #EDDFD1;
+    --oppai-accent: #F1E2D3;
+    --oppai-on-accent: #2E1710;
+    --oppai-primary: #653025;
+    --oppai-primary-bright: #653025;
+    --oppai-primary-container: #EBD5C0;
+    --oppai-on-primary: #FBF3EA;
+    --oppai-text: #2B1712;
+    --oppai-text-dim: #5A3F36;
+    --oppai-text-muted: #8A7064;
+    --oppai-border: #E6D5C4;
+    --oppai-border-strong: #D9C5B2;
     --oppai-fav: #C9184A;
-    --oppai-scrim: rgba(28, 20, 24, 0.36);
+    --oppai-scrim: rgba(43, 23, 18, 0.36);
   }
 
   /* ── Derived tokens ─────────────────────────────────────────────────

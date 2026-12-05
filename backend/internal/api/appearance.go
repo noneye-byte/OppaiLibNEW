@@ -16,8 +16,9 @@ import (
 // of them talk, the more recent pick wins: the web app and Koko read and offer it
 // here, and Launchy's report and check-in carry it both ways (launchy_control.go).
 // The server never decides a colour of its own; it only remembers the newest pick it
-// has heard of, per user. "#ffaa8c" is OppaiLib's own coral, which the web app wears
-// as its default palette rather than one built from a seed.
+// has heard of, per user. "#e7ceb4" is the house cream, which the web app wears as
+// its default (espresso) palette rather than one built from a seed; "#ffaa8c", the old
+// house coral, is still stored as picked by many and every client reads it as the cream.
 
 var accentPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
