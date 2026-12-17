@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/youruser/oppailib/internal/db"
 	"github.com/youruser/oppailib/internal/imagegen"
 	"github.com/youruser/oppailib/internal/matte"
 	"github.com/youruser/oppailib/internal/settings"
@@ -236,7 +237,7 @@ func (s *Server) cutClip(ctx context.Context, req clipMatteReq, src clipSource, 
 	clip := &genClip{MIME: mime, Seed: rec.Seed, Recipe: recipe, Width: rec.Width, Height: rec.Height, Cutout: true}
 	preview := &genPreview{data: data, mime: mime, prompt: rec.Prompt, negative: rec.NegativePrompt, seed: rec.Seed, model: rec.Model}
 	if !req.NoGallery {
-		s.keepClip(ctx, set, req.Board, out, rec, src.still, preview, clip)
+		s.keepClip(ctx, set, req.Board, versionOf(req.Gallery, db.GenDerivedClipCutout), out, rec, src.still, preview, clip)
 	}
 	clip.ID = s.genCache.put(preview)
 	return genResult{Images: []genResultImage{}, Prompt: rec.Prompt, Positive: rec.Prompt, Negative: rec.NegativePrompt, Clip: clip}

@@ -290,22 +290,56 @@ func (s *Server) genFolderOf(ctx context.Context, board string) int64 {
 	return id
 }
 
+// genVersion says what a kept item was made from: a gallery item (of, by id) and
+// how (one of db.GenDerived*). The zero value is an original. See db/gen_stacks.go.
+type genVersion struct {
+	of  int64
+	how string
+}
+
+// versionOf is a version of the gallery item a request names, or an original when it
+// names none — a picture brought from outside, or a preview never kept.
+func versionOf(name, how string) genVersion {
+	id, err := strconv.ParseInt(strings.TrimSpace(name), 10, 64)
+	if err != nil || id <= 0 {
+		return genVersion{}
+	}
+	return genVersion{of: id, how: how}
+}
+
+// runVersion is what a run from a gallery picture is of it: an upscale, a face fix
+// and a repaint are that picture again and stack under it; "start from this picture"
+// draws a new one, which is an original of its own.
+func runVersion(gen imagegen.GenerateRequest, from string) genVersion {
+	switch {
+	case gen.UpscaleOnly:
+		return versionOf(from, db.GenDerivedUpscale)
+	case gen.DetailOnly:
+		return versionOf(from, db.GenDerivedFaces)
+	case len(gen.Mask) > 0:
+		return versionOf(from, db.GenDerivedRepaint)
+	}
+	return genVersion{}
+}
+
 // keepGenerated stores one run's pictures in the gallery and returns their ids,
 // index-aligned with the pictures; 0 for one that could not be kept. A picture
 // that fails to keep is logged and skipped — the run itself still succeeded, and
 // its preview is on the canvas to be saved by hand.
 //
 // source is the record of the gallery picture an upscale enlarged, which the copy
-// inherits (upscaledRecord); from is that picture's name.
+// inherits (upscaledRecord); from is the name of the gallery picture the run started
+// from, if it did, which an upscale, a face fix or a repaint is kept as a version of.
 func (s *Server) keepGenerated(ctx context.Context, gen imagegen.GenerateRequest, res *imagegen.GenerateResult, source json.RawMessage, from string) []int64 {
 	folder := s.genFolderOf(ctx, gen.Board)
+	version := runVersion(gen, from)
 	ids := make([]int64, len(res.Images))
 	for i, data := range res.Images {
 		seed := res.Seed
 		if i < len(res.Seeds) {
 			seed = res.Seeds[i]
 		}
-		g, err := s.keepGenImage(ctx, data, folder, func(w, h int) genRecord {
+		g, err := s.keepGenImage(ctx, data, folder, version, func(w, h int) genRecord {
 			if gen.UpscaleOnly {
 				if rec, ok := upscaledRecord(source, from, gen, w, h); ok {
 					return rec
@@ -322,8 +356,9 @@ func (s *Server) keepGenerated(ctx context.Context, gen imagegen.GenerateRequest
 	return ids
 }
 
-// keepGenImage stores one picture with its record and a tile.
-func (s *Server) keepGenImage(ctx context.Context, data []byte, folder int64, record func(w, h int) genRecord) (db.GenImage, error) {
+// keepGenImage stores one picture with its record and a tile. A version is filed with
+// its original, wherever the run asked for it (db.AddGenImage).
+func (s *Server) keepGenImage(ctx context.Context, data []byte, folder int64, version genVersion, record func(w, h int) genRecord) (db.GenImage, error) {
 	if len(data) == 0 || len(data) > genGalleryMaxBytes {
 		return db.GenImage{}, errors.New("the picture is empty or too large")
 	}
@@ -336,7 +371,8 @@ func (s *Server) keepGenImage(ctx context.Context, data []byte, folder int64, re
 		return db.GenImage{}, err
 	}
 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
-	g := db.GenImage{FolderID: folder, SHA256: put.SHA256, Size: put.Size, BlobPath: put.RelPath, Width: int64(w), Height: int64(h)}
+	g := db.GenImage{FolderID: folder, SHA256: put.SHA256, Size: put.Size, BlobPath: put.RelPath, Width: int64(w), Height: int64(h),
+		SourceID: version.of, Derived: version.how}
 	if thumb, err := trainThumb(img); err == nil {
 		if tp, err := s.store.Put(bytes.NewReader(thumb)); err == nil {
 			g.ThumbPath = tp.RelPath
@@ -358,7 +394,7 @@ func (s *Server) keepGenImage(ctx context.Context, data []byte, folder int64, re
 // is there to take one (the container image has it), else the picture it started
 // from, else none, and the gallery draws it as a film. Its size is read off the clip
 // when ffprobe can, else the record's stands.
-func (s *Server) keepGenClip(ctx context.Context, data []byte, mime string, folder int64, rec genRecord, still []byte) (db.GenImage, error) {
+func (s *Server) keepGenClip(ctx context.Context, data []byte, mime string, folder int64, version genVersion, rec genRecord, still []byte) (db.GenImage, error) {
 	if len(data) == 0 || len(data) > genClipMaxBytes {
 		return db.GenImage{}, errors.New("the clip is empty or too large")
 	}
@@ -376,7 +412,8 @@ func (s *Server) keepGenClip(ctx context.Context, data []byte, mime string, fold
 		return db.GenImage{}, err
 	}
 	g := db.GenImage{FolderID: folder, SHA256: put.SHA256, Size: put.Size, BlobPath: put.RelPath,
-		Width: int64(rec.Width), Height: int64(rec.Height), MIME: mime, Upscaled: rec.Upscaled != nil}
+		Width: int64(rec.Width), Height: int64(rec.Height), MIME: mime, Upscaled: rec.Upscaled != nil,
+		SourceID: version.of, Derived: version.how}
 	if tile != nil {
 		if tp, err := s.store.Put(bytes.NewReader(tile)); err == nil {
 			g.ThumbPath = tp.RelPath
@@ -657,8 +694,8 @@ func (s *Server) handleGalleryRenameBoard(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, imagegen.Board{ID: strconv.FormatInt(n, 10), Name: strings.TrimSpace(name)})
 }
 
-func (s *Server) ownGalleryImages(w http.ResponseWriter, r *http.Request, board, order, kind string, offset, limit int) {
-	scope := db.GenScope{All: board == genGalleryAll}
+func (s *Server) ownGalleryImages(w http.ResponseWriter, r *http.Request, board, order, kind string, stacks bool, offset, limit int) {
+	scope := db.GenScope{All: board == genGalleryAll, Stacks: stacks}
 	switch kind {
 	case db.GenTypePictures, db.GenTypeUpscaled, db.GenTypeVideos:
 		scope.Type = kind
@@ -676,20 +713,42 @@ func (s *Server) ownGalleryImages(w http.ResponseWriter, r *http.Request, board,
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	var versions map[int64]int
+	if stacks {
+		ids := make([]int64, 0, len(rows))
+		for _, g := range rows {
+			if g.SourceID == 0 {
+				ids = append(ids, g.ID)
+			}
+		}
+		if versions, err = s.db.GenVersionCounts(r.Context(), ids); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
 	page := imagegen.GalleryPage{Items: make([]imagegen.GalleryImage, 0, len(rows)), Total: total}
 	for _, g := range rows {
-		item := imagegen.GalleryImage{
-			Name: strconv.FormatInt(g.ID, 10), Width: int(g.Width), Height: int(g.Height), Size: g.Size,
-			Created:  time.Unix(g.CreatedAt, 0).UTC().Format(time.RFC3339),
-			Label:    fmt.Sprintf("Picture %d", g.ID),
-			Upscaled: g.Upscaled,
-		}
-		if isClip(g) {
-			item.Kind, item.Label, item.Tile = "video", fmt.Sprintf("Clip %d", g.ID), g.ThumbPath != ""
-		}
+		item := genGalleryItem(g)
+		item.Versions = versions[g.ID]
 		page.Items = append(page.Items, item)
 	}
 	writeJSON(w, http.StatusOK, page)
+}
+
+// genGalleryItem is a kept item as the gallery endpoints list it.
+func genGalleryItem(g db.GenImage) imagegen.GalleryImage {
+	item := imagegen.GalleryImage{
+		Name: strconv.FormatInt(g.ID, 10), Width: int(g.Width), Height: int(g.Height), Size: g.Size,
+		Created:  time.Unix(g.CreatedAt, 0).UTC().Format(time.RFC3339),
+		Label:    fmt.Sprintf("Picture %d", g.ID),
+		Upscaled: g.Upscaled,
+		Source:   genImageName(g.SourceID),
+		Derived:  g.Derived,
+	}
+	if isClip(g) {
+		item.Kind, item.Label, item.Tile = "video", fmt.Sprintf("Clip %d", g.ID), g.ThumbPath != ""
+	}
+	return item
 }
 
 func (s *Server) ownGalleryServe(w http.ResponseWriter, r *http.Request, name string, thumb bool) {
@@ -713,6 +772,9 @@ func (s *Server) ownGalleryServe(w http.ResponseWriter, r *http.Request, name st
 		ct = g.MIME
 	}
 	w.Header().Set("Content-Type", safeInlineContentType(ct))
+	if !thumb {
+		asAttachment(w, r, genDownloadTitle(g), ct)
+	}
 	// A kept picture never changes under its id.
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	// Served as content rather than written whole, for the ranges a <video> asks for
@@ -733,14 +795,31 @@ func (s *Server) ownGalleryMetadata(w http.ResponseWriter, r *http.Request, name
 	writeJSON(w, http.StatusOK, imagegen.ImageMetadata{Loras: []imagegen.ImageMetadataLora{}, Width: int(g.Width), Height: int(g.Height), Backend: string(imagegen.KindA1111)})
 }
 
-func (s *Server) ownGalleryDelete(ctx context.Context, names []string) error {
-	var paths []string
+// ownGalleryDelete deletes kept items, and with stacks every version of each as well;
+// without, an original's versions stay, the oldest of them standing for the rest.
+func (s *Server) ownGalleryDelete(ctx context.Context, names []string, stacks bool) error {
+	var ids []int64
 	for _, name := range names {
 		g, err := s.genImageNamed(ctx, name)
 		if err != nil {
 			continue
 		}
-		blob, thumb, ok, err := s.db.DeleteGenImage(ctx, g.ID)
+		if !stacks {
+			ids = append(ids, g.ID)
+			continue
+		}
+		stack, _, err := s.db.GenStack(ctx, g.ID)
+		if err != nil {
+			return err
+		}
+		// Versions first, so the original is never promoted away from under them.
+		for i := len(stack) - 1; i >= 0; i-- {
+			ids = append(ids, stack[i].ID)
+		}
+	}
+	var paths []string
+	for _, id := range ids {
+		blob, thumb, ok, err := s.db.DeleteGenImage(ctx, id)
 		if err != nil {
 			return err
 		}

@@ -5,12 +5,14 @@ import { iconStyles, motionStyles } from "../theme.js";
 import { api, mascotSay, type ChatCharacter, type GalleryBoard, type GalleryImage, type GallerySort, type GalleryType } from "../api.js";
 import { libbyReact, type LibbyItemFacts } from "../libby-voice.js";
 import { shareImageWithCharacter } from "../chat-share.js";
-import { openMenu, menuDivider, type MenuItem } from "../context-menu.js";
+import { openMenu, menuDivider, nativeMenuWanted, type MenuItem } from "../context-menu.js";
 import { copyText, fromGalleryMetadata, pixelLabel, toInfotext, toJSON, type GenInfo } from "../gen-info.js";
 import { downloadGenerationPNG } from "../png-metadata.js";
 import { profileUpdates } from "../ui-metrics.js";
 import { isPickClick, pickClick } from "../pick-range.js";
 import { groupByDay } from "../gallery-days.js";
+import { afterLeaving, tileIndex, tileNames, versionLabel, versionsBadge, versionsCount } from "../gallery-stacks.js";
+import { saveToPC } from "../save-to-pc.js";
 import "./imagegen-pixelate.js";
 
 const PAGE = 40;
@@ -38,6 +40,11 @@ const SIZE_KEY = "oppai.gallerySize";
  * Picked pictures, or one alone, are filed by dragging them onto a folder, or with
  * the bar that appears along the bottom; the viewer files the open picture and steps
  * on, so a run of keepers is a click each. More pages arrive as the grid is scrolled.
+ *
+ * On OppaiLib's own gallery an upscale, a face fix, a repaint, a pixel copy, a cut-out
+ * and a clip are kept as versions of the picture they were made from, and the grid
+ * shows that picture once with a count of them (gallery-stacks.ts); the viewer lists
+ * the stack and steps between its versions.
  *
  * Clips from the Video studio are kept here too (OppaiLib's own gallery only), drawn
  * with a play mark and played in the viewer; what a clip can be used for is the Video
@@ -130,6 +137,11 @@ export class OppaiInvokeGallery extends LitElement {
   @state() private error = "";
   /** The picture open in the viewer. */
   @state() private viewing: GalleryImage | null = null;
+  /** The open picture's stack, its original first, when it has versions; empty when it
+      stands alone or the gallery is InvokeAI's. */
+  @state() private stack: GalleryImage[] = [];
+  /** Counts stack reads, so only the one for the picture now open lands. */
+  private stackSeq = 0;
   /** The gallery fills the screen rather than the rail beside the canvas. */
   @state() private browsing = false;
   @state() private tileSize: TileSize = "m";
@@ -257,6 +269,14 @@ export class OppaiInvokeGallery extends LitElement {
         border-radius: 9px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 10px; font-weight: 700; pointer-events: none;
       }
       .play .material-symbols-rounded { font-size: 15px; }
+      /* How many versions are behind a tile: shown always, unlike the hover controls,
+         since it says the tile is more than the picture on it. */
+      .stackmark {
+        position: absolute; left: 4px; bottom: 4px; display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px 1px 4px;
+        border-radius: 9px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 10.5px; font-weight: 700; pointer-events: none;
+      }
+      .stackmark .material-symbols-rounded { font-size: 14px; }
+      .selecting .stackmark, .tile:hover .stackmark { opacity: 0.85; }
       .tile .shade {
         position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.15s ease;
         background: linear-gradient(to bottom, rgba(0, 0, 0, 0.45), transparent 35%, transparent 60%, rgba(0, 0, 0, 0.55));
@@ -404,6 +424,17 @@ export class OppaiInvokeGallery extends LitElement {
       .uses button:hover { background: var(--oppai-selected); }
       .uses .material-symbols-rounded { font-size: 21px; color: var(--oppai-primary-bright, var(--oppai-primary)); }
       .rowbtns { display: flex; flex-wrap: wrap; gap: 6px; }
+      .versions { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+      .versions button {
+        display: flex; flex-direction: column; gap: 3px; padding: 3px; border-radius: 10px; border: 2px solid transparent;
+        background: var(--oppai-surface-2); color: var(--oppai-text-dim); font-size: 10.5px; font-weight: 600; cursor: pointer; text-align: center; line-height: 1.15;
+      }
+      .versions button:hover { color: var(--oppai-text); }
+      .versions button.on { border-color: var(--oppai-primary); color: var(--oppai-text); }
+      .versions .thumb { position: relative; aspect-ratio: 1; border-radius: 7px; overflow: hidden; background: #111; }
+      .versions .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .versions .thumb .film { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
+      .versions .thumb .clipmark { position: absolute; right: 2px; bottom: 2px; font-size: 14px; color: #fff; text-shadow: 0 0 3px #000; }
       .rowbtns button, .rowbtns select {
         display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 11px; border-radius: 16px; border: 1px solid var(--oppai-border-strong);
         background: transparent; color: var(--oppai-text); font-size: 12px; cursor: pointer;
@@ -514,9 +545,11 @@ export class OppaiInvokeGallery extends LitElement {
       : html`<img src=${api.galleryThumbURL(img.name)} alt=${alt} loading="lazy" draggable="false" />`;
   }
 
-  /** Opens a picture and reads its settings for the side panel. */
-  private open(img: GalleryImage) {
+  /** Opens a picture and reads its settings for the side panel, and its stack when it
+      has one. */
+  private open(img: GalleryImage, readStack = false) {
     this.viewing = img;
+    void this.loadStack(img, readStack);
     this.coverOpen = false;
     this.info = this.metadata.get(img.name) ?? null;
     this.infoError = "";
@@ -527,9 +560,31 @@ export class OppaiInvokeGallery extends LitElement {
     );
   }
 
-  /** The next or previous picture, reading the next page when the end is reached. */
+  /** Reads the stack of the picture just opened, unless it is one of the stack already
+      on show — stepping between versions keeps it. force reads it again whatever its
+      listing says: after the gallery changed, or for a picture whose listing says
+      nothing of versions (one from a stack, now its original). */
+  private async loadStack(img: GalleryImage, force: boolean) {
+    if (!this.own) {
+      this.stack = [];
+      return;
+    }
+    if (!force && this.stack.some((i) => i.name === img.name)) return;
+    const seq = ++this.stackSeq;
+    this.stack = [];
+    if (!force && !img.versions && !img.source) return;
+    try {
+      const { items } = await api.galleryVersions(img.name);
+      if (seq === this.stackSeq && this.viewing?.name === img.name) this.stack = items.length > 1 ? items : [];
+    } catch {
+      // The picture alone, which is what was asked for.
+    }
+  }
+
+  /** The next or previous picture, reading the next page when the end is reached. A
+      version steps from its original's tile. */
   private async step(d: number) {
-    const at = this.items.findIndex((i) => i.name === this.viewing?.name);
+    const at = tileIndex(this.items, this.viewing);
     if (at < 0) return;
     let next = this.items[at + d];
     if (!next && d > 0 && this.items.length < this.total) {
@@ -541,7 +596,7 @@ export class OppaiInvokeGallery extends LitElement {
 
   /** The picture to show once the open one leaves the board: the next, else the one before. */
   private neighbour(name: string): GalleryImage | undefined {
-    const at = this.items.findIndex((i) => i.name === name);
+    const at = tileIndex(this.items, this.stack.find((i) => i.name === name) ?? { name });
     return at < 0 ? undefined : this.items[at + 1] ?? this.items[at - 1];
   }
 
@@ -588,7 +643,10 @@ export class OppaiInvokeGallery extends LitElement {
     // Always announce, not just on a change: the host files new generations into
     // whichever board is open here, and it needs that on first load too.
     this.announceBoard();
+    // A stack read before may have gained a version since (an upscale finished) or lost one.
+    this.stack = [];
     await this.loadPage(true);
+    if (this.viewing) void this.loadStack(this.viewing, true);
   }
 
   /** The boards alone, for the counts after pictures move between them. */
@@ -617,7 +675,7 @@ export class OppaiInvokeGallery extends LitElement {
     this.loading = true;
     try {
       const offset = reset ? 0 : this.items.length;
-      const page = await api.galleryImages(this.board, offset, PAGE, this.sort, this.own && this.type ? this.type : undefined);
+      const page = await api.galleryImages(this.board, offset, PAGE, this.sort, this.own && this.type ? this.type : undefined, this.own);
       if (seq !== this.loadSeq) return;
       this.items = reset ? page.items : [...this.items, ...page.items.filter((i) => !this.items.some((o) => o.name === i.name))];
       this.total = page.total;
@@ -723,19 +781,47 @@ export class OppaiInvokeGallery extends LitElement {
     this.total = Math.max(0, this.total - gone);
     this.boards = this.boards.map((b) => (b.id === this.board ? { ...b, count: Math.max(0, b.count - gone) } : b));
     this.selected = new Set([...this.selected].filter((n) => !names.has(n)));
-    if (this.viewing && names.has(this.viewing.name)) this.viewing = null;
+    if (this.viewing && (names.has(this.viewing.name) || (this.viewing.source && names.has(this.viewing.source)))) this.viewing = null;
+  }
+
+  /** Whether a picture is one of a stack: an original with versions, or a version. */
+  private stacked(img: GalleryImage): boolean {
+    return !!img.versions || !!img.source || (this.stack.length > 1 && this.stack.some((i) => i.name === img.name));
+  }
+
+  /**
+   * After a picture of a stack has left the gallery (deleted, or moved to the
+   * library), the grid is read again — the stack's tile changes, or a version becomes
+   * the tile when its original went — and the viewer shows what is left of the stack.
+   */
+  private async afterStackChange(gone: GalleryImage) {
+    const wasOpen = this.viewing?.name === gone.name;
+    const next = this.stack.some((i) => i.name === gone.name) ? afterLeaving(this.stack, gone.name) : undefined;
+    this.stack = [];
+    await this.refresh();
+    if (!wasOpen) return;
+    if (next) this.open(this.items.find((i) => i.name === next.name) ?? next, true);
+    else this.viewing = null;
   }
 
   /** Deletes one picture. From the viewer it steps on to the next rather than
       closing, so clearing out a run of misses is a key each. */
-  private async deleteImage(img: GalleryImage, stepOn = false) {
+  private async deleteImage(img: GalleryImage, stepOn = false, withVersions = false) {
     if (this.busy) return;
+    if (withVersions && !confirm(`Delete this picture and its ${versionsCount(img.versions ?? 0)}? They are only kept here.`)) return;
     this.busy = true;
     const next = stepOn ? this.neighbour(img.name) : undefined;
+    const stacked = this.stacked(img);
     try {
-      await api.deleteGalleryImage(img.name);
+      await api.deleteGalleryImage(img.name, withVersions);
       const line = libbyReact("galleryDelete");
       mascotSay(line.message, "success", { emotion: line.emotion, intensity: line.intensity });
+      if (stacked && !withVersions) {
+        // What is left of its stack stays, and the viewer stays on it.
+        this.busy = false;
+        await this.afterStackChange(img);
+        return;
+      }
       this.dropFromView(new Set([img.name]));
       if (next) this.open(next);
     } catch (e) {
@@ -752,7 +838,12 @@ export class OppaiInvokeGallery extends LitElement {
     this.busy = true;
     try {
       await api.saveGalleryImage({ name: img.name });
-      if (this.own) {
+      if (this.own && this.stacked(img)) {
+        // Its versions stay here, and the viewer stays on what is left of them.
+        this.busy = false;
+        await this.afterStackChange(img);
+        mascotSay("Moved to the library.", "success");
+      } else if (this.own) {
         // Step on before it goes, so moving a run of keepers is a click each.
         const next = this.viewing?.name === img.name ? this.neighbour(img.name) : undefined;
         this.dropFromView(new Set([img.name]));
@@ -805,7 +896,8 @@ export class OppaiInvokeGallery extends LitElement {
       await api.addGalleryImagesToBoard(boardId, names);
       // The moved images leave the board on screen — except "All pictures", which
       // still holds them wherever they are filed.
-      if (this.board !== "all") this.dropFromView(new Set(names));
+      // A version moves with its stack, so its original's tile goes too.
+      if (this.board !== "all") this.dropFromView(tileNames(names, this.stack));
       if (!this.selected.size) this.selecting = false;
       await this.reloadBoards();
       if (next) this.open(next);
@@ -958,8 +1050,16 @@ export class OppaiInvokeGallery extends LitElement {
   }
 
   private openImageMenu(img: GalleryImage, e: MouseEvent) {
+    // Shift with the right-click is the browser's own menu: "Save image as" and the rest.
+    if (e.type === "contextmenu" && nativeMenuWanted(e)) return;
     e.preventDefault();
     e.stopPropagation();
+    // From the grid, a tile is its whole stack; from the viewer, the one picture shown.
+    const fromTile = !this.viewing && !!img.versions;
+    const remove: MenuItem[] = fromTile
+      ? [{ label: "Delete this picture", icon: "delete", danger: true, run: () => void this.deleteImage(img) },
+         { label: `Delete it with its ${versionsCount(img.versions!)}`, icon: "delete_sweep", danger: true, run: () => void this.deleteImage(img, false, true) }]
+      : [{ label: "Delete", icon: "delete", danger: true, run: () => void this.deleteImage(img) }];
     const targets = this.moveTargets();
     const moves = [
       ...targets.map((b) => ({ label: `Move to ${b.name}`, icon: b.id === "none" ? "inbox" : "drive_file_move", run: () => void this.moveNames([img.name], b.id) })),
@@ -978,10 +1078,10 @@ export class OppaiInvokeGallery extends LitElement {
           menuDivider,
           ...moves,
           { label: "Move to library", icon: "save", run: () => void this.saveToLibrary(img) },
-          { label: "Download", icon: "download", run: () => this.downloadClip(img) },
+          { label: "Save to PC", icon: "download", hint: "Shift+right-click: browser menu", run: () => this.saveFile(img) },
           { label: "Export for Civitai", icon: "folder_zip", run: () => this.exportForCivitai([img.name]) },
           menuDivider,
-          { label: "Delete", icon: "delete", danger: true, run: () => void this.deleteImage(img) },
+          ...remove,
         ],
       });
       return;
@@ -992,6 +1092,7 @@ export class OppaiInvokeGallery extends LitElement {
       title: this.labelOf(img),
       items: [
         { label: "Open", icon: "open_in_full", run: () => this.open(img) },
+        { label: "Save to PC", icon: "download", hint: "Shift+right-click: browser menu", run: () => this.saveFile(img) },
         { label: "Copy prompt", icon: "content_copy", run: () => void this.copyField(img, "prompt") },
         { label: "Copy generation metadata", icon: "content_copy", run: () => void this.copyMetadata(img) },
         { label: "Use same generation parameters", icon: "replay", run: () => void this.reuseMetadata(img) },
@@ -1008,7 +1109,7 @@ export class OppaiInvokeGallery extends LitElement {
         { label: "Export PNG for Civitai", icon: "download", run: () => void this.exportImage(img) },
         { label: "Send to chat", icon: "forum", run: () => void this.openShareMenu(img, e.clientX, e.clientY) },
         menuDivider,
-        { label: "Delete", icon: "delete", danger: true, run: () => void this.deleteImage(img) },
+        ...remove,
       ],
     });
   }
@@ -1030,11 +1131,9 @@ export class OppaiInvokeGallery extends LitElement {
     mascotSay(`Exporting ${n} for Civitai — the zip downloads as it's written, each with its prompt and settings inside and in a .txt beside it.`, "success");
   }
 
-  private downloadClip(img: GalleryImage) {
-    const a = document.createElement("a");
-    a.href = api.galleryFullURL(img.name);
-    a.download = `${this.labelOf(img).replace(/\s+/g, "-").toLowerCase()}.mp4`;
-    a.click();
+  /** Saves the file itself, named by the server for what it is ("Clip 31 (cut out).webm"). */
+  private saveFile(img: GalleryImage) {
+    saveToPC(api.galleryDownloadURL(img.name));
   }
 
   private async copyMetadata(img: GalleryImage) {
@@ -1152,12 +1251,14 @@ export class OppaiInvokeGallery extends LitElement {
     if (!names.length || this.busy) return;
     // A Shift range picks a lot in one click, and these were never in the library:
     // the gallery's copy is the only one.
-    if (this.own && !confirm(`Delete ${names.length === 1 ? "this picture" : `these ${names.length} pictures`}? They are only kept here.`)) {
+    // A tile stands for its stack, so its versions go with it.
+    const versions = this.items.filter((i) => this.selected.has(i.name)).reduce((n, i) => n + (i.versions ?? 0), 0);
+    if (this.own && !confirm(`Delete ${names.length === 1 ? "this picture" : `these ${names.length} pictures`}${versions ? ` and ${versions === 1 ? "the version" : `the ${versions} versions`} made from them` : ""}? They are only kept here.`)) {
       return;
     }
     this.busy = true;
     try {
-      await api.deleteGalleryImages(names);
+      await api.deleteGalleryImages(names, this.own);
       const line = libbyReact("galleryDelete", { count: names.length });
       mascotSay(line.message, "success", { emotion: line.emotion, intensity: line.intensity });
       this.dropFromView(new Set(names));
@@ -1293,14 +1394,16 @@ export class OppaiInvokeGallery extends LitElement {
   private renderTile(img: GalleryImage) {
     const picked = this.selected.has(img.name);
     return html`<div class="tile ${picked ? "picked" : ""} ${this.dragging && picked ? "dragged" : ""}" draggable="true"
-      title=${this.labelOf(img)} role="button" tabindex="0" aria-pressed=${this.selecting ? (picked ? "true" : "false") : nothing}
+      role="button" tabindex="0" aria-pressed=${this.selecting ? (picked ? "true" : "false") : nothing}
       @click=${(e: MouseEvent) => this.clickTile(e, img)}
       @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this.selecting ? this.pick(e as unknown as MouseEvent, img) : this.open(img); } }}
       @contextmenu=${(e: MouseEvent) => { if (!this.selecting) this.openImageMenu(img, e); }}
+      title=${img.versions ? `${this.labelOf(img)} · ${versionsCount(img.versions)}` : this.labelOf(img)}
       @dragstart=${(e: DragEvent) => this.dragStart(e, img)} @dragend=${() => this.dragEnd()}>
       ${this.still(img, this.isClip(img) ? "Generated clip" : "Generated image")}
       ${this.isClip(img) ? html`<span class="play"><span class="material-symbols-rounded">play_arrow</span>Clip${img.upscaled ? " · HD" : ""}</span>`
         : img.upscaled ? html`<span class="play" title="Upscaled"><span class="material-symbols-rounded">open_in_full</span>Upscaled</span>` : nothing}
+      ${img.versions ? html`<span class="stackmark"><span class="material-symbols-rounded">collections</span>${versionsBadge(img.versions)}</span>` : nothing}
       <span class="shade"></span>
       <button class="tick" title=${picked ? "Unpick" : "Pick — then drag onto a folder, or use the bar below"} aria-label="Pick"
         @click=${(e: MouseEvent) => this.pick(e, img)}>
@@ -1437,9 +1540,11 @@ export class OppaiInvokeGallery extends LitElement {
 
   private renderViewer(img: GalleryImage) {
     const saved = this.savedNames.has(img.name);
-    const at = this.items.findIndex((i) => i.name === img.name);
+    const at = tileIndex(this.items, img);
     const hasNext = at + 1 < this.items.length || this.items.length < this.total;
     const strip = this.items.slice(Math.max(0, at - 6), at + 7);
+    // The strip marks the tile the picture is on: a version's is its original's.
+    const tileName = at >= 0 ? this.items[at].name : img.name;
     const targets = this.moveTargets();
     const use = (icon: string, label: string, title: string, run: () => void) =>
       html`<button title=${title} @click=${run}><span class="material-symbols-rounded">${icon}</span>${label}</button>`;
@@ -1448,7 +1553,7 @@ export class OppaiInvokeGallery extends LitElement {
         <div class="stage" @click=${(e: Event) => { if (e.target === e.currentTarget) this.viewing = null; }}>
           <div class="stage-top">
             <span class="pos">${at + 1} of ${this.total}</span>
-            <span class="nm">${this.labelOf(img)}</span>
+            <span class="nm">${this.labelOf(img)}${img.source ? ` · ${versionLabel(img)}` : ""}</span>
             <span class="grow"></span>
             <button class="vbtn" title="More" aria-label="More" @click=${(e: MouseEvent) => this.openImageMenu(img, e)}>
               <span class="material-symbols-rounded">more_horiz</span></button>
@@ -1467,7 +1572,7 @@ export class OppaiInvokeGallery extends LitElement {
               <span class="material-symbols-rounded">chevron_right</span></button>
           </div>
           <div class="strip">
-            ${strip.map((i) => html`<button class=${i.name === img.name ? "on" : ""} title=${this.labelOf(i)} @click=${() => this.open(i)}>
+            ${strip.map((i) => html`<button class=${i.name === tileName ? "on" : ""} title=${this.labelOf(i)} @click=${() => this.open(i)}>
               ${this.still(i, "")}</button>`)}
           </div>
         </div>
@@ -1477,6 +1582,7 @@ export class OppaiInvokeGallery extends LitElement {
             <span class="material-symbols-rounded">${saved ? "check" : "save"}</span>
             ${saved ? "In the library" : this.own ? "Move to library" : "Save to library"}
           </button>
+          ${this.renderVersions(img)}
           ${this.isClip(img) ? html`<div>
             <div class="k">Carry on with it</div>
             <div class="uses">
@@ -1494,7 +1600,8 @@ export class OppaiInvokeGallery extends LitElement {
               ${this.canAnimate ? use("animation", "Animate", "Make a few seconds of video from it", () => this.usePicture(img, "animate")) : nothing}
               ${use("grid_view", "Pixelate", "Try it as pixel art at a few cell sizes, then keep the copy or download it", () => (this.pixelating = img))}
               ${use("background_replace", "Cut out", "Cut the figure out of its background", () => this.dispatchEvent(new CustomEvent("cut-out", {
-                detail: { url: api.galleryFullURL(img.name), name: img.name }, bubbles: true, composed: true,
+                // gallery: the cut-out is kept beside it, as one of its versions.
+                detail: { url: api.galleryFullURL(img.name), name: img.name, gallery: this.own ? img.name : undefined }, bubbles: true, composed: true,
               })))}
             </div>
           </div>`}
@@ -1516,14 +1623,14 @@ export class OppaiInvokeGallery extends LitElement {
           <div>
             <div class="k">Share</div>
             <div class="rowbtns">
-              ${this.isClip(img) ? html`<button @click=${() => this.downloadClip(img)}>
-                <span class="material-symbols-rounded">download</span>Download</button>
-              <button title="A zip of the clip with its prompt and settings in it and in a .txt beside it" @click=${() => this.exportForCivitai([img.name])}>
+              <button title="Save the file to this computer — or Shift+right-click it for the browser's own menu" @click=${() => this.saveFile(img)}>
+                <span class="material-symbols-rounded">download</span>Save to PC</button>
+              ${this.isClip(img) ? html`<button title="A zip of the clip with its prompt and settings in it and in a .txt beside it" @click=${() => this.exportForCivitai([img.name])}>
                 <span class="material-symbols-rounded">folder_zip</span>Export for Civitai</button>` : html`
               <button ?disabled=${this.busy} @click=${(e: MouseEvent) => void this.openShareMenu(img, e.clientX, e.clientY)}>
                 <span class="material-symbols-rounded">forum</span>Send to chat</button>
               <button ?disabled=${this.busy} @click=${() => void this.exportImage(img)}>
-                <span class="material-symbols-rounded">download</span>Export for Civitai</button>`}
+                <span class="material-symbols-rounded">folder_zip</span>Export for Civitai</button>`}
             </div>
           </div>
           ${this.renderInfo(img)}
@@ -1534,6 +1641,25 @@ export class OppaiInvokeGallery extends LitElement {
         </aside>
       </div>
     `;
+  }
+
+  /** The open picture's stack: the original and every version made from it, each to
+      step to. Nothing for a picture that stands alone. */
+  private renderVersions(img: GalleryImage) {
+    if (this.stack.length < 2) return nothing;
+    return html`<div>
+      <div class="k">Versions · ${this.stack.length}</div>
+      <div class="versions">
+        ${this.stack.map((v) => html`<button class=${v.name === img.name ? "on" : ""} title=${`${this.labelOf(v)} · ${versionLabel(v)}`}
+          @click=${() => this.open(v)} @contextmenu=${(e: MouseEvent) => this.openImageMenu(v, e)}>
+          <span class="thumb">${this.isClip(v) && !v.tile
+            ? html`<span class="film"><span class="material-symbols-rounded">movie</span></span>`
+            : html`<img src=${api.galleryThumbURL(v.name)} alt="" loading="lazy" draggable="false" />`}
+            ${this.isClip(v) ? html`<span class="material-symbols-rounded clipmark">play_arrow</span>` : nothing}</span>
+          ${versionLabel(v)}
+        </button>`)}
+      </div>
+    </div>`;
   }
 
   private copyButton(img: GalleryImage, field: "prompt" | "negativePrompt") {

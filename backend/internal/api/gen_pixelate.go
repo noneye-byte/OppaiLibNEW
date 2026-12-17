@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/youruser/oppailib/internal/db"
 	"github.com/youruser/oppailib/internal/imagegen"
 	"github.com/youruser/oppailib/internal/pixelart"
 )
@@ -87,7 +88,7 @@ func (s *Server) handleGalleryPixelate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, err.Error())
 		return
 	}
-	g, err := s.keepGenImage(ctx, out, src.FolderID, func(w, h int) genRecord {
+	g, err := s.keepGenImage(ctx, out, src.FolderID, genVersion{of: src.ID, how: db.GenDerivedPixelate}, func(w, h int) genRecord {
 		return pixelatedRecord(s.genInfo(src), req.Name, opts, w, h)
 	})
 	if err != nil {

@@ -246,6 +246,12 @@ type GalleryImage struct {
 	Tile bool   `json:"tile,omitempty"`
 	// Upscaled says it was enlarged from another (OppaiLib's own gallery only).
 	Upscaled bool `json:"upscaled,omitempty"`
+	// Versions is how many versions an original listed for its stack has; Source is
+	// the original a version was made from, and Derived how (OppaiLib's own gallery
+	// only — see db/gen_stacks.go).
+	Versions int    `json:"versions,omitempty"`
+	Source   string `json:"source,omitempty"`
+	Derived  string `json:"derived,omitempty"`
 }
 
 // GalleryPage is one page of a board's images, newest first.

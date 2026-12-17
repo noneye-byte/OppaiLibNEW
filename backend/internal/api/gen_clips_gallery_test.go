@@ -372,3 +372,18 @@ func TestALoopingClipIsAskedOfComfyUIAndSaysSoInItsRecord(t *testing.T) {
 		t.Fatalf("a clip from words looped: %q", words.Clip.Recipe)
 	}
 }
+
+// A clip animated from a gallery picture is that picture moving, and its enlargement
+// is the clip again: both stack under the picture, not under the clip.
+func TestAClipFromAGalleryPictureAndItsUpscaleStackUnderThePicture(t *testing.T) {
+	s, token, _, _ := clipStudio(t)
+	picture := generateOn(t, s, token, `{"prompt":"her"}`).Images[0].Gallery
+	clip := postClip(t, s, token, "/api/imagegen/clip", map[string]any{"from": "image", "prompt": "she waves", "initGallery": picture})
+	up := postClip(t, s, token, "/api/imagegen/clip/upscale", map[string]any{"gallery": clip.Clip.Gallery, "scale": 2})
+	stack := stackOf(t, s, token, up.Clip.Gallery)
+	if len(stack) != 3 || stack[0].Name != picture ||
+		stack[1] != (stackItem{Name: clip.Clip.Gallery, Source: picture, Derived: "animate"}) ||
+		stack[2] != (stackItem{Name: up.Clip.Gallery, Source: picture, Derived: "clip-upscale"}) {
+		t.Fatalf("stack = %+v", stack)
+	}
+}

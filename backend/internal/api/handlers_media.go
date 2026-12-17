@@ -561,6 +561,7 @@ func (s *Server) handleStreamMedia(w http.ResponseWriter, r *http.Request) {
 	// on our origin. Restrict to safe media types. ServeContent honors the header we
 	// set here rather than sniffing, and the global nosniff header covers the rest.
 	w.Header().Set("Content-Type", safeInlineContentType(ct))
+	asAttachment(w, r, name, ct)
 
 	rs, err := s.store.OpenSeeker(row.BlobPath, row.Size)
 	if err != nil {

@@ -517,7 +517,15 @@ CREATE TABLE IF NOT EXISTS gen_images (
     mime       TEXT NOT NULL DEFAULT '',
     -- 1 for one enlarged from another (a picture or a clip upscaled), so the gallery
     -- can list them apart; the record that says so is sealed. NULL until known.
-    upscaled   INTEGER
+    upscaled   INTEGER,
+    -- The original a version was made from (an upscale, a face fix, a repaint, a pixel
+    -- copy, a cut-out, a clip made from it or from one of its clips): always the stack's
+    -- first item, never another version, so a stack is one level deep and is listed as
+    -- its original alone. NULL for an original. See db/gen_stacks.go.
+    source_id  INTEGER,
+    -- How a version was made from its original ("upscale", "faces", "cutout"…); ''
+    -- for an original. NULL on rows kept before it, until their records are read.
+    derived    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_gen_images_folder ON gen_images(folder_id, id);
 CREATE INDEX IF NOT EXISTS idx_gen_images_blob ON gen_images(blob_path);

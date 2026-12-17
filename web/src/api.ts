@@ -2381,6 +2381,14 @@ export interface GalleryImage {
   tile?: boolean;
   /** Enlarged from another (the studio's own gallery only). */
   upscaled?: boolean;
+  /** How many versions an original listed for its stack has (an upscale, a face fix,
+      a pixel copy, a cut-out, a clip…); listed with `stacks`, the studio's own gallery
+      only. See backend db/gen_stacks.go. */
+  versions?: number;
+  /** The original a version was made from, and how: "upscale", "faces", "inpaint",
+      "pixelate", "cutout", "animate", "clip-upscale" or "clip-cutout". */
+  source?: string;
+  derived?: string;
 }
 
 /** The orders a gallery page can come back in. InvokeAI sorts by date alone. */
@@ -3472,6 +3480,8 @@ export const api = {
   // <img>/<video> can't set headers; auth rides on the HttpOnly session cookie
   // set at login (same-origin request).
   streamURL: (id: number) => `/api/media/${id}/stream`,
+  /** The item as a file to save, named after its title with the right extension. */
+  downloadURL: (id: number) => `/api/media/${id}/stream?download=1`,
   // Poster/thumbnail: a generated video frame, or the item's own bytes for
   // image/gif. Cheap enough to use for every grid tile.
   thumbURL: (id: number) => `/api/media/${id}/thumb`,
@@ -4143,13 +4153,28 @@ export const api = {
     request<{ status: string }>(`/api/imagegen/gallery/boards/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }, 20_000),
-  galleryImages: (board: string, offset = 0, limit = 60, sort: GallerySort = "newest", type?: GalleryType) =>
+  /** One page of a board. With `stacks`, an original stands for its versions and they
+      are left out — the studio's own gallery; InvokeAI's ignores it. */
+  galleryImages: (board: string, offset = 0, limit = 60, sort: GallerySort = "newest", type?: GalleryType, stacks = false) =>
     request<GalleryPage>(
       `/api/imagegen/gallery/images?board=${encodeURIComponent(board)}&offset=${offset}&limit=${limit}&sort=${sort}` +
-        (type ? `&type=${type}` : ""),
+        (type ? `&type=${type}` : "") + (stacks ? "&stacks=1" : ""),
       {},
       20_000,
     ),
+  /** The stack an item belongs to: its original first, then each version, oldest first.
+      Empty on InvokeAI's gallery, which keeps none. */
+  galleryVersions: (name: string) =>
+    request<{ items: GalleryImage[] }>(`/api/imagegen/gallery/image/${encodeURIComponent(name)}/versions`, {}, 20_000),
+  /** Keeps a cut-out of a gallery picture beside it, as a version of it. */
+  keepGalleryCutout: (name: string, png: Blob) =>
+    request<{ name: string; width: number; height: number }>(`/api/imagegen/gallery/image/${encodeURIComponent(name)}/cutout`, {
+      method: "POST",
+      headers: { "Content-Type": "image/png" },
+      body: png,
+    }, 60_000),
+  /** The gallery item as a file to save, named for what it is ("Picture 12 (upscaled).png"). */
+  galleryDownloadURL: (name: string) => `/api/imagegen/gallery/image/${encodeURIComponent(name)}?download=1`,
   /** A zip of pictures and clips with their parameters written in and beside them, for
       Civitai: the names given, or a whole board narrowed by type. A plain download —
       the browser saves it as it comes, rather than the page holding it. */
@@ -4182,14 +4207,16 @@ export const api = {
       {},
       20_000,
     ),
-  deleteGalleryImage: (name: string) =>
-    request<{ status: string }>(`/api/imagegen/gallery/image/${encodeURIComponent(name)}`, {
+  /** Deletes a gallery item; with `stack`, every version of it too (the studio's own
+      gallery — without, the oldest version stands for the rest). */
+  deleteGalleryImage: (name: string, stack = false) =>
+    request<{ status: string }>(`/api/imagegen/gallery/image/${encodeURIComponent(name)}${stack ? "?stack=1" : ""}`, {
       method: "DELETE",
     }),
-  deleteGalleryImages: (names: string[]) =>
+  deleteGalleryImages: (names: string[], stacks = false) =>
     request<{ status: string }>("/api/imagegen/gallery/delete", {
       method: "POST",
-      body: JSON.stringify({ names }),
+      body: JSON.stringify({ names, stacks: stacks || undefined }),
     }, 40_000),
   addGalleryImagesToBoard: (board: string, names: string[]) =>
     request<{ status: string }>("/api/imagegen/gallery/board", {

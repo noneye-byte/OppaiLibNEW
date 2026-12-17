@@ -139,6 +139,19 @@ func Open(path string) (*DB, error) {
 	if err := ensureColumn(sqldb, "gen_images", "upscaled", "INTEGER"); err != nil {
 		return nil, err
 	}
+	// Which original a version stacks under, and how it was made from it. derived is
+	// NULL on the rows kept before it until api.backfillGenStacks has read their
+	// records; the index is made here rather than in schema.sql, which runs before an
+	// older database has the column.
+	if err := ensureColumn(sqldb, "gen_images", "source_id", "INTEGER"); err != nil {
+		return nil, err
+	}
+	if err := ensureColumn(sqldb, "gen_images", "derived", "TEXT"); err != nil {
+		return nil, err
+	}
+	if _, err := sqldb.Exec(`CREATE INDEX IF NOT EXISTS idx_gen_images_source ON gen_images(source_id)`); err != nil {
+		return nil, err
+	}
 	// A ComfyUI file's defaults and Civitai entry, beside the cover and words it kept
 	// before; '{}' is none, as it is for the rows written before them.
 	if err := ensureColumn(sqldb, "comfy_notes", "defaults", "TEXT NOT NULL DEFAULT '{}'"); err != nil {

@@ -41,6 +41,7 @@ import { uploads } from "../uploads.js";
 import { withViewTransition } from "../motion.js";
 import { profileUpdates } from "../ui-metrics.js";
 import { menuDivider, nativeMenuWanted, openMenu, type MenuItem } from "../context-menu.js";
+import { saveToPC } from "../save-to-pc.js";
 import {
   KIND_META,
   KIND_ORDER,
@@ -1833,6 +1834,11 @@ export class OppaiLibrary extends LitElement {
     const shareable = canShare(item);
     return [
       ...(open ? [] : [{ label: "Open", icon: "open_in_full", run: () => this.openItem(id) }]),
+      // The app's menu stands where the browser's would, so its "Save image as" is
+      // here; Shift with the right-click still brings the browser's own.
+      ...(item.kind === "image" || item.kind === "gif" || item.kind === "video"
+        ? [{ label: "Save to PC", icon: "download", hint: "Shift+right-click: browser menu", run: () => saveToPC(api.downloadURL(id)) }]
+        : []),
       { label: fav ? "Remove from favorites" : "Add to favorites", icon: fav ? "heart_minus" : "favorite", run: () => this.toggleFavorite(id) },
       ...(open ? [] : [{ label: this.selectMode ? "Toggle selection" : "Select items", icon: "check_box", run: () => this.selectMode ? this.toggleSelected(id) : this.toggleSelectMode() }]),
       // A list in an order you chose, which is the one thing the tags cannot express.

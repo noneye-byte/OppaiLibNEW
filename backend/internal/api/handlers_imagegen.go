@@ -1386,7 +1386,9 @@ func (s *Server) handleGalleryImages(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	if s.ownGallery(ctx, base) {
-		s.ownGalleryImages(w, r, q.Get("board"), q.Get("sort"), q.Get("type"), offset, limit)
+		// stacks=1 lists each original alone, standing for its versions (db/gen_stacks.go);
+		// without it every item is listed, which is what the phone app still reads.
+		s.ownGalleryImages(w, r, q.Get("board"), q.Get("sort"), q.Get("type"), q.Get("stacks") == "1", offset, limit)
 		return
 	}
 	page, err := s.imagegen.BoardImages(ctx, base, q.Get("board"), q.Get("sort"), offset, limit)
@@ -1439,6 +1441,10 @@ func (s *Server) serveGalleryImage(w http.ResponseWriter, r *http.Request, thumb
 		ct = http.DetectContentType(data)
 	}
 	w.Header().Set("Content-Type", safeInlineContentType(ct))
+	if !thumb {
+		// InvokeAI's names are its file names ("1b2c….png").
+		asAttachment(w, r, name, ct)
+	}
 	// Gallery images are immutable under a given name; a short private cache keeps
 	// scrolling smooth without letting them outlive a delete for long.
 	w.Header().Set("Cache-Control", "private, max-age=300")
@@ -1491,7 +1497,8 @@ func (s *Server) handleGalleryDelete(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	if s.ownGallery(ctx, base) {
-		if err := s.ownGalleryDelete(ctx, []string{name}); err != nil {
+		// stack=1 takes its versions with it: the grid's tile stands for them all.
+		if err := s.ownGalleryDelete(ctx, []string{name}, r.URL.Query().Get("stack") == "1"); err != nil {
 			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -1507,6 +1514,8 @@ func (s *Server) handleGalleryDelete(w http.ResponseWriter, r *http.Request) {
 
 type galleryImagesReq struct {
 	Names []string `json:"names"`
+	// Stacks deletes each one's versions with it (the studio's own gallery).
+	Stacks bool `json:"stacks"`
 }
 
 // handleGalleryDeleteBatch removes several gallery images in one request, so a
@@ -1528,7 +1537,7 @@ func (s *Server) handleGalleryDeleteBatch(w http.ResponseWriter, r *http.Request
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	if s.ownGallery(ctx, base) {
-		if err := s.ownGalleryDelete(ctx, req.Names); err != nil {
+		if err := s.ownGalleryDelete(ctx, req.Names, req.Stacks); err != nil {
 			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}

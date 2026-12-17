@@ -49,7 +49,8 @@ import {
   type GenInfo,
 } from "../gen-info.js";
 import { announceRestoredDraft, clearDraft, loadDraft, saveDraft, settleDraftNotice, type DraftOutfitSlot } from "../gen-draft.js";
-import { openMenu } from "../context-menu.js";
+import { nativeMenuWanted, openMenu } from "../context-menu.js";
+import { saveToPC } from "../save-to-pc.js";
 import { playExit } from "../motion.js";
 import { downloadGenerationPNG, embedGenerationMetadata } from "../png-metadata.js";
 import {
@@ -635,6 +636,9 @@ export class OppaiImageGen extends LitElement {
     outputName?: string;
     /** Present when the editor is reviewing one generated outfit square. */
     outfitShotId?: string;
+    /** The gallery picture it was cut from (the studio's own gallery), which the
+        cut-out is kept beside as one of its versions. */
+    gallery?: string;
   } | null = null;
   @state() private cutoutTolerance = 42;
   @state() private cutoutBusy = false;
@@ -4779,12 +4783,16 @@ export class OppaiImageGen extends LitElement {
   }
 
   private openShotMenu(shot: Shot, e: MouseEvent) {
+    // Shift with the right-click is the browser's own menu: "Save image as" and the rest.
+    if (e.type === "contextmenu" && nativeMenuWanted(e)) return;
     e.preventDefault();
     openMenu({
       x: e.clientX,
       y: e.clientY,
       title: `Seed ${shot.seed}`,
       items: [
+        { label: "Save to PC", icon: "download", hint: "Shift+right-click: browser menu",
+          run: () => this.downloadShot(shot) },
         { label: "Copy generation metadata", icon: "content_copy", run: () => void this.copyGenInfo(shot, "text") },
         { label: "Use same generation parameters", icon: "replay", disabled: !shot.info,
           run: () => { if (shot.info) this.reuseGenInfo(shot.info); } },
@@ -4812,6 +4820,13 @@ export class OppaiImageGen extends LitElement {
           run: () => void this.replaceOriginal(shot) }] : []),
       ],
     });
+  }
+
+  /** Saves a result to the computer: its gallery copy, which the server names, while
+      there is one; else the preview, which is the picture as it came back. */
+  private downloadShot(shot: Shot) {
+    if (shot.gallery && !shot.saved && !shot.wipOutfitId) saveToPC(api.galleryDownloadURL(shot.gallery));
+    else saveToPC(this.previewURL(shot), `seed-${shot.seed}.png`);
   }
 
   /** Starts a pose from a result: the picture becomes its thumbnail, and the prompt
@@ -5734,8 +5749,8 @@ export class OppaiImageGen extends LitElement {
                 }}
                 @boards-changed=${() => this.loadStatus()}
                 @board-changed=${(e: CustomEvent<{ board: string }>) => (this.board = e.detail.board)}
-                @cut-out=${(e: CustomEvent<{ url: string; name: string }>) =>
-                  void this.openCutout(e.detail.url, e.detail.name)}
+                @cut-out=${(e: CustomEvent<{ url: string; name: string; gallery?: string }>) =>
+                  void this.openCutout(e.detail.url, e.detail.name, undefined, undefined, e.detail.gallery)}
                 @reuse-generation=${(e: CustomEvent<GenInfo>) => this.reuseGenInfo(e.detail)}
               ></oppai-invoke-gallery>
             </aside>`
@@ -8339,8 +8354,8 @@ export class OppaiImageGen extends LitElement {
 
   // ── background cut-out ──────────────────────────────────────────────────────
 
-  private async openCutout(url: string, name: string, outputName?: string, outfitShotId?: string) {
-    this.cutout = { url, name, outputName, outfitShotId };
+  private async openCutout(url: string, name: string, outputName?: string, outfitShotId?: string, gallery?: string) {
+    this.cutout = { url, name, outputName, outfitShotId, gallery };
     this.cutoutPixel = outfitShotId
       ? pixelOfConfig(this.shots.find((s) => s.id === outfitShotId)?.outfitConfig)?.size ?? 0 : 0;
     this.cutoutError = "";
@@ -8588,6 +8603,25 @@ export class OppaiImageGen extends LitElement {
     }
   }
 
+  /** Keeps the cut-out in the gallery beside the picture it was cut from, as one of
+      its versions — where an upscale or a pixel copy of it lands. */
+  private async keepCutout() {
+    const canvas = this.exportCanvas();
+    const gallery = this.cutout?.gallery;
+    if (!canvas || !gallery || this.cutoutBusy) return;
+    this.cutoutBusy = true;
+    try {
+      await api.keepGalleryCutout(gallery, await canvasToBlob(canvas));
+      galleryChanged();
+      this.showToast("Cut-out kept in the gallery, with the picture it came from.");
+      void this.closeCutout();
+    } catch (e) {
+      this.cutoutError = (e as Error).message;
+    } finally {
+      this.cutoutBusy = false;
+    }
+  }
+
   private async saveCutout() {
     const canvas = this.exportCanvas();
     if (!canvas || this.cutoutBusy) return;
@@ -8777,13 +8811,22 @@ export class OppaiImageGen extends LitElement {
               @click=${() => void this.downloadCutout()}>
               <span class="material-symbols-rounded" style="font-size:17px;">download</span> Download PNG
             </button>
-            <button class="btn primary" ?disabled=${this.cutoutBusy || !this.session}
-              @click=${() => void (reviewingOutfit ? this.applyOutfitCutout() : this.saveCutout())}>
-              <span class="material-symbols-rounded" style="font-size:17px;">${reviewingOutfit ? "check" : "save"}</span>
-              ${this.cutoutBusy
-                ? "Working…"
-                : reviewingOutfit ? "Use for outfit" : "Save to library"}
-            </button>
+            ${!reviewingOutfit && this.cutout?.gallery ? html`
+              <button class="btn" ?disabled=${this.cutoutBusy || !this.session} @click=${() => void this.saveCutout()}>
+                <span class="material-symbols-rounded" style="font-size:17px;">save</span> Save to library
+              </button>
+              <button class="btn primary" ?disabled=${this.cutoutBusy || !this.session} title="Keep it in the gallery as a version of the picture it was cut from"
+                @click=${() => void this.keepCutout()}>
+                <span class="material-symbols-rounded" style="font-size:17px;">collections</span>
+                ${this.cutoutBusy ? "Working…" : "Keep in gallery"}
+              </button>` : html`
+              <button class="btn primary" ?disabled=${this.cutoutBusy || !this.session}
+                @click=${() => void (reviewingOutfit ? this.applyOutfitCutout() : this.saveCutout())}>
+                <span class="material-symbols-rounded" style="font-size:17px;">${reviewingOutfit ? "check" : "save"}</span>
+                ${this.cutoutBusy
+                  ? "Working…"
+                  : reviewingOutfit ? "Use for outfit" : "Save to library"}
+              </button>`}
           </div>
         </div>
       </div>
@@ -9756,7 +9799,8 @@ export class OppaiImageGen extends LitElement {
       ${a1111 && this.status?.detailerAvailable ? tool("face_retouching_natural", fixLabel(this.detailerPasses), () => void this.usePicture(url, name, "faces", false, shot.gallery)) : nothing}
       ${this.canUpscale ? tool("open_in_full", `Upscale ${this.upscaleBy}×`, () => void this.usePicture(url, name, "upscale", false, shot.gallery, shot.info)) : nothing}
       ${this.status?.clips?.image ? tool("animation", "Animate it in the Video studio", () => void this.usePicture(url, name, "animate", false, shot.gallery)) : nothing}
-      ${tool("background_replace", "Cut the background out", () => void this.openCutout(url, `seed-${shot.seed}`))}
+      ${tool("background_replace", "Cut the background out", () => void this.openCutout(url, `seed-${shot.seed}`, undefined, undefined,
+        this.status?.gallery === "oppailib" && !shot.saved ? shot.gallery : undefined))}
       <span class="vb-sep"></span>
       ${tool("compare", this.compareWith ? "Stop comparing (C)" : "Compare with the picture beside it (C) — or Shift-click one in the strip", () => this.toggleCompare(), !!this.compareWith)}
       ${tool("data_object", "Generation data", () => (this.infoFor = this.infoFor === shot.id ? null : shot.id), this.infoFor === shot.id)}

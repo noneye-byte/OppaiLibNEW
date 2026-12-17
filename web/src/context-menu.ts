@@ -6,7 +6,10 @@
 //
 // Native menus are deliberately left alone over text inputs and over a live text
 // selection: that is where the browser's own Cut/Copy/Paste is the only way to
-// reach the clipboard, and replacing it would take a capability away.
+// reach the clipboard, and replacing it would take a capability away. Shift with the
+// right-click asks for the browser's menu anywhere — over a picture or a clip, that
+// is "Save image as", "Copy image" and "Open in new tab", which the app's menus offer
+// only in part.
 
 import { LitElement, css, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
@@ -41,6 +44,8 @@ export function openMenu(request: MenuRequest): void {
  * Undo, and "Open in new tab", none of which an app menu can offer.
  */
 export function nativeMenuWanted(event: MouseEvent): boolean {
+  // Asked for outright. A press-and-hold's synthetic event never carries Shift.
+  if (event.shiftKey) return true;
   // A live selection means the user is after Copy, which only the native menu has.
   // No selection object at all is not a selection — don't read it as one.
   const selection = window.getSelection();

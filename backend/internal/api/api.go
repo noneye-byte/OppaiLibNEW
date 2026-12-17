@@ -361,6 +361,7 @@ func (s *Server) StartBackgroundJobs() {
 	go s.backfillThumbnails()
 	go s.backfillImageThumbs()
 	go s.backfillGenUpscaled()
+	go s.backfillGenStacks()
 	go s.backfillComics()
 	// Only actually starts anything when a Discord connection is configured and on.
 	// See discord_relay.go.
@@ -620,6 +621,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/imagegen/gallery/image/{name}", s.requireAuth(s.handleGalleryFull))
 	mux.HandleFunc("GET /api/imagegen/gallery/image/{name}/thumb", s.requireAuth(s.handleGalleryThumb))
 	mux.HandleFunc("GET /api/imagegen/gallery/image/{name}/metadata", s.requireAuth(s.handleGalleryMetadata))
+	mux.HandleFunc("GET /api/imagegen/gallery/image/{name}/versions", s.requireAuth(s.handleGalleryVersions))
+	mux.HandleFunc("POST /api/imagegen/gallery/image/{name}/cutout", s.requireAuth(s.handleGalleryCutout))
 	mux.HandleFunc("DELETE /api/imagegen/gallery/image/{name}", s.requireAuth(s.handleGalleryDelete))
 	mux.HandleFunc("POST /api/imagegen/gallery/delete", s.requireAuth(s.handleGalleryDeleteBatch))
 	mux.HandleFunc("POST /api/imagegen/gallery/board", s.requireAuth(s.handleGalleryAddToBoard))

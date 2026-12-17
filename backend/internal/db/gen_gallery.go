@@ -36,6 +36,10 @@ type GenImage struct {
 	// one way of telling its kinds apart that is not the file type, kept outside the
 	// sealed record so the listing can filter on it.
 	Upscaled bool
+	// SourceID is the original this is a version of, 0 for an original; Derived is how
+	// it was made from it (GenDerived*), "" for an original. See gen_stacks.go.
+	SourceID int64
+	Derived  string
 }
 
 // GenScope picks which pictures a listing covers: every one, the unsorted ones, or
@@ -46,6 +50,10 @@ type GenScope struct {
 	// Type narrows it to one kind: GenTypePictures, GenTypeUpscaled or GenTypeVideos;
 	// blank is every kind.
 	Type string
+	// Stacks lists originals alone, each standing for itself and its versions, while
+	// every kind or the pictures are shown. Narrowed to upscales or clips it lists
+	// them as they are: those are versions, and asking for them is asking to see them.
+	Stacks bool
 }
 
 // The kinds a listing can be narrowed to. An enlarged clip is both a video and
@@ -74,6 +82,9 @@ func (s GenScope) where() (string, []any) {
 		where += " AND upscaled = 1"
 	case GenTypeVideos:
 		where += " AND mime <> ''"
+	}
+	if s.Stacks && (s.Type == "" || s.Type == GenTypePictures) {
+		where += " AND source_id IS NULL"
 	}
 	return where, args
 }
@@ -194,28 +205,46 @@ func (d *DB) DeleteGenFolder(ctx context.Context, id int64) error {
 	return tx.Commit()
 }
 
-const genImageColumns = `id, COALESCE(folder_id, 0), sha256, size, blob_path, thumb_path, width, height, info_enc, created_at, mime, COALESCE(upscaled, 0)`
+const genImageColumns = `id, COALESCE(folder_id, 0), sha256, size, blob_path, thumb_path, width, height, info_enc, created_at, mime, COALESCE(upscaled, 0), COALESCE(source_id, 0), COALESCE(derived, '')`
 
 func scanGenImage(row interface{ Scan(...any) error }) (GenImage, error) {
 	var g GenImage
-	err := row.Scan(&g.ID, &g.FolderID, &g.SHA256, &g.Size, &g.BlobPath, &g.ThumbPath, &g.Width, &g.Height, &g.InfoEnc, &g.CreatedAt, &g.MIME, &g.Upscaled)
+	err := row.Scan(&g.ID, &g.FolderID, &g.SHA256, &g.Size, &g.BlobPath, &g.ThumbPath, &g.Width, &g.Height, &g.InfoEnc, &g.CreatedAt, &g.MIME, &g.Upscaled, &g.SourceID, &g.Derived)
 	return g, err
 }
 
 // AddGenImage keeps one picture. The same picture made twice is two rows: a run
 // repeated on a fixed seed is still two runs the user may file apart.
+//
+// A version (SourceID set) joins its source's stack: it is filed under the stack's
+// original, whichever version it was made from, and into the original's folder —
+// a stack lives in one place. A source that is gone by now leaves it an original.
 func (d *DB) AddGenImage(ctx context.Context, g *GenImage) error {
 	if g.CreatedAt == 0 {
 		g.CreatedAt = now()
 	}
-	var folder any
+	if g.SourceID > 0 {
+		root, folder, ok, err := d.genStackOf(ctx, g.SourceID)
+		if err != nil {
+			return err
+		}
+		if ok {
+			g.SourceID, g.FolderID = root, folder
+		} else {
+			g.SourceID, g.Derived = 0, ""
+		}
+	}
+	var folder, source any
 	if g.FolderID > 0 {
 		folder = g.FolderID
 	}
+	if g.SourceID > 0 {
+		source = g.SourceID
+	}
 	res, err := d.sql.ExecContext(ctx, `
-		INSERT INTO gen_images(folder_id, sha256, size, blob_path, thumb_path, width, height, info_enc, created_at, mime, upscaled)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		folder, g.SHA256, g.Size, g.BlobPath, g.ThumbPath, g.Width, g.Height, g.InfoEnc, g.CreatedAt, g.MIME, g.Upscaled)
+		INSERT INTO gen_images(folder_id, sha256, size, blob_path, thumb_path, width, height, info_enc, created_at, mime, upscaled, source_id, derived)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		folder, g.SHA256, g.Size, g.BlobPath, g.ThumbPath, g.Width, g.Height, g.InfoEnc, g.CreatedAt, g.MIME, g.Upscaled, source, g.Derived)
 	if err != nil {
 		return err
 	}
@@ -291,13 +320,19 @@ func (d *DB) SetGenUpscaled(ctx context.Context, id int64, upscaled bool) error 
 }
 
 // MoveGenImages files pictures into a folder, or back to Unsorted with folderID 0.
+// A picture moves with its stack — its original and every version of it — since the
+// stack is listed as its original wherever that is filed, and a version filed apart
+// from it could be seen in neither folder.
 func (d *DB) MoveGenImages(ctx context.Context, folderID int64, ids []int64) error {
 	var folder any
 	if folderID > 0 {
 		folder = folderID
 	}
 	for _, id := range ids {
-		if _, err := d.sql.ExecContext(ctx, `UPDATE gen_images SET folder_id = ? WHERE id = ?`, folder, id); err != nil {
+		if _, err := d.sql.ExecContext(ctx, `
+			UPDATE gen_images SET folder_id = ?
+			WHERE id = (SELECT COALESCE(source_id, id) FROM gen_images WHERE id = ?)
+			   OR source_id = (SELECT COALESCE(source_id, id) FROM gen_images WHERE id = ?)`, folder, id, id); err != nil {
 			return err
 		}
 	}
@@ -306,12 +341,24 @@ func (d *DB) MoveGenImages(ctx context.Context, folderID int64, ids []int64) err
 
 // DeleteGenImage drops one picture's row and returns the files it used, for the
 // caller to unlink the ones nothing else holds; ok is false when it was not there.
+// An original's versions are kept: the oldest of them becomes the stack's original.
 func (d *DB) DeleteGenImage(ctx context.Context, id int64) (blob, thumb string, ok bool, err error) {
 	g, ok, err := d.GetGenImage(ctx, id)
 	if err != nil || !ok {
 		return "", "", ok, err
 	}
-	if _, err := d.sql.ExecContext(ctx, `DELETE FROM gen_images WHERE id = ?`, id); err != nil {
+	tx, err := d.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return "", "", false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM gen_images WHERE id = ?`, id); err != nil {
+		return "", "", false, err
+	}
+	if err := promoteGenStack(ctx, tx, id); err != nil {
+		return "", "", false, err
+	}
+	if err := tx.Commit(); err != nil {
 		return "", "", false, err
 	}
 	return g.BlobPath, g.ThumbPath, true, nil

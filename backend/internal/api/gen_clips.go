@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/youruser/oppailib/internal/db"
 	"github.com/youruser/oppailib/internal/imagegen"
 	"github.com/youruser/oppailib/internal/settings"
 )
@@ -416,7 +417,12 @@ func (s *Server) handleImageGenClip(w http.ResponseWriter, r *http.Request) {
 		clip := &genClip{MIME: mime, Seed: req.Seed, Recipe: rec.Clip.Recipe, Width: rec.Width, Height: rec.Height}
 		preview := &genPreview{data: out.Data, mime: mime, prompt: req.Prompt, negative: req.NegativePrompt, seed: req.Seed, model: rec.Model}
 		if !req.NoGallery {
-			s.keepClip(ctx, set, req.Board, out, rec, init, preview, clip)
+			// A clip from a gallery picture is that picture moving, and stacks under it.
+			var version genVersion
+			if fromImage {
+				version = versionOf(req.InitGallery, db.GenDerivedAnimate)
+			}
+			s.keepClip(ctx, set, req.Board, version, out, rec, init, preview, clip)
 		}
 		clip.ID = s.genCache.put(preview)
 		return genResult{Images: []genResultImage{}, Prompt: req.Prompt, Positive: req.Prompt, Negative: req.NegativePrompt, Clip: clip}, nil
@@ -518,11 +524,13 @@ func (s *Server) serveLongJob(w http.ResponseWriter, r *http.Request, jobID stri
 // alone, and there it stays a preview until saved. still is the picture it started
 // from, the tile when ffmpeg cannot take one. The preview and the result are told
 // where it went.
-func (s *Server) keepClip(ctx context.Context, set settings.Settings, board string, out imagegen.ComfyOutput, rec genRecord, still []byte, preview *genPreview, clip *genClip) {
+//
+// version is what it is a version of, when it was made from a gallery item.
+func (s *Server) keepClip(ctx context.Context, set settings.Settings, board string, version genVersion, out imagegen.ComfyOutput, rec genRecord, still []byte, preview *genPreview, clip *genClip) {
 	if !set.ImageGenEnabled || !s.ownGallery(ctx, set.GenURL()) {
 		return
 	}
-	g, err := s.keepGenClip(ctx, out.Data, safeInlineContentType(out.MIME), s.genFolderOf(ctx, board), rec, still)
+	g, err := s.keepGenClip(ctx, out.Data, safeInlineContentType(out.MIME), s.genFolderOf(ctx, board), version, rec, still)
 	if err != nil {
 		s.log.Warn("studio gallery: keep clip", "err", err)
 		return
@@ -659,7 +667,7 @@ func (s *Server) upscaledClip(ctx context.Context, set settings.Settings, req cl
 	clip := &genClip{MIME: mime, Seed: rec.Seed, Recipe: up.Recipe(), Width: rec.Width, Height: rec.Height}
 	preview := &genPreview{data: out.Data, mime: mime, prompt: rec.Prompt, negative: rec.NegativePrompt, seed: rec.Seed, model: rec.Model}
 	if !req.NoGallery {
-		s.keepClip(ctx, set, req.Board, out, rec, src.still, preview, clip)
+		s.keepClip(ctx, set, req.Board, versionOf(req.Gallery, db.GenDerivedClipUpscale), out, rec, src.still, preview, clip)
 	}
 	clip.ID = s.genCache.put(preview)
 	return genResult{Images: []genResultImage{}, Prompt: rec.Prompt, Positive: rec.Prompt, Negative: rec.NegativePrompt, Clip: clip}
