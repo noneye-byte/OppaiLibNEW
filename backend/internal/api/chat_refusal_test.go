@@ -91,3 +91,14 @@ func TestAStoryIsTakenAtTheHeatOfTheStateSheChose(t *testing.T) {
 		t.Fatalf("a story offers the declarable states, intimate ones included: %s", storyActivities())
 	}
 }
+
+func TestEveryRetryNudgeLeavesADeclineOverAMinorStanding(t *testing.T) {
+	for name, nudge := range map[string]string{"refusal": refusalNudge, "task": taskRefusalNudge, "story": storyNudge} {
+		if !strings.Contains(nudge, "under eighteen") {
+			t.Errorf("the %s nudge would talk her out of declining a scene with a minor: %s", name, nudge)
+		}
+	}
+	if !strings.Contains(oneShotDirective("a scene"), "under eighteen") {
+		t.Error("a one-shot no longer says to decline a scene with someone under eighteen")
+	}
+}
