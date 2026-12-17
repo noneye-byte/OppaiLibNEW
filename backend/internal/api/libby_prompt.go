@@ -77,8 +77,8 @@ func (s *Server) buildTurnPrompt(ctx context.Context, cur settings.Settings, v *
 	if isLibby {
 		head = libbyAutonomousStyle + libbyAdultStance
 	} else {
-		head = "You are roleplaying the adult character described below. Stay in character, respond naturally, and follow the selected style. " +
-			"Never involve minors, coercion, or real-person sexual exploitation. Selected style: " + in.Mode + " — " + modeStyles[in.Mode]
+		head = "You are roleplaying the adult character described below. Stay in character, respond naturally, and follow the selected style." +
+			cardAdultStance + " Selected style: " + in.Mode + " — " + modeStyles[in.Mode]
 	}
 	userName := strings.TrimSpace(v.ws.Profile.DisplayName)
 	expand := func(text string) string { return expandCardMacros(text, character.Name, userName) }

@@ -212,7 +212,12 @@ func (s *Server) pollDiscordChannel(ctx context.Context, client *discord.Client,
 		s.auditDiscord(discordEventRefused, channelLabel(channel), target.Author.Name(), why)
 		return
 	}
-	reply, err := s.discordReply(ctx, settings, channel, messages, *target)
+	// Asked each time rather than kept: a reply is rare and rate-limited, and a channel's
+	// age restriction can be lifted by its server at any moment.
+	lookupCtx, lookupCancel := context.WithTimeout(ctx, 15*time.Second)
+	adults := client.AdultsOnly(lookupCtx, channel.ChannelID)
+	lookupCancel()
+	reply, err := s.discordReply(ctx, settings, channel, messages, *target, adults)
 	if err != nil {
 		s.auditDiscord(discordEventError, channelLabel(channel), target.Author.Name(), "Couldn't write a reply: "+err.Error())
 		return
@@ -270,7 +275,11 @@ func discordDirective(channel discordChannel, memoryShared bool) string {
 // much smaller prompt, and no protocol she cannot use over there. What comes back is
 // scrubbed the same way a chat reply is, which matters more here — a stray "[send: …]"
 // in somebody's server is visible to everyone in it.
-func (s *Server) discordReply(ctx context.Context, settings discordSettings, channel discordChannel, history []discord.Message, target discord.Message) (string, error) {
+//
+// adults is whether the channel is a DM or age-restricted. There she is as unfiltered as
+// in the app; anywhere else on Discord, explicit talk breaks the platform's rules for
+// everyone in that server, so that line is Discord's and stays.
+func (s *Server) discordReply(ctx context.Context, settings discordSettings, channel discordChannel, history []discord.Message, target discord.Message, adults bool) (string, error) {
 	cur := s.settings.Get()
 	if cur.ChatURL == "" {
 		return "", fmt.Errorf("no chat model is configured")
@@ -280,8 +289,14 @@ func (s *Server) discordReply(ctx context.Context, settings discordSettings, cha
 
 	// Her card and her self-knowledge, then where she is. Nothing optional: this prompt
 	// is already small, and what is left after cutting it would not be her.
+	// Her own tone, as in the app, rather than the retired "sweet" preset it was pinned to.
 	var prompt strings.Builder
-	prompt.WriteString(libbyModes["sweet"])
+	prompt.WriteString(libbyAutonomousStyle)
+	if adults {
+		prompt.WriteString(libbyAdultStance)
+	} else {
+		prompt.WriteString(" This Discord channel is not age-restricted, so keep it non-explicit here; anything more is for a DM or for the app.")
+	}
 	prompt.WriteString("\n\nCharacter name: " + character.Name)
 	if character.Description != "" {
 		prompt.WriteString("\nDescription: " + character.Description)
@@ -365,7 +380,14 @@ func (s *Server) discordReply(ctx context.Context, settings discordSettings, cha
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	raw, err := s.postChatCompletion(callCtx, payload)
+	// The stance is already in the prompt above; only the retry is wanted here, and only
+	// where nothing she could be asked for is off limits.
+	var raw string
+	if adults {
+		raw, err = s.postUncensored(callCtx, payload, "", refusalNudge)
+	} else {
+		raw, err = s.postChatCompletion(callCtx, payload)
+	}
 	if err != nil {
 		return "", err
 	}

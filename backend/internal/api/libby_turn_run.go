@@ -209,7 +209,7 @@ func (t *turnRun) run() error {
 			}
 			return err
 		}
-		if round == 0 && t.isLibby && len(reply.Calls) == 0 && soundsLikeRefusal(reply.Text) {
+		if round == 0 && len(reply.Calls) == 0 && soundsLikeRefusal(reply.Text) {
 			s.log.Info("libby refused; asking again", "model", t.model)
 			again, _, againErr := s.completeTurn(t.ctx, payload, toLLMMessages(insistOnAdult(fitted), t.p.pictures), tools, mode, shape)
 			if againErr == nil && (strings.TrimSpace(again.Text) != "" || len(again.Calls) > 0) {

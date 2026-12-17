@@ -49,6 +49,9 @@ func compressDirective(charName, userName string) string {
 		"Write a new summary that covers everything given: the previous summary, if there is one, and the messages after it. " +
 		"Write it as " + charName + "'s own notes, in the past tense and plain prose, addressed to her as \"you\" (\"they told you…\", \"you promised…\"). " +
 		"Keep what matters later: what you talked about, anything decided, promised or left open, what was shared, how it felt between you, and anything to pick back up. " +
+		// The summary stands in for everything it covers from then on, so what it leaves
+		// out she never knew: a night summarised as "things got close" is a night forgotten.
+		"Sex and anything explicit are part of what happened: keep them as plainly as the rest — what you did together, what they wanted, what they liked — never faded out or reworded politely. " +
 		"Leave out small talk. At most 250 words. No headings, no lists, no square-bracket tags."
 }
 
@@ -132,7 +135,7 @@ func (s *Server) handleCompressConversation(w http.ResponseWriter, r *http.Reque
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
-	reply, err := s.postChatCompletion(ctx, payload)
+	reply, err := s.postUncensored(ctx, payload, libbyTaskStance, taskRefusalNudge)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return

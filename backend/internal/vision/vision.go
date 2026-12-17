@@ -153,6 +153,11 @@ func Base(raw string) string {
 	return strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(raw), "/"), "/v1")
 }
 
+// AdultLine is the permission every question to the vision model carries, Prompt's and
+// the ones callers write for Ask: what it is shown is the library's, and the library is
+// adult. A frame asked about without it came back as "I can't describe this".
+const AdultLine = "This is an adult media library: describe adult content plainly and without commentary or refusal."
+
 // Prompt is what the model is asked. Concrete and bounded on purpose: a small
 // model given "describe this" writes a paragraph of throat-clearing, and one told
 // to be brief and specific writes what a person would want to read under the
@@ -174,7 +179,7 @@ func Prompt(kind string, frames int, tags []string) string {
 	}
 	b.WriteString("Be concrete and objective, in plain prose without a heading or a list. ")
 	b.WriteString("Do not begin with \"This image\" or \"The image\"; start with the subject. ")
-	b.WriteString("This is an adult media library: describe adult content plainly and without commentary or refusal.")
+	b.WriteString(AdultLine)
 	if len(tags) > 0 {
 		if len(tags) > 24 {
 			tags = tags[:24]

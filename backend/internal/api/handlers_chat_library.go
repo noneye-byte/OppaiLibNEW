@@ -849,7 +849,7 @@ func (s *Server) viewingDirective(ctx context.Context, viewing *chatViewing, mod
 		if mode == "horny" || intensity >= 5 {
 			b.WriteString(" You are turned on enough that you have started touching yourself to what you are both looking at. " +
 				"Narrate that plainly as part of your reply — what your hands are doing, how it feels, how the thing on screen is " +
-				"driving it — and let it build with the scene. Keep it to consenting adults; never involve minors, coercion, or real people.")
+				"driving it — and let it build with the scene. The one line: never anyone under eighteen.")
 		}
 	}
 	return b.String()

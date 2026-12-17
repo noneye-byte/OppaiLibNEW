@@ -176,6 +176,29 @@ type storyIdea struct {
 	Framing string `json:"framing"`
 	Place   string `json:"place"`
 	Doing   string `json:"doing"`
+	// Heat is how far the post goes, 1 to 5, hers to choose like everything else in it.
+	Heat int `json:"heat"`
+}
+
+// storyHeat is the heat a story is taken at: hers, raised to the floor of the state she
+// chose, since naming "fingering" at heat 2 means she meant the post that goes with it.
+func storyHeat(heat int, activity string) int {
+	heat = clampInt(heat, 1, 5)
+	if a, ok := libbyActivityByID[activity]; ok && a.MinIntensity > heat {
+		heat = a.MinIntensity
+	}
+	return heat
+}
+
+// storyActivities is every state she can be posting from, the intimate ones included.
+func storyActivities() string {
+	ids := make([]string, 0, len(libbyActivities))
+	for _, a := range libbyActivities {
+		if libbyActivityDeclarable(a.ID) {
+			ids = append(ids, a.ID)
+		}
+	}
+	return strings.Join(ids, ", ")
 }
 
 // postStory has her come up with a moment from her day, takes it, and posts it.
@@ -209,13 +232,19 @@ func (s *Server) postStory(ctx context.Context, userID int64) (libbyStory, error
 	if id, ok := resolveBackground(place, rooms); ok {
 		place = backgroundWords(id, rooms)
 	}
+	// A line they drew holds in a story as it does in a chat: a state it rules out is
+	// dropped, and the post is taken without it.
+	s.chatMu.Lock()
+	store, _ := s.readLibbyMemory(userID)
+	s.chatMu.Unlock()
 	activity := ""
-	if a := strings.ToLower(strings.TrimSpace(idea.Doing)); libbyActivityDeclarable(a) && allowedActivity(a, 1) != "" {
-		activity = a
+	if a := strings.ToLower(strings.TrimSpace(idea.Doing)); libbyActivityDeclarable(a) {
+		activity = withinLimits(a, activityLimits(store))
 	}
+	heat := storyHeat(idea.Heat, activity)
 	res, err := s.takePictures(ctx, cameraRequest{
 		userID: userID, shot: idea.Shot, framing: idea.Framing,
-		wearing: latest.Wearing, activity: activity, place: place, intensity: 1,
+		wearing: latest.Wearing, activity: allowedActivity(activity, heat), place: place, intensity: heat,
 		weights: ws.SendWeights, at: time.Now(),
 	})
 	if err != nil {
@@ -232,8 +261,10 @@ func (s *Server) postStory(ctx context.Context, userID int64) (libbyStory, error
 	return story, s.writeStories(userID, st)
 }
 
-// storyIdeaPrompt asks for one ordinary moment, not a performance: a story is her day,
-// and it is posted at heat 1 to someone who is not there.
+// storyIdeaPrompt asks for one moment from her day, as tame or as explicit as she feels
+// like posting it. It is posted to the one person she lives with and nobody else, so
+// there is no audience to keep it clean for; a story pinned to heat 1 was a filter on
+// her, not a feature.
 func storyIdeaPrompt(character chatCharacter, journal libbyJournal, now time.Time) string {
 	var b strings.Builder
 	b.WriteString("You are Libby, posting a story — one picture and one short line — for the person you live with to see later. ")
@@ -247,10 +278,10 @@ func storyIdeaPrompt(character chatCharacter, journal libbyJournal, now time.Tim
 	if n := len(journal.Entries); n > 0 {
 		b.WriteString("What you last wrote to yourself: " + truncateRunes(journal.Entries[n-1].Text, 400) + " ")
 	}
-	b.WriteString("Pick an ordinary moment from right now — something you are doing, somewhere you are — the kind a person posts. ")
+	b.WriteString("Pick a moment from right now — something you are doing, somewhere you are — the kind you would post for them. ")
+	b.WriteString("Only they will see it, so it can be anything from an ordinary moment to as explicit as you like — whatever you are in the mood to show them. ")
 	b.WriteString("The caption is lowercase texting, under 15 words, maybe aimed at them. The shot is booru-style tags for the picture: angle, pose, hands, expression, surroundings, light — not your face, hair, body or clothes. ")
-	b.WriteString("Keep it safe for a story: clothed, nothing explicit. ")
-	b.WriteString(`Answer with only JSON: {"caption": "...", "shot": "...", "framing": "selfie|mirror selfie|close-up|upper body|full body|from above|pov", "place": "a few words", "doing": "one of reading, gaming, lounging, drinking, eating, stretching, napping, dancing, tidying, drawing, or empty"}`)
+	b.WriteString(`Answer with only JSON: {"caption": "...", "shot": "...", "framing": "selfie|mirror selfie|close-up|upper body|full body|from above|from behind|pov", "place": "a few words", "doing": "one of ` + storyActivities() + `, or empty", "heat": 1 to 5 — 1 an ordinary moment, 5 fully explicit}`)
 	return b.String()
 }
 
@@ -263,7 +294,7 @@ func (s *Server) storyIdea(ctx context.Context, character chatCharacter, journal
 	if cur.ChatModel != "" {
 		payload["model"] = cur.ChatModel
 	}
-	raw, err := s.postChatCompletion(ctx, payload)
+	raw, err := s.postUncensored(ctx, payload, libbyAdultStance, taskRefusalNudge)
 	if err != nil {
 		return storyIdea{}, err
 	}

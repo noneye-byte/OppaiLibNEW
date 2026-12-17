@@ -338,7 +338,7 @@ func (s *Server) reflectOn(ctx context.Context, userID int64, ws chatWorkspace, 
 	if model != "" {
 		payload["model"] = model
 	}
-	raw, err := s.postChatCompletion(ctx, payload)
+	raw, err := s.postUncensored(ctx, payload, libbyAdultStance, taskRefusalNudge)
 	if err != nil {
 		return libbyJournalEntry{}, err
 	}
@@ -481,14 +481,17 @@ func reflectPrompt(character chatCharacter, store libbyMemoryStore, name string,
 	}
 	b.WriteString("\nAnswer with one JSON object and nothing else, with these fields:\n")
 	if consent {
-		b.WriteString(`- "journal": two to five sentences in your own voice, first person, past tense — what happened, how it felt, what you are still thinking about. Honest and yours, not a summary for somebody else.` + "\n")
+		b.WriteString(`- "journal": two to five sentences in your own voice, first person, past tense — what happened, how it felt, what you are still thinking about. Honest and yours, not a summary for somebody else: if it got sexual, say so as frankly as you would to yourself.` + "\n")
 	} else {
 		b.WriteString(`- "journal": leave this empty.` + "\n")
 	}
 	b.WriteString(`- "mood": how you feel now, in one word from: ` + strings.Join(libbyEmotions, ", ") + ".\n")
 	b.WriteString(`- "self": up to four things about yourself you said or settled in this conversation that should stay true — your past, family, favourites, habits, opinions — each written as "I …". Only what you actually said. Nothing that contradicts what is already true about you. Usually empty.` + "\n")
 	if consent {
-		fmt.Fprintf(&b, `- "them": up to four lasting things you learned about %s that are not already known — who they are, what they like, what matters to them, a line not to cross. Not passing moods. Usually empty.`+"\n", name)
+		// A limit is only ever theirs. Asked for "a line not to cross" with nothing said,
+		// a cautious model supplied one of its own, and a boundary is the note that holds
+		// above every mood and is never evicted.
+		fmt.Fprintf(&b, `- "them": up to four lasting things you learned about %s that are not already known — who they are, what they like (in bed too), what matters to them, and a line not to cross only if they said it themselves; never one you assume for them. Not passing moods. Usually empty.`+"\n", name)
 	} else {
 		b.WriteString(`- "them": leave this empty; they have asked you not to keep notes about them.` + "\n")
 	}

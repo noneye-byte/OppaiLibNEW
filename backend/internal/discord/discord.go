@@ -101,6 +101,10 @@ type Channel struct {
 	Name    string `json:"name"`
 	Type    int    `json:"type"`
 	GuildID string `json:"guild_id"`
+	// NSFW is the server's own age-restricted flag. A thread does not carry it; its
+	// parent does, which is what ParentID is for.
+	NSFW     bool   `json:"nsfw,omitempty"`
+	ParentID string `json:"parent_id,omitempty"`
 }
 
 // Channel types. Only the ones that carry text conversation are of any use here; the
@@ -371,6 +375,38 @@ func (c *Client) OpenDM(ctx context.Context, userID string) (Channel, error) {
 	var channel Channel
 	err := c.do(ctx, http.MethodPost, "/users/@me/channels", map[string]any{"recipient_id": userID}, &channel)
 	return channel, err
+}
+
+// Channel fetches one channel, for what the guild listing does not keep fresh: whether
+// it is age-restricted now.
+func (c *Client) Channel(ctx context.Context, channelID string) (Channel, error) {
+	if !validSnowflake(channelID) {
+		return Channel{}, errors.New("discord: bad channel id")
+	}
+	var channel Channel
+	err := c.do(ctx, http.MethodGet, "/channels/"+channelID, nil, &channel)
+	return channel, err
+}
+
+// AdultsOnly reports whether a channel is somewhere explicit talk belongs: a DM, or a
+// channel — for a thread, its parent — that the server has marked age-restricted.
+// Anything it cannot read counts as not: a failed lookup is a public channel.
+func (c *Client) AdultsOnly(ctx context.Context, channelID string) bool {
+	channel, err := c.Channel(ctx, channelID)
+	if err != nil {
+		return false
+	}
+	switch channel.Type {
+	case ChannelDM:
+		return true
+	case ChannelPublicThread, ChannelPrivateThread:
+		if channel.ParentID == "" {
+			return false
+		}
+		parent, err := c.Channel(ctx, channel.ParentID)
+		return err == nil && parent.NSFW
+	}
+	return channel.NSFW
 }
 
 // validSnowflake reports whether an id is one of Discord's — a run of digits. Checked
