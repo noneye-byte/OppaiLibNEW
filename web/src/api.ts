@@ -1449,6 +1449,12 @@ export interface SourceItem {
   width?: number;
   height?: number;
   tags?: string[];
+  /** On a thread: how its opening post reads, how many answers it has, and when it was
+   *  started and last posted in (unix seconds). */
+  text?: string;
+  replies?: number;
+  posted?: number;
+  active?: number;
 }
 
 /**

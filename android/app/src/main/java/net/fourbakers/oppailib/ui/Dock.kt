@@ -277,6 +277,17 @@ internal fun DockInner(icon: ImageVector, label: String, onClick: () -> Unit, on
     }
 }
 
+/** A small button on the viewers' bar, which has several in a row and little height. */
+@Composable
+internal fun BarIcon(icon: ImageVector, label: String, onClick: () -> Unit, on: Boolean = false, enabled: Boolean = true) {
+    val ink = LocalInk.current
+    Box(
+        Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) ink.dockPill else Color.Transparent)
+            .clickable(enabled = enabled, onClick = onClick, role = Role.Button),
+        Alignment.Center,
+    ) { Icon(icon, contentDescription = label, tint = (if (on) ink.onDockPill else ink.onDock).copy(alpha = if (enabled) 1f else 0.45f), modifier = Modifier.size(24.dp)) }
+}
+
 /** A square button beside the field. [strong] is the one the row is for: send, generate. */
 @Composable
 internal fun DockButton(

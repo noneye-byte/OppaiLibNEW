@@ -149,6 +149,7 @@ func (s *Server) indexComic(ctx context.Context, id int64, blobPath string, size
 	if err != nil {
 		return err
 	}
+	s.measureComic(ctx, id, cover)
 	put, err := s.store.Put(bytes.NewReader(cover))
 	if err != nil {
 		return err

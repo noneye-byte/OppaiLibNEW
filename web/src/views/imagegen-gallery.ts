@@ -144,6 +144,10 @@ export class OppaiInvokeGallery extends LitElement {
   private stackSeq = 0;
   /** The gallery fills the screen rather than the rail beside the canvas. */
   @state() private browsing = false;
+  /** The gallery as a page of the studio's own rather than a rail: folders down the side
+      and the grid filling the rest, which is what opening it full screen gives, without
+      it covering the studio. */
+  @property({ type: Boolean, reflect: true }) page = false;
   @state() private tileSize: TileSize = "m";
   @state() private busy = false;
   /** A folder being named: the "+" card turns into a field. */
@@ -362,6 +366,17 @@ export class OppaiInvokeGallery extends LitElement {
       .browse .tile { border-radius: 12px; }
       .browse .day { font-size: 14px; margin: 14px 2px 4px; }
       .browse .selbar { margin: 8px -18px 0; padding: 12px 18px 14px; }
+      :host([page]) .browse { position: relative; inset: auto; z-index: 0; height: 100%; animation: none; }
+      :host([page]) .browse-top, :host([page]) .side { background: var(--oppai-bg); border-color: transparent; }
+      :host([page]) .browse-top { padding-left: 18px; }
+      :host([page]) .browse-top { height: 64px; }
+      :host([page]) .browse-top .where > b { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+      /* Rows of whole pictures, each as wide as its own shape makes it. A basis and a
+         share in proportion to the shape leave every picture of a row the same height;
+         the last row's filler keeps it from being stretched to the edge. */
+      :host([page]) .browse .grid { display: flex; flex-wrap: wrap; gap: 4px; }
+      :host([page]) .browse .grid::after { content: ""; flex: 9999 0 0; }
+      :host([page]) .browse .tile { flex: var(--r, 1) 1 calc(var(--r, 1) * var(--tile, 170px) * 1.35); aspect-ratio: var(--r, 1); max-width: 100%; border-radius: 4px; }
       @media (max-width: 760px) {
         .browse { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
         .browse-top { grid-column: 1; }
@@ -370,6 +385,11 @@ export class OppaiInvokeGallery extends LitElement {
         .side-item { flex-direction: column; gap: 3px; flex: none; width: 74px; padding: 4px; }
         .side-item .nm { font-size: 11px; width: 100%; text-align: center; }
         .size { display: none; }
+        :host([page]) .browse-top { height: auto; padding: 0 10px 8px; overflow-x: auto; scrollbar-width: none; }
+        :host([page]) .browse-top .where { flex: none; max-width: 46vw; margin-right: 6px; }
+        :host([page]) .browse-top .where > span { display: none; }
+        :host([page]) .browse-top .pill { flex: none; }
+        :host([page]) .browse .tile { flex-basis: calc(var(--r, 1) * 150px); }
         .browse-main { padding: 10px 10px 0; }
         .browse .selbar { margin: 8px -10px 0; }
       }
@@ -488,7 +508,7 @@ export class OppaiInvokeGallery extends LitElement {
       press for it was the only way, and was easy to scroll past. */
   protected updated(changed: PropertyValues) {
     super.updated(changed);
-    const sentinel = this.renderRoot.querySelector(this.browsing ? ".browse .sentinel" : ".panel .sentinel");
+    const sentinel = this.renderRoot.querySelector(this.browsing || this.page ? ".browse .sentinel" : ".panel .sentinel");
     this.more?.disconnect();
     if (!sentinel || this.loading || this.items.length >= this.total) return;
     this.more ??= new IntersectionObserver((entries) => {
@@ -500,7 +520,7 @@ export class OppaiInvokeGallery extends LitElement {
   /** Arrow keys step through the open picture's board; Escape closes the viewer,
       then the expanded gallery; Delete deletes the open picture. */
   private onKey = (e: KeyboardEvent) => {
-    if (!this.viewing && !this.browsing) return;
+    if (!this.viewing && !this.browsing && !(this.page && this.selecting)) return;
     // Typing in the cover picker or a folder's name is not stepping through pictures.
     if (e.composedPath().some((t) => t instanceof HTMLSelectElement || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement)) return;
     if (this.viewing) {
@@ -1394,6 +1414,7 @@ export class OppaiInvokeGallery extends LitElement {
   private renderTile(img: GalleryImage) {
     const picked = this.selected.has(img.name);
     return html`<div class="tile ${picked ? "picked" : ""} ${this.dragging && picked ? "dragged" : ""}" draggable="true"
+      style=${img.width && img.height ? `--r:${Math.max(0.4, Math.min(3, img.width / img.height)).toFixed(4)}` : ""}
       role="button" tabindex="0" aria-pressed=${this.selecting ? (picked ? "true" : "false") : nothing}
       @click=${(e: MouseEvent) => this.clickTile(e, img)}
       @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this.selecting ? this.pick(e as unknown as MouseEvent, img) : this.open(img); } }}
@@ -1459,7 +1480,7 @@ export class OppaiInvokeGallery extends LitElement {
         @click=${() => this.exportForCivitai([...this.selected])}><span class="material-symbols-rounded">folder_zip</span>Civitai</button>
       <button class="sbtn danger" ?disabled=${this.busy || !n} @click=${() => void this.deleteSelected()}>
         <span class="material-symbols-rounded">delete</span>Delete</button>
-      ${this.browsing && n ? html`<span class="drag-hint">Or drag them onto a folder.</span>` : nothing}
+      ${(this.browsing || this.page) && n ? html`<span class="drag-hint">Or drag them onto a folder.</span>` : nothing}
       <button class="sbtn x" title="Stop picking" aria-label="Stop picking" @click=${() => this.toggleSelecting()}>
         <span class="material-symbols-rounded">close</span></button>
     </div>`;
@@ -1469,7 +1490,7 @@ export class OppaiInvokeGallery extends LitElement {
     const current = this.boards.find((b) => b.id === this.board);
     const count = this.total || current?.count || 0;
     return html`
-      <div class="panel ${this.selecting ? "selecting" : ""}">
+      ${this.page ? this.renderBrowse(current, count) : html`<div class="panel ${this.selecting ? "selecting" : ""}">
         <div class="head">
           <span class="title"><span class="material-symbols-rounded">photo_library</span>${this.own ? "Gallery" : "Invoke gallery"}</span>
           <span class="count">${count ? count : ""}</span>
@@ -1496,7 +1517,7 @@ export class OppaiInvokeGallery extends LitElement {
         ${this.browsing ? html`<div class="note">The gallery is open full screen.</div>` : this.renderGrid()}
         ${this.browsing ? nothing : this.renderSelBar()}
       </div>
-      ${this.browsing ? this.renderBrowse(current, count) : nothing}
+      ${this.browsing ? this.renderBrowse(current, count) : nothing}`}
       ${this.viewing ? this.renderViewer(this.viewing) : nothing}
       ${this.pixelating ? html`<oppai-pixelate .name=${this.pixelating.name} .label=${this.labelOf(this.pixelating)}
         .width=${this.pixelating.width ?? 0} .height=${this.pixelating.height ?? 0} .canKeep=${this.own}
@@ -1508,8 +1529,8 @@ export class OppaiInvokeGallery extends LitElement {
     const size = SIZES.find((s) => s.id === this.tileSize) ?? SIZES[1];
     return html`<div class="browse ${this.selecting ? "selecting" : ""}" role="dialog" aria-label="Gallery">
       <div class="browse-top">
-        <button class="hbtn" title="Back to the studio (Esc)" aria-label="Back to the studio" @click=${() => (this.browsing = false)}>
-          <span class="material-symbols-rounded">arrow_back</span></button>
+        ${this.page ? nothing : html`<button class="hbtn" title="Back to the studio (Esc)" aria-label="Back to the studio" @click=${() => (this.browsing = false)}>
+          <span class="material-symbols-rounded">arrow_back</span></button>`}
         <div class="where"><b>${current?.name ?? "Gallery"}</b><span>${count} ${this.type === "videos" ? (count === 1 ? "clip" : "clips") : count === 1 ? "picture" : "pictures"} · ${this.filingNote(current)}</span></div>
         <span class="grow"></span>
         <label class="size" title="Tile size">

@@ -73,12 +73,46 @@ func (d *DB) GetMedia(ctx context.Context, id int64) (*MediaRow, error) {
 	return m, nil
 }
 
-// UpdateMediaDimensions sets width/height (e.g. after AI decode).
+// UpdateMediaDimensions records how big a picture is, for a row that does not say yet.
+//
+// Never over a size already there: the first writer reads the header and knows which way
+// up the picture is shown, while the tagger that comes after it measures the pixels as
+// stored and would lay a phone's portraits back on their side. And updated_at is left
+// alone, because nobody changed anything: measuring an old library must not make every
+// picture in it look edited today.
 func (d *DB) UpdateMediaDimensions(ctx context.Context, id int64, w, h int) error {
+	if w <= 0 || h <= 0 {
+		return nil
+	}
 	_, err := d.sql.ExecContext(ctx,
-		`UPDATE media SET width = ?, height = ?, updated_at = ? WHERE id = ?`,
-		w, h, now(), id)
+		`UPDATE media SET width = ?, height = ?
+		 WHERE id = ? AND (COALESCE(width, 0) = 0 OR COALESCE(height, 0) = 0)`,
+		w, h, id)
 	return err
+}
+
+// MediaMissingSize returns the pictures and comics that do not say how big they are.
+// Videos are not among them: theirs comes from the probe that makes their poster.
+func (d *DB) MediaMissingSize(ctx context.Context) ([]*MediaRow, error) {
+	rows, err := d.sql.QueryContext(ctx, `
+		SELECT id, kind, blob_path, size, thumb_path
+		FROM media
+		WHERE (COALESCE(width, 0) = 0 OR COALESCE(height, 0) = 0)
+		  AND (kind IN ('image', 'gif') OR (kind = 'comic' AND COALESCE(thumb_path, '') <> ''))
+		ORDER BY created_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*MediaRow
+	for rows.Next() {
+		m := &MediaRow{}
+		if err := rows.Scan(&m.ID, &m.Kind, &m.BlobPath, &m.Size, &m.ThumbPath); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }
 
 // SetGeneration stores the encrypted generation record of an image the studio made.

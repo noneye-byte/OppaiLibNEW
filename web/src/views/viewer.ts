@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import {
   api,
   mascotSay,
@@ -29,6 +30,7 @@ import {
   KIND_META,
   KIND_ORDER,
   type ComicFit,
+  type ComicLayout,
   swatchFor,
   hasThumbnail,
   statFor,
@@ -37,7 +39,9 @@ import {
   formatBytes,
   loadComicFit,
   saveComicFit,
+  loadComicLayout,
   loadComicPage,
+  saveComicLayout,
   saveComicPage,
   studioEditable,
 } from "../media-meta.js";
@@ -46,6 +50,9 @@ import {
 // app bar's back button closes it). Renders a kind-specific stage — video/GIF
 // player, photo, comic reader, or game detail — plus shared metadata, the tag
 // list, and the auto-tag action.
+/** Whether the player's row of what is next was left open. */
+const QUEUE_KEY = "oppai_queue_open";
+
 /**
  * Whether a picture can be opened in the image studio to be redone: a still that was
  * generated here, or one of Libby's own — hers carry the identity tag, and every one
@@ -149,6 +156,10 @@ export class OppaiViewer extends LitElement {
   @state() private comic: ComicInfo | null = null;
   @state() private page = 1;
   @state() private fit: ComicFit = loadComicFit();
+  @state() private layout: ComicLayout = loadComicLayout();
+
+  /** Whether the row of what is either side is open over the player. */
+  @state() private queueOpen = localStorage.getItem(QUEUE_KEY) === "1";
 
   static styles = [
     iconStyles,
@@ -164,10 +175,10 @@ export class OppaiViewer extends LitElement {
         container-type: inline-size;
         /* What is left between the header and the dock. The dock says how tall it is. */
         --dock-h: 60px;
-        --stage-h: calc(100dvh - 72px - var(--dock-h) - 48px);
+        --stage-h: calc(100dvh - 72px - var(--dock-h) - 34px);
         --stage-bg: var(--md-sys-color-surface-container-lowest);
       }
-      :host(.plays) { --dock-h: 106px; }
+      :host(.thin) { --dock-h: 48px; }
       /* The one place the light scheme keeps a dark ground: a picture is judged against
          what is round it, and a bright wall washes every one of them out. */
       .stage-fit, .video-stage { --stage-bg: #2C140E; }
@@ -185,12 +196,14 @@ export class OppaiViewer extends LitElement {
           align-items: start;
         }
         .wrap.split > * { grid-column: 1; }
+        /* Already beside it. */
+        .foot .about { display: none; }
         .wrap.split > .side {
           grid-column: 2;
           grid-row: 1 / span 8;
           position: sticky;
           top: 0;
-          max-height: calc(100dvh - 72px - var(--dock-h) - 48px);
+          max-height: var(--stage-h);
           overflow-y: auto;
           scrollbar-width: thin;
           padding: 2px 20px 12px 0;
@@ -200,11 +213,25 @@ export class OppaiViewer extends LitElement {
          way round the app. It ends the column and stays at the foot while it scrolls. */
       .foot {
         position: sticky;
-        bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px));
+        bottom: max(12px, calc(env(safe-area-inset-bottom) + 8px));
         z-index: 5;
         width: min(1080px, calc(100% - 32px));
-        margin: 16px auto max(18px, env(safe-area-inset-bottom));
+        margin: 12px auto max(12px, env(safe-area-inset-bottom));
       }
+      /* A comic's, on one thin line like a video's. */
+      .foot.pager { padding: 4px; gap: 2px; border-radius: 14px; flex-wrap: nowrap; }
+      .foot.pager input { margin: 0 8px; }
+      .foot.pager .dock-chip { height: 40px; border-radius: 10px; background: none; font-size: 14px; }
+      .foot.pager .dock-chip:hover:not(:disabled) { background: var(--oppai-dock-hover); }
+      .foot.pager .square { width: 40px; }
+      .foot.pager .pages { font-size: 14px; }
+      .foot.pager .icon-only { display: none; }
+      .foot.pager.stills { width: fit-content; max-width: calc(100% - 20px); }
+      .foot.pager.stills select { height: 36px; border-radius: 9px; font-size: 14px; }
+      .foot.pager.stills .dwell { font-size: 14px; padding: 0 2px 0 8px; }
+      .foot.pager.stills [aria-pressed="true"] { background: var(--oppai-dock-on); }
+      /* What the player keeps behind its last button: a list, one to a line. */
+      .foot [slot="extra"].dock-chip { height: 42px; justify-content: flex-start; border-radius: 10px; }
       .foot.short { width: fit-content; max-width: calc(100% - 32px); }
       .foot input[type="range"] { flex: 1; min-width: 90px; accent-color: var(--oppai-dock-on); }
       .foot .pages { padding: 0 8px; font-size: 16px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -301,7 +328,20 @@ export class OppaiViewer extends LitElement {
         flex-direction: column;
         align-items: center;
         gap: 14px;
+        container-type: inline-size;
       }
+      /* Every page, one after another. Each is as wide and tall as it will be before it has
+         loaded, by --r, the first page's shape until its own is known: without that, all of
+         them are nothing tall, are all on screen at once, and are all fetched at once. */
+      .pages-run { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      .pages-run img {
+        display: block;
+        aspect-ratio: var(--r);
+        background: var(--oppai-surface);
+      }
+      .pages-run.fit-page img:not(.long) { height: min(var(--stage-h), calc(100cqw / var(--r))); }
+      .pages-run.fit-width img, .pages-run img.long { width: min(100%, 1000px); height: auto; }
+      .pages-run.fit-width { gap: 4px; }
       .reader-stage {
         position: relative;
         width: 100%;
@@ -776,31 +816,25 @@ export class OppaiViewer extends LitElement {
       }
       /* "Up next": the rest of the queue as a strip under the stage. */
       .upnext {
-        margin: 16px 12px 0;
-      }
-      .upnext-label {
-        font-size: 15px;
-        font-weight: 600;
-        color: var(--oppai-text-dim);
-        margin-bottom: 8px;
+        margin: 12px 12px 0;
       }
       .strip {
         display: flex;
         gap: 4px;
         overflow-x: auto;
         scroll-snap-type: x proximity;
-        padding-bottom: 6px;
-        scrollbar-width: thin;
+        scrollbar-width: none;
       }
+      .strip::-webkit-scrollbar { display: none; }
       .strip-item {
         position: relative;
         flex: 0 0 auto;
-        height: 84px;
+        height: 56px;
         aspect-ratio: 16 / 10;
         border: 3px solid transparent;
         overflow: hidden;
         padding: 0;
-        background: var(--oppai-surface-2);
+        background: var(--oppai-surface-2) padding-box;
         cursor: pointer;
         scroll-snap-align: start;
         transition: transform 0.18s var(--oppai-ease-spring), border-color 0.18s ease;
@@ -828,43 +862,33 @@ export class OppaiViewer extends LitElement {
         inset: 0;
         display: grid;
         place-items: center;
-        font-size: 30px;
+        font-size: 22px;
         color: #fff;
         text-shadow: 0 0 8px rgba(0, 0, 0, 0.8);
       }
-      .strip-next {
-        position: absolute;
-        left: 4px;
-        bottom: 4px;
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.3px;
-        background: var(--oppai-primary);
-        color: var(--oppai-on-primary);
-        padding: 1px 6px;
-        border-radius: 6px;
-      }
-      /* The player's controls are one line down to a phone, so their names give way first. */
-      @media (max-width: 960px) { .foot.plays .long { display: none; } }
-      .foot.plays .dock-chip:has(.long) { gap: 0.25em; }
+      /* On the bar, the one playing is picked out in the bar's ink. */
+      .foot .strip-item.on { border-color: var(--oppai-dock-ink); }
       /* Above a phone the stage is as tall as the window, and the strip starts a scroll
          below it: level with the dock, it was half hidden behind it. */
       @media (min-width: 701px) {
-        .upnext { margin-top: calc(var(--oppai-dock-clear) + 8px); }
-        :host(.plays) .upnext { margin-top: calc(var(--oppai-dock-clear) + 44px); }
+        .upnext { margin-top: calc(var(--dock-h) + 34px); }
       }
       /* On a phone the picture is as wide as the screen and as tall as it is, rather
          than centred in a tall box that is mostly letterbox, and the dock is a few short rows. */
       @media (max-width: 700px) {
         :host { --dock-h: 60px; }
-        :host(.plays) { --dock-h: 208px; }
-        /* Its own things on a line under the player's. */
-        .foot.plays [slot="extra"] { order: 5; flex: 1 1 28%; }
+        :host(.thin) { --dock-h: 48px; }
+        :host(.plays) { --dock-h: 80px; }
+        .foot.pager .words-only { display: none; }
+        .foot.pager .icon-only { display: inline; }
+        .foot.pager .layout { width: 40px; padding: 0; }
+        .foot.pager input { min-width: 60px; }
         .stage-fit { height: auto; min-height: 0; background: none; }
         .stage-fit img { height: auto; max-height: 72vh; }
         .video-stage { height: auto; min-height: 0; aspect-ratio: var(--shape, 16 / 9); max-height: 66vh; }
         .side { padding: 14px 14px 0; }
-        .foot, .foot.short { width: calc(100% - 20px); max-width: none; bottom: calc(env(safe-area-inset-bottom) + 10px); }
+        .foot:not(.stills) { width: calc(100% - 20px); max-width: none; }
+        .foot { bottom: calc(env(safe-area-inset-bottom) + 10px); }
         .foot.dock { justify-content: center; }
       }
       /* Held sideways there is room for the film and nothing else: the browser's own
@@ -980,6 +1004,10 @@ export class OppaiViewer extends LitElement {
     profileUpdates(this, "viewer");
     this.loadItem();
     window.addEventListener("keydown", this.onKey);
+    // The page behind scrolls, not this element, and a scroll does not bubble or leave the
+    // shadow root it happens in, so it is caught on the way down there.
+    this.scrollRoot = this.getRootNode();
+    this.scrollRoot.addEventListener("scroll", this.onReaderScroll, true);
     this.bareQuery.addEventListener("change", this.onBare);
   }
 
@@ -987,6 +1015,8 @@ export class OppaiViewer extends LitElement {
     super.disconnectedCallback();
     window.clearTimeout(this.watchLineTimer);
     window.removeEventListener("keydown", this.onKey);
+    this.scrollRoot?.removeEventListener("scroll", this.onReaderScroll, true);
+    this.flushPage();
     this.bareQuery.removeEventListener("change", this.onBare);
     this.clearMediaSession();
     this.stopSlideshow();
@@ -1005,7 +1035,9 @@ export class OppaiViewer extends LitElement {
 
   // Re-fetch when the shell swaps in a different item without remounting.
   updated(changed: Map<string, unknown>) {
-    this.classList.toggle("plays", (this.full ?? this.media).kind === "video");
+    const kind = (this.full ?? this.media).kind;
+    this.classList.toggle("plays", kind === "video");
+    this.classList.toggle("thin", kind !== "game");
     this.renderRoot.querySelector("oppai-player-dock")?.attach(this.bare ? null : this.videoEl());
     if (changed.has("media")) {
       const prev = changed.get("media") as Media | undefined;
@@ -1015,7 +1047,12 @@ export class OppaiViewer extends LitElement {
         this.loadItem();
       }
     }
-    if (changed.has("media") || changed.has("queue")) this.centerCurrentInQueue();
+    if (changed.has("media") || changed.has("queue") || changed.has("queueOpen")) this.centerCurrentInQueue();
+    // Opened, or switched to, part of the way through: go to where the page is.
+    if (this.scrollToPage && this.renderRoot.querySelector(".pages-run")) {
+      this.scrollToPage = false;
+      this.showPage(this.page, "auto");
+    }
     // (Re)bind OS/hardware media controls to whatever video is now on stage.
     this.setupMediaSession();
     // A new still on stage restarts the dwell; a video waits for its own end.
@@ -1028,7 +1065,7 @@ export class OppaiViewer extends LitElement {
    * than reordering it means “previous” stays on the left and “next” on the right.
    */
   private centerCurrentInQueue() {
-    const strip = this.renderRoot.querySelector<HTMLElement>(".upnext .strip");
+    const strip = this.renderRoot.querySelector<HTMLElement>(".strip");
     const current = strip?.querySelector<HTMLElement>(".strip-item.on");
     if (!strip || !current) return;
     strip.scrollLeft = Math.max(0, current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2);
@@ -1224,12 +1261,14 @@ export class OppaiViewer extends LitElement {
         // The device's own memory opens the reader immediately; the server's answer —
         // which is the same on the phone and the desktop — corrects it a moment later.
         this.page = Math.min(Math.max(loadComicPage(id), 1), info.pages);
+        this.scrollToPage = this.page > 1;
         this.preloadPage(id, this.page + 1);
         try {
           const saved = await api.getProgress(id);
           const page = Math.round(saved.position);
           if (this.media.id === id && page >= 1 && page <= info.pages && page !== this.page) {
             this.page = page;
+            this.scrollToPage = true;
             this.preloadPage(id, page + 1);
           }
         } catch {
@@ -1254,10 +1293,14 @@ export class OppaiViewer extends LitElement {
     const m = this.full ?? this.media;
     const next = Math.min(Math.max(n, 1), this.comic.pages);
     if (next === this.page) return;
-    this.page = next;
-    saveComicPage(m.id, next);
-    // And on the server, so the page you reached is the page any device opens on.
-    void api.setProgress(m.id, next).catch(() => {});
+    // One page on is worth watching go by. Twenty, from the slider, is not.
+    const near = Math.abs(next - this.page) === 1;
+    this.turnedTo(next);
+    if (this.layout === "scroll") {
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      this.showPage(next, near && !still ? "smooth" : "auto");
+      return;
+    }
     this.preloadPage(m.id, next + 1);
     // In width-fit the page is taller than the viewport; start the new one at
     // its top rather than wherever the last one was scrolled to.
@@ -1266,9 +1309,74 @@ export class OppaiViewer extends LitElement {
     }
   }
 
+  /** Notes the page reached, here at once and on the server once the turning stops, so
+   *  the page you reached is the page any device opens on. */
+  private turnedTo(page: number) {
+    const id = this.media.id;
+    this.page = page;
+    saveComicPage(id, page);
+    if (this.pageSave && this.pageSave.id !== id) this.flushPage();
+    window.clearTimeout(this.pageSave?.timer);
+    this.pageSave = { id, page, timer: window.setTimeout(() => this.flushPage(), 700) };
+  }
+
+  private pageSave: { id: number; page: number; timer: number } | null = null;
+  private flushPage() {
+    const save = this.pageSave;
+    if (!save) return;
+    this.pageSave = null;
+    window.clearTimeout(save.timer);
+    void api.setProgress(save.id, save.page).catch(() => {});
+  }
+
+  private scrollRoot?: Node;
+  /** Set when the page is known before the pages are drawn. See updated(). */
+  private scrollToPage = false;
+  /** Until when the page is being gone to, rather than scrolled past. */
+  private goingUntil = 0;
+  private readerFrame = 0;
+
+  private showPage(page: number, behavior: ScrollBehavior) {
+    this.goingUntil = performance.now() + (behavior === "smooth" ? 700 : 120);
+    this.renderRoot.querySelector(`.pages-run img[data-page="${page}"]`)?.scrollIntoView({ block: "start", behavior });
+  }
+
+  /** Reads which page is on screen while the comic is scrolled: the last one to have
+   *  come past the middle of the window. */
+  private onReaderScroll = () => {
+    if (this.readerFrame || this.layout !== "scroll" || performance.now() < this.goingUntil) return;
+    this.readerFrame = requestAnimationFrame(() => {
+      this.readerFrame = 0;
+      const pages = this.renderRoot.querySelectorAll<HTMLElement>(".pages-run img");
+      if (!pages.length) return;
+      const line = window.innerHeight * 0.5;
+      let low = 0;
+      let high = pages.length - 1;
+      while (low < high) {
+        const middle = (low + high + 1) >> 1;
+        if (pages[middle].getBoundingClientRect().top <= line) low = middle;
+        else high = middle - 1;
+      }
+      if (low + 1 !== this.page) this.turnedTo(low + 1);
+    });
+  };
+
   private setFit(fit: ComicFit) {
     this.fit = fit;
     saveComicFit(fit);
+    this.scrollToPage = this.layout === "scroll";
+  }
+
+  private setLayout(layout: ComicLayout) {
+    this.layout = layout;
+    saveComicLayout(layout);
+    this.scrollToPage = layout === "scroll";
+    if (layout === "single") this.closest("main")?.scrollTo({ top: 0 });
+  }
+
+  private setQueueOpen(open: boolean) {
+    this.queueOpen = open;
+    try { localStorage.setItem(QUEUE_KEY, open ? "1" : "0"); } catch { /* it opens shut next time */ }
   }
 
   // --- Resume -------------------------------------------------------------
@@ -1400,7 +1508,7 @@ export class OppaiViewer extends LitElement {
         ? html`<button slot=${at} class="dock-chip square" aria-pressed=${this.slideshow.shuffle ? "true" : "false"} aria-label="Shuffle the slideshow"
               title=${this.slideshow.shuffle ? "Shuffling: click for in order" : "In order: click to shuffle"}
               @click=${() => this.setSlideshow({ shuffle: !this.slideshow.shuffle })}>
-              <span aria-hidden="true" class="material-symbols-rounded">casino</span>
+              <span aria-hidden="true" class="material-symbols-rounded">casino</span>${slot ? "Shuffle" : nothing}
             </button>
             <label slot=${at} class="dwell">Stills for
               <select .value=${String(this.slideshow.dwellSec)} @change=${(e: Event) => this.setSlideshow({ dwellSec: Number((e.target as HTMLSelectElement).value) })}>
@@ -1423,20 +1531,24 @@ export class OppaiViewer extends LitElement {
 
   /** The viewer's dock: what this kind of thing is worked with, and the way round. */
   private renderDock(m: Media) {
-    const nav = (slot: string) => html`<oppai-dock-nav compact active=${this.place} slot=${slot || nothing}></oppai-dock-nav>`;
+    const nav = html`<oppai-dock-nav compact active=${this.place}></oppai-dock-nav>`;
     if (m.kind === "video") {
-      return html`<oppai-player-dock class="foot plays" .marks=${this.timelineMarks} .expected=${m.duration ?? 0}>
-        ${nav("nav")}
+      const at = this.queue.findIndex((x) => x.id === m.id);
+      return html`<oppai-player-dock class="foot plays" .marks=${this.timelineMarks} .expected=${m.duration ?? 0}
+        .hasPrevious=${at > 0} .hasNext=${at >= 0 && at < this.queue.length - 1}
+        .queued=${this.upNext(m).length > 1} .queueOpen=${this.queueOpen}
+        @step=${(e: CustomEvent<number>) => this.emitNavigate(e.detail)} @queue=${() => this.setQueueOpen(!this.queueOpen)}>
+        ${this.queueOpen ? html`<div slot="queue">${this.renderStrip(m)}</div>` : nothing}
         <button slot="extra" class="dock-chip" aria-pressed=${this.watchWith ? "true" : "false"}
-          title="She sees what is on screen and says something when it gets to her" @click=${() => this.toggleWatchWith()}>Watch<span class="long"> with Libby</span></button>
-        <button slot="extra" class="dock-chip" title="Mark this moment (b)" ?disabled=${this.marking} @click=${() => void this.markMoment()}>Mark<span class="long"> this moment</span></button>
+          title="She sees what is on screen and says something when it gets to her" @click=${() => this.toggleWatchWith()}>Watch with Libby</button>
+        <button slot="extra" class="dock-chip" title="Mark this moment (b)" ?disabled=${this.marking} @click=${() => void this.markMoment()}>Mark this moment</button>
         ${this.renderSlideshow("extra")}
       </oppai-player-dock>`;
     }
     if (m.kind === "comic" && this.comic?.readable) {
       const pages = this.comic.pages;
-      return html`<div class="dock foot">
-        ${nav("")}
+      const all = this.layout === "scroll";
+      return html`<div class="dock foot pager">
         <button class="dock-chip square" title="Previous page" aria-label="Previous page" ?disabled=${this.page <= 1} @click=${() => this.goPage(this.page - 1)}>
           <span aria-hidden="true" class="material-symbols-rounded">chevron_left</span></button>
         <input type="range" min="1" max=${pages} .value=${String(this.page)} aria-label="Page"
@@ -1444,10 +1556,28 @@ export class OppaiViewer extends LitElement {
         <span class="pages">${this.page} of ${pages}</span>
         <button class="dock-chip square" title="Next page" aria-label="Next page" ?disabled=${this.page >= pages} @click=${() => this.goPage(this.page + 1)}>
           <span aria-hidden="true" class="material-symbols-rounded">chevron_right</span></button>
-        <button class="dock-chip" @click=${() => this.setFit(this.fit === "width" ? "page" : "width")}>${this.fit === "width" ? "Fit the page" : "Fit the width"}</button>
+        <button class="dock-chip words-only" @click=${() => this.setFit(this.fit === "width" ? "page" : "width")}>${this.fit === "width" ? "Fit the page" : "Fit the width"}</button>
+        <button class="dock-chip layout" aria-label=${all ? "One page at a time" : "All pages"} title=${all ? "Show one page at a time, and turn them" : "Show every page, one after another"}
+          @click=${() => this.setLayout(all ? "single" : "scroll")}><span class="words-only">${all ? "One at a time" : "All pages"}</span>
+          <span aria-hidden="true" class="material-symbols-rounded icon-only">${all ? "auto_stories" : "view_day"}</span></button>
+        <button class="dock-chip square about" title="About this comic" aria-label="About this comic"
+          @click=${() => this.renderRoot.querySelector(".side")?.scrollIntoView({ block: "start" })}>
+          <span aria-hidden="true" class="material-symbols-rounded">info</span></button>
       </div>`;
     }
-    return html`<div class="dock foot short">${nav("")}${this.renderSlideshow()}</div>`;
+    // The header goes back and home, so where there is something to look at the bar is only
+    // what looks at it, and with one picture and nothing either side there is none.
+    if (m.kind === "game") return html`<div class="dock foot short">${nav}</div>`;
+    const at = this.queue.findIndex((x) => x.id === m.id);
+    if (this.queue.length < 2) return nothing;
+    const step = (dir: number, icon: string, label: string, off: boolean) => html`<button class="dock-chip square"
+      title=${label} aria-label=${label.replace(/ \(.*\)$/, "")} ?disabled=${off} @click=${() => this.emitNavigate(dir)}>
+      <span aria-hidden="true" class="material-symbols-rounded">${icon}</span></button>`;
+    return html`<div class="dock foot pager stills">
+      ${step(-1, "chevron_left", "Previous (←)", at <= 0)}
+      ${this.renderSlideshow()}
+      ${step(1, "chevron_right", "Next (→)", at < 0 || at >= this.queue.length - 1)}
+    </div>`;
   }
 
   // --- Bookmarks ------------------------------------------------------------
@@ -1562,6 +1692,18 @@ export class OppaiViewer extends LitElement {
 
   private onComicKey(e: KeyboardEvent) {
     if (!this.comic?.readable) return;
+    // Pages wider than they are tall on screen are read by scrolling through them, so the
+    // keys that scroll a page do that, and the arrows across still turn one.
+    const main = this.closest("main");
+    if (this.layout === "scroll" && main) {
+      const by = { ArrowDown: 120, ArrowUp: -120 }[e.key]
+        ?? (this.fit === "width" ? { " ": 1, PageDown: 1, PageUp: -1 }[e.key]! * main.clientHeight * 0.85 : NaN);
+      if (Number.isFinite(by)) {
+        e.preventDefault();
+        main.scrollBy({ top: by });
+        return;
+      }
+    }
     switch (e.key) {
       case "ArrowRight":
       case "PageDown":
@@ -1978,14 +2120,14 @@ export class OppaiViewer extends LitElement {
   render() {
     const m = this.full ?? this.media;
     const url = api.streamURL(m.id);
-    // Pictures and clips are looked at, so their details go beside them; a comic is
-    // read and a game is launched, and those keep their own single-column layouts.
-    const split = m.kind === "image" || m.kind === "gif" || m.kind === "video";
+    // What is looked at has its details beside it, a comic above all: under two hundred
+    // pages is nowhere. A game is launched, and keeps its own single column.
+    const split = m.kind !== "game";
     return html`
       <div class="wrap ${split ? "split" : ""}">
         ${this.renderStage(m, url)}
         ${this.renderTimeline(m)}
-        ${m.kind === "video" || m.kind === "image" ? this.renderUpNext(m) : nothing}
+        ${m.kind === "image" ? this.renderUpNext(m) : nothing}
         ${m.kind === "game"
           ? this.renderSimilar()
           : html`<div class="side">${this.renderMeta(m)}${this.renderBookmarks(m)}${this.renderSimilar()}</div>`}
@@ -2005,19 +2147,27 @@ export class OppaiViewer extends LitElement {
    *
    * It answers "what's after this?" without making you close the video and go back to
    * the grid to find out — the arrow keys already page through exactly this list, so
-   * this is that list made visible.
+   * this is that list made visible. Under a picture it is always there; over a video it
+   * is a row of the player's that is opened when it is wanted.
    */
   private renderUpNext(current: Media) {
-	const media = this.queue.filter((x) => x.kind === "video" || x.kind === "image");
-	if (!media.some((x) => x.id === current.id)) media.unshift(current);
+    const strip = this.renderStrip(current);
+    return strip === nothing ? nothing : html`<div class="upnext">${strip}</div>`;
+  }
+
+  private upNext(current: Media): Media[] {
+    const media = this.queue.filter((x) => x.kind === "video" || x.kind === "image");
+    if (!media.some((x) => x.id === current.id)) media.unshift(current);
+    return media;
+  }
+
+  private renderStrip(current: Media) {
+    const media = this.upNext(current);
     if (media.length < 2) return nothing;
-    const at = media.findIndex((x) => x.id === current.id);
     return html`
-      <div class="upnext">
-        <div class="upnext-label">Next in this list</div>
-        <div class="strip">
+        <div class="strip" role="group" aria-label="Next in this list">
           ${media.map(
-            (x, n) => html`
+            (x) => html`
               <button
                 class="strip-item ${x.id === current.id ? "on" : ""} ${x.kind === "image" ? "portrait" : ""}"
                 title=${x.title}
@@ -2030,12 +2180,10 @@ export class OppaiViewer extends LitElement {
                 ${x.kind === "video"
                   ? html`<span class="strip-play material-symbols-rounded">play_circle</span>`
                   : nothing}
-                ${n === at + 1 ? html`<span class="strip-next">Next</span>` : nothing}
               </button>
             `,
           )}
         </div>
-      </div>
     `;
   }
 
@@ -2162,8 +2310,28 @@ export class OppaiViewer extends LitElement {
     `;
   }
 
-  // The reader proper: one page at a time, streamed from the archive server-side.
+  /** Every page, down one scroll. The browser fetches each as it comes near. */
+  private renderRun(m: Media, info: ComicInfo) {
+    // Its cover's shape stands in for a page's until the page itself has come.
+    const shape = m.width && m.height ? m.width / m.height : 0.7;
+    // Keyed on the comic, because each page's own shape is written on its element.
+    return keyed(m.id, html`<div class="pages-run ${this.fit === "width" ? "fit-width" : "fit-page"}">
+      ${Array.from({ length: info.pages }, (_, i) => html`<img loading="lazy" data-page=${i + 1} style=${`--r:${shape.toFixed(4)}`}
+        src=${api.pageURL(m.id, i + 1)} alt=${`Page ${i + 1} of ${m.title}`}
+        @load=${(e: Event) => {
+          const img = e.currentTarget as HTMLImageElement;
+          const own = img.naturalWidth / img.naturalHeight;
+          if (!(own > 0)) return;
+          img.style.setProperty("--r", own.toFixed(4));
+          // A webtoon's page fitted to the window's height is a thread.
+          img.classList.toggle("long", own < 0.4);
+        }} />`)}
+    </div>`);
+  }
+
+  // The reader proper: pages streamed from the archive server-side.
   private renderReader(m: Media, info: ComicInfo) {
+    if (this.layout === "scroll") return this.renderRun(m, info);
     const first = this.page <= 1;
     const last = this.page >= info.pages;
     return html`

@@ -1,5 +1,6 @@
 package net.fourbakers.oppailib.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,9 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayCircle
@@ -28,23 +30,32 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.launch
 import net.fourbakers.oppailib.data.Repository
 import net.fourbakers.oppailib.data.SourceComment
 import net.fourbakers.oppailib.data.SourceItem
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * The conversation an item was posted in, as a bottom sheet.
@@ -79,6 +90,7 @@ fun CommentsSheet(
     var comments by remember(item.threadId) { mutableStateOf<List<SourceComment>?>(null) }
     var error by remember(item.threadId) { mutableStateOf<String?>(null) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(item.threadId) {
         runCatching { repo.api.sourceComments(sourceId, item.threadId).comments }
@@ -111,138 +123,161 @@ fun CommentsSheet(
                 Alignment.Center,
             ) { Text("No posts in this thread.") }
 
-            else -> LazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 640.dp).padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(loaded, key = { it.no }) { c ->
-                    // The post the open file came from. Without it the list is a wall of
-                    // anonymous text with no way to find your place in it.
-                    CommentRow(
-                        repo = repo,
-                        c = c,
-                        here = item.postNo != 0L && c.no == item.postNo,
-                        onOpen = { onOpen(c); onDismiss() },
-                    )
+            else -> {
+                val list = rememberLazyListState(loaded.indexOfFirst { item.postNo != 0L && it.no == item.postNo }.coerceAtLeast(0))
+                val back = remember(loaded) { answers(loaded) }
+                LazyColumn(
+                    Modifier.fillMaxWidth().heightIn(max = 640.dp).padding(horizontal = 12.dp),
+                    state = list,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(loaded, key = { it.no }) { c ->
+                        // The post the open file came from. Without it the list is a wall of
+                        // anonymous text with no way to find your place in it.
+                        CommentRow(
+                            repo = repo,
+                            c = c,
+                            here = item.postNo != 0L && c.no == item.postNo,
+                            onOpen = { onOpen(c); onDismiss() },
+                            answers = back[c.no].orEmpty(),
+                            onQuote = { no ->
+                                val at = loaded.indexOfFirst { it.no == no }
+                                if (at >= 0) scope.launch { list.animateScrollToItem(at) }
+                            },
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/**
+ * One post: its file, its words, and who answered it.
+ *
+ * The file sits beside a short post and over a long one, which beside a picture would be a
+ * column four words wide. [onQuote] is a tap on a post's number, in its words or among its
+ * [answers]; without it the numbers are only coloured.
+ */
 @Composable
-private fun CommentRow(repo: Repository, c: SourceComment, here: Boolean, onOpen: () -> Unit) {
-    val context = LocalContext.current
-    val background = when {
-        here -> MaterialTheme.colorScheme.primaryContainer
-        c.op -> MaterialTheme.colorScheme.surfaceVariant
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
-    }
+internal fun CommentRow(
+    repo: Repository,
+    c: SourceComment,
+    here: Boolean,
+    onOpen: () -> Unit,
+    answers: List<Long> = emptyList(),
+    onQuote: ((Long) -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val background by animateColorAsState(if (here) colors.primaryContainer else colors.surfaceContainer, label = "post")
 
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(background).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (c.op) Tag("OP")
-            if (here) Tag("This file")
-            Text(
-                c.name.ifEmpty { "Anonymous" },
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (c.op) Tag("Started it")
+            // Nearly everyone is Anonymous, and saying so on every post says nothing.
+            if (c.name.isNotEmpty() && c.name != "Anonymous") Text(
+                c.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
             )
-            Text(
-                "No.${c.no}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (c.time > 0) {
-                Text(
-                    postTime(c.time),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text("${c.no}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            if (c.time > 0) Text(ago(c.time), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        }
+        if (c.subject.isNotEmpty()) Text(c.subject, style = MaterialTheme.typography.titleMedium)
+
+        val file: @Composable () -> Unit = { PostFile(repo, c, onOpen) }
+        val words: @Composable (Modifier) -> Unit = { PostText(c.text, it, onQuote = onQuote) }
+        when {
+            c.thumbUrl.isEmpty() -> if (c.text.isNotEmpty()) words(Modifier)
+            c.text.isEmpty() -> file()
+            c.text.length > 220 -> { file(); words(Modifier) }
+            else -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { file(); words(Modifier.weight(1f)) }
         }
 
-        if (c.subject.isNotEmpty()) {
-            Text(
-                c.subject,
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-
-        if (c.thumbUrl.isNotEmpty()) {
-            val video = c.kind == "video"
-            // The post's file, and a way into it. 4chan thumbnails a .webm with a JPEG,
-            // so without the badge a video in the thread is indistinguishable from a
-            // picture — and without the tap there was no way to watch it from here at all.
-            Box(
-                Modifier.padding(top = 6.dp).widthIn(max = 160.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = c.itemId.isNotEmpty(), onClick = onOpen),
-                contentAlignment = Alignment.Center,
-            ) {
-                AsyncImage(
-                    // Even here the thumbnail goes through our server: it carries our auth,
-                    // and the origin never sees the phone.
-                    model = ImageRequest.Builder(context)
-                        .data(repo.sourceStreamUrl(c.thumbUrl)).crossfade(true).build(),
-                    imageLoader = repo.imageLoader,
-                    contentDescription = if (video) "Play this video" else "Open this file",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (video) {
-                    Icon(
-                        Icons.Filled.PlayCircle,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
-            }
-        }
-
-        if (c.text.isNotEmpty()) {
-            PostText(c.text, Modifier.padding(top = 6.dp))
-        }
+        if (answers.isNotEmpty()) PostText(
+            // The first post of a busy thread is answered by half of it.
+            "Answered by " + answers.take(10).joinToString(" ") { ">>$it" } + if (answers.size > 10) " and ${answers.size - 10} more" else "",
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge,
+            onQuote = onQuote,
+        )
     }
 }
+
+/** A post's file, and a way into it. 4chan thumbnails a .webm with a JPEG, so without the
+ *  badge a video in the thread is indistinguishable from a picture. */
+@Composable
+private fun PostFile(repo: Repository, c: SourceComment, onOpen: () -> Unit) {
+    val video = c.kind == "video"
+    Box(
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = c.itemId.isNotEmpty(), onClick = onOpen),
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            // Even here the thumbnail goes through our server: it carries our auth, and the
+            // origin never sees the phone.
+            model = ImageRequest.Builder(LocalContext.current).data(repo.sourceStreamUrl(c.thumbUrl)).crossfade(true).build(),
+            imageLoader = repo.imageLoader,
+            contentDescription = if (video) "Play this video" else "Open this file",
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.TopStart,
+            modifier = Modifier.width(112.dp).heightIn(min = 48.dp, max = 168.dp),
+        )
+        if (video) Icon(Icons.Filled.PlayCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
+    }
+}
+
+private val QUOTED = Regex(""">>(\d+)""")
 
 /**
  * A post's body, keeping the two things that carry its meaning.
  *
  * Greentext (a line opening with ">") and quotes (">>12345") are the whole grammar of a
  * 4chan post. Rendered as undifferentiated text, a quoted line becomes indistinguishable
- * from the reply to it — which is most of what the post is doing — so each line is
- * coloured for what it is. The text arrives as plain text; nothing here parses markup.
+ * from the reply to it, which is most of what the post is doing. The text arrives as plain
+ * text; nothing here parses markup.
  */
 @Composable
-private fun PostText(text: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        text.lines().forEach { line ->
-            val quote = line.startsWith(">>") && line.drop(2).firstOrNull()?.isDigit() == true
-            val green = !quote && line.startsWith(">")
-            Text(
-                line,
-                style = MaterialTheme.typography.bodySmall,
-                color = when {
-                    quote -> MaterialTheme.colorScheme.primary
-                    green -> GreentextColour
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-            )
+internal fun PostText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    maxLines: Int = Int.MAX_VALUE,
+    onQuote: ((Long) -> Unit)? = null,
+) {
+    val link = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+    val green = SpanStyle(color = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) GreenOnDark else GreenOnLight)
+    val go by rememberUpdatedState(onQuote)
+    val tappable = onQuote != null
+    val words = remember(text, link, green, tappable) {
+        buildAnnotatedString {
+            text.lines().forEachIndexed { i, line ->
+                if (i > 0) append('\n')
+                if (line.startsWith(">") && QUOTED.matchAt(line, 0) == null) {
+                    withStyle(green) { append(line) }
+                    return@forEachIndexed
+                }
+                var from = 0
+                for (m in QUOTED.findAll(line)) {
+                    append(line.substring(from, m.range.first))
+                    val no = m.groupValues[1].toLongOrNull()
+                    if (tappable && no != null) withLink(LinkAnnotation.Clickable(m.value, TextLinkStyles(link)) { go?.invoke(no) }) { append(m.value) }
+                    else withStyle(link) { append(m.value) }
+                    from = m.range.last + 1
+                }
+                append(line.substring(from))
+            }
         }
     }
+    Text(words, modifier, color = color, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
-/** The colour greentext has been for twenty years. It is not a theme colour. */
-private val GreentextColour = Color(0xFF789922)
+/** Greentext has been #789922 for twenty years; these are it, made readable on each scheme. */
+private val GreenOnDark = Color(0xFFA9C46C)
+private val GreenOnLight = Color(0xFF4C6B16)
 
 @Composable
 private fun Tag(label: String) {
@@ -257,7 +292,3 @@ private fun Tag(label: String) {
             .padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }
-
-/** "12 Mar 21:04" — enough to place a post in a thread without the year. */
-private fun postTime(unix: Long): String =
-    SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(unix * 1000))

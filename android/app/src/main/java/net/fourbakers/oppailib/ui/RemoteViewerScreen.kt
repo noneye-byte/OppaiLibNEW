@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -20,10 +19,12 @@ import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +32,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,6 +100,8 @@ fun RemoteViewerScreen(
     var chrome by remember { mutableStateOf(true) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val scope = rememberCoroutineScope()
+    // A comic zoomed into owns the drag, as in the library's viewer.
+    var zoomed by remember { mutableStateOf(false) }
 
     val view = LocalView.current
     DisposableEffect(Unit) {
@@ -124,6 +126,7 @@ fun RemoteViewerScreen(
         if (work?.state == WorkInfo.State.FAILED) Toast.makeText(context, work?.outputData?.getString(ImportWorker.KEY_WHY) ?: "Couldn't save that", Toast.LENGTH_LONG).show()
     }
 
+    LaunchedEffect(settled?.id) { zoomed = false }
     val player = rememberRemotePlayer(repo, sourceId, settled)
     // Hoisted like the player, and for the same reason: its page scrubber lives in the
     // chrome, which is drawn over the feed and so can't reach into a page's own state.
@@ -172,6 +175,7 @@ fun RemoteViewerScreen(
             state = feed,
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = 1,
+            userScrollEnabled = !zoomed,
         ) { page ->
             RemotePage(
                 repo = repo,
@@ -180,6 +184,7 @@ fun RemoteViewerScreen(
                 player = player,
                 comic = comic,
                 onToggleChrome = { chrome = !chrome },
+                onZoomed = { zoomed = it },
             )
         }
 
@@ -196,62 +201,68 @@ fun RemoteViewerScreen(
                 Box(Modifier.weight(1f))
 
                 ViewerDock {
-                    // Tapping the video brings the chrome up; the chrome says what's next.
-                    if (!isLandscape && settled.kind == "video") {
+                    var next by remember { mutableStateOf(repo.prefs.viewerUpNext) }
+                    val strip = !isLandscape && settled.kind == "video"
+                    if (strip && next) {
                         val videoItems = items.mapIndexedNotNull { index, item ->
                             if (item.kind == "video") index to item else null
                         }
-                        val videoCurrent = videoItems.indexOfFirst { it.first == feed.settledPage }
                         UpNextStrip(
                             repo = repo,
                             items = videoItems.map { (_, it) ->
-                                StripItem(
-                                    key = it.id,
-                                    title = it.title,
-                                    thumbUrl = repo.sourceStreamUrl(it.thumbUrl),
-                                    isVideo = it.kind == "video",
-                                )
+                                StripItem(key = it.id, title = it.title, thumbUrl = repo.sourceStreamUrl(it.thumbUrl), isVideo = true)
                             },
-                            current = videoCurrent,
+                            current = videoItems.indexOfFirst { it.first == feed.settledPage },
                             onPick = { at -> poke++; scope.launch { feed.scrollToPage(videoItems[at].first) } },
                             onBrowsing = { browsingUpNext = it; if (!it) poke++ },
                         )
                     }
-                    // The same transport the library's viewer has, and the only one on
-                    // screen: the player itself draws no controller (see RemoteVideo).
-                    if (settled.kind == "video" && player != null) {
-                        VideoControls(player) { poke++ }
+                    // Saving is the one thing this viewer is for, so it keeps its word where
+                    // there is the room, and is an arrow at the end of a player's row.
+                    val save = {
+                        SourceSaves.save(context, sourceId, settled)
+                        onMessage(if (settled.kind == "comic") "Saving the comic. You can close it; it carries on." else "Saving to your library")
                     }
-                    // A comic gets the same page scrubber the library reader has, so a
-                    // browsed gallery can be jumped through instead of swiped one page at
-                    // a time.
-                    if (settled.kind == "comic" && comic != null && comic.readable) {
-                        ComicScrubber(
-                            pages = comic.pager,
+                    val trailing: @Composable () -> Unit = {
+                        if (strip) BarIcon(
+                            Icons.Filled.ViewCarousel, if (next) "Hide what's next" else "Show what's next",
+                            { next = !next; repo.prefs.viewerUpNext = next; poke++ }, on = next,
+                        )
+                        if (saving) Box(Modifier.size(44.dp), Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+                        } else BarIcon(
+                            if (saved) Icons.Filled.Check else Icons.Filled.Download, if (saved) "In your library" else "Save to your library",
+                            { poke++; save() }, on = !saved, enabled = !saved,
+                        )
+                    }
+                    when {
+                        // The same transport the library's viewer has, and the only one on
+                        // screen: the player itself draws no controller (see RemoteVideo).
+                        settled.kind == "video" && player != null -> VideoControls(player, trailing) { poke++ }
+                        // And the same scrubber for a comic, so a browsed one can be jumped
+                        // through instead of scrolled from the top.
+                        settled.kind == "comic" && comic != null && comic.readable -> ComicScrubber(
+                            place = comic.place,
                             pageCount = comic.pageCount,
                             rtl = comic.rtl,
                             stateKey = comic.item.id,
                             onToggleRtl = { comic.setRtl(!comic.rtl) },
+                            trailing = trailing,
                         )
-                    }
-                    // The save is the one thing this viewer is for, so it is a button with
-                    // words on it rather than a small arrow in the corner.
-                    DockRow {
-                        Text(
-                            settled.kind.replaceFirstChar { it.uppercase() } + (if (settled.width > 0) "  ${settled.width}×${settled.height}" else ""),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f).align(Alignment.CenterVertically).padding(start = 8.dp),
-                        )
-                        DockGo(
-                            when { saved -> "In your library"; saving -> "Saving…"; else -> "Save" },
-                            {
-                                SourceSaves.save(context, sourceId, settled)
-                                onMessage(if (settled.kind == "comic") "Saving the comic. You can close it; it carries on." else "Saving to your library")
-                            },
-                            icon = if (saved) Icons.Filled.Check else Icons.Filled.Download,
-                            enabled = !saving && !saved,
-                            strong = !saved,
-                        )
+                        else -> DockRow {
+                            Text(
+                                settled.kind.replaceFirstChar { it.uppercase() } + (if (settled.width > 0) "  ${settled.width}×${settled.height}" else ""),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f).align(Alignment.CenterVertically).padding(start = 8.dp),
+                            )
+                            DockGo(
+                                when { saved -> "In your library"; saving -> "Saving…"; else -> "Save" },
+                                save,
+                                icon = if (saved) Icons.Filled.Check else Icons.Filled.Download,
+                                enabled = !saving && !saved,
+                                strong = !saved,
+                            )
+                        }
                     }
                 }
             }
@@ -267,12 +278,13 @@ private fun RemotePage(
     player: ExoPlayer?,
     comic: RemoteComicReader?,
     onToggleChrome: () -> Unit,
+    onZoomed: (Boolean) -> Unit,
 ) {
     when {
         // Only the settled comic gets the hoisted reader (its pager is what the chrome's
         // scrubber drives); a neighbour the pager keeps warm shows its cover instead.
         item.kind == "comic" && active && comic != null && comic.item.id == item.id ->
-            RemoteComicPages(repo, comic, onToggleChrome)
+            RemoteComicPages(repo, comic, onToggleChrome, onZoomed)
         item.kind == "comic" -> ZoomableRemoteImage(repo, item.thumbUrl, item.title, onToggleChrome)
         // Only the settled page gets the player; the neighbours the pager keeps warm
         // show their thumbnail, so swiping never leaves a video running behind you.
@@ -287,7 +299,7 @@ private fun RemotePage(
 }
 
 /**
- * The open remote comic: its resolved page URLs and the pager the chrome's scrubber
+ * The open remote comic: its resolved page URLs and the place in it the chrome's scrubber
  * drives. Hoisted out of [RemoteComicPages] so the scrubber can reach it, mirroring the
  * library viewer's ComicReader.
  */
@@ -295,7 +307,7 @@ private class RemoteComicReader(
     val item: SourceItem,
     val pages: List<String>?,
     val error: String?,
-    val pager: PagerState,
+    val place: ComicPlace,
     val rtl: Boolean,
     val setRtl: (Boolean) -> Unit,
 ) {
@@ -318,15 +330,15 @@ private fun rememberRemoteComicReader(repo: Repository, sourceId: String, item: 
             .onFailure { error = it.serverMessage("Couldn't open that gallery") }
     }
 
-    // The pager has to exist before the pages land (it's what the reader renders into),
-    // so it starts empty and the count fills in underneath it.
-    val pager = key(item.id) { rememberPagerState(initialPage = 0) { pages?.size ?: 0 } }
+    // It has to exist before the pages land (it's what the reader renders into), so it
+    // starts empty and the count fills in underneath it.
+    val place = rememberComicPlace(repo, item.id, pages?.size ?: 0)
 
     return RemoteComicReader(
         item = item,
         pages = pages,
         error = error,
-        pager = pager,
+        place = place,
         rtl = rtl,
         setRtl = { rtl = it; repo.prefs.comicRtl = it },
     )
@@ -334,11 +346,11 @@ private fun rememberRemoteComicReader(repo: Repository, sourceId: String, item: 
 
 /** A remote comic, read in place: the server resolves its pages, we stream them. */
 @Composable
-private fun RemoteComicPages(repo: Repository, comic: RemoteComicReader, onToggleChrome: () -> Unit) {
+private fun RemoteComicPages(repo: Repository, comic: RemoteComicReader, onToggleChrome: () -> Unit, onZoomed: (Boolean) -> Unit) {
     val loaded = comic.pages
-    LaunchedEffect(loaded, comic.pager.settledPage) {
+    LaunchedEffect(loaded, comic.place.page) {
         val pages = loaded ?: return@LaunchedEffect
-        val from = comic.pager.settledPage + 1
+        val from = comic.place.page + 1
         repo.prefetchImages(pages.drop(from).take(4).map(repo::sourceStreamUrl))
     }
     when {
@@ -348,13 +360,14 @@ private fun RemoteComicPages(repo: Repository, comic: RemoteComicReader, onToggl
         loaded == null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
             CircularProgressIndicator(color = Color.White)
         }
+        comic.place.running -> ComicRun(repo, comic.place, loaded.size, { repo.sourceStreamUrl(loaded[it]) }, onToggleChrome, onZoomed)
         else -> androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalLayoutDirection provides
                 if (comic.rtl) androidx.compose.ui.unit.LayoutDirection.Rtl
                 else androidx.compose.ui.unit.LayoutDirection.Ltr,
         ) {
             HorizontalPager(
-                state = comic.pager,
+                state = comic.place.pager,
                 modifier = Modifier.fillMaxSize(),
                 // Keep two pages either side warm rather than one. A remote page is a
                 // round trip to the origin through our proxy, so a reader that only holds

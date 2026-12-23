@@ -12,8 +12,8 @@ quietly phoning home.
 |------|------|------|
 | `hanken-grotesk-latin.woff2` | Hanken Grotesk, variable weight 400–700, latin | 35 kB |
 | `hanken-grotesk-latin-ext.woff2` | same, latin-ext | 20 kB |
-| `material-symbols-rounded.woff2` | 311 icons, static `wght 400 / FILL 0` | 31 kB |
-| `material-symbols-rounded-fill.woff2` | same 311 icons, static `wght 500 / FILL 1` | 39 kB |
+| `material-symbols-rounded.woff2` | 316 icons, static `wght 400 / FILL 0` | 31 kB |
+| `material-symbols-rounded-fill.woff2` | same 316 icons, static `wght 500 / FILL 1` | 39 kB |
 | `icon-names.txt` | the glyph list both icon files were subset to | — |
 
 Hanken Grotesk's other two subsets (cyrillic-ext, vietnamese) are omitted: it has no

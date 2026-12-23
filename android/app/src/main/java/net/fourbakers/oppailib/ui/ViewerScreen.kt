@@ -17,15 +17,18 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -34,7 +37,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -64,7 +66,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -229,9 +233,11 @@ fun ViewerScreen(
     var poke by remember { mutableIntStateOf(0) }
     // True while the up-next strip is being scrubbed; the chrome must not auto-hide then.
     var browsingUpNext by remember { mutableStateOf(false) }
+    // The same while its details are open: they are there to be read.
+    var reading by remember { mutableStateOf(false) }
     LaunchedEffect(isLandscape) { if (isLandscape) browsingUpNext = false }
     val playing = playingState(player)
-    ChromeAutoHide(active = chrome && playing && !browsingUpNext, poke = poke) { chrome = false }
+    ChromeAutoHide(active = chrome && playing && !browsingUpNext && !reading, poke = poke) { chrome = false }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VerticalPager(
@@ -267,41 +273,38 @@ fun ViewerScreen(
                     onSearchTag = onSearchTag,
                     onDelete = onDelete,
                     onAddToCollection = onAddToCollection,
-                    upNext = {
-                        // Tapping the video raises the chrome; the chrome says what's next.
-                        // Only for video: a comic's bottom bar is already a page scrubber,
-                        // and stacking a second strip under it would be two scrubbers.
-                        if (!isLandscape && current.kind == "video") {
-                            val videoItems = items.mapIndexedNotNull { index, item ->
-                                if (item.kind == "video") index to item else null
-                            }
-                            val videoCurrent = videoItems.indexOfFirst { it.first == feed.currentPage }
-                            UpNextStrip(
-                                repo = repo,
-                                items = videoItems.map { (_, it) ->
-                                    StripItem(
-                                        key = it.id.toString(),
-                                        title = it.title.ifEmpty { it.kind },
-                                        thumbUrl = repo.thumbUrl(it.id),
-                                        isVideo = it.kind == "video",
-                                    )
-                                },
-                                current = videoCurrent,
-                                onPick = { at -> poke++; scope.launch { feed.scrollToPage(videoItems[at].first) } },
-                                // Browsing the strip holds the chrome open; when the scrub
-                                // settles, poke restarts the idle wait fresh from there.
-                                onBrowsing = { browsingUpNext = it; if (!it) poke++ },
-                            )
+                    // Only for video: a comic's bar is already a scrubber, and a strip over it
+                    // would be two of them.
+                    upNext = if (isLandscape || current.kind != "video") null else ({
+                        val videoItems = items.mapIndexedNotNull { index, item ->
+                            if (item.kind == "video") index to item else null
                         }
+                        UpNextStrip(
+                            repo = repo,
+                            items = videoItems.map { (_, it) ->
+                                StripItem(
+                                    key = it.id.toString(),
+                                    title = it.title.ifEmpty { it.kind },
+                                    thumbUrl = repo.thumbUrl(it.id),
+                                    isVideo = true,
+                                )
+                            },
+                            current = videoItems.indexOfFirst { it.first == feed.currentPage },
+                            onPick = { at -> poke++; scope.launch { feed.scrollToPage(videoItems[at].first) } },
+                            // Browsing the strip holds the chrome open; when the scrub
+                            // settles, poke restarts the idle wait fresh from there.
+                            onBrowsing = { browsingUpNext = it; if (!it) poke++ },
+                        )
+                    }),
+                    onDetails = { reading = it; poke++ },
+                    moments = {
+                        if (current.kind == "video" && player != null) VideoMoments(repo, player, current.id) { poke++ }
                     },
-                ) {
-                    // Per-kind controls, sat directly above the metadata bar.
+                ) { trailing ->
                     when {
-                        current.kind == "video" && player != null -> Column {
-                            VideoMoments(repo, player, current.id) { poke++ }
-                            VideoControls(player) { poke++ }
-                        }
-                        current.kind == "comic" && comic != null -> ComicControls(comic)
+                        current.kind == "video" && player != null -> { VideoControls(player, trailing) { poke++ }; true }
+                        current.kind == "comic" && comic != null && comic.readable -> { ComicControls(comic, trailing); true }
+                        else -> false
                     }
                 }
             }
@@ -907,7 +910,7 @@ private const val MAX_SCALE = 5f
 private class ComicReader(
     val media: Media,
     val info: ComicInfo?,
-    val pages: PagerState,
+    val place: ComicPlace,
     val rtl: Boolean,
     val setRtl: (Boolean) -> Unit,
 ) {
@@ -931,45 +934,43 @@ private fun rememberComicReader(repo: Repository, media: Media?): ComicReader? {
             .getOrElse { ComicInfo(readable = false, reason = it.message ?: "couldn't open archive") }
     }
 
-    // The pager has to exist before the probe lands (it's what the reader renders
-    // into), so it starts empty and the page count fills in underneath it.
-    val pages = key(media.id) {
-        rememberPagerState(initialPage = 0) { info?.pages ?: 0 }
-    }
-
     val count = info?.pages ?: 0
-    // Restored before anything is written, so the page the pager starts on is not taken
-    // for the page you reached.
+    // It has to exist before the probe lands (it's what the reader renders into), so it
+    // starts empty and the page count fills in underneath it.
+    val place = rememberComicPlace(repo, media.id, count)
+    // Restored before anything is written, so the page it starts on is not taken for the
+    // page you reached.
     var restored by remember(media.id) { mutableStateOf(false) }
     LaunchedEffect(media.id, count) {
         if (count <= 0) return@LaunchedEffect
         // The phone's own memory opens the reader at once; the server's, which is the
         // same on every device, corrects it a moment later.
-        pages.scrollToPage((repo.prefs.comicPage(media.id) - 1).coerceIn(0, count - 1))
+        place.goTo(repo.prefs.comicPage(media.id) - 1)
         savedComicPage(repo, media.id)?.let { p ->
-            if (p in 1..count && p - 1 != pages.currentPage) pages.scrollToPage(p - 1)
+            if (p in 1..count && p - 1 != place.page) place.goTo(p - 1)
         }
         restored = true
     }
-    LaunchedEffect(media.id, pages.settledPage, count, restored) {
-        if (count <= 0 || !restored) return@LaunchedEffect
-        repo.prefs.setComicPage(media.id, pages.settledPage + 1)
+    LaunchedEffect(media.id, place.page, place.moving, count, restored) {
+        if (count <= 0 || !restored || place.moving) return@LaunchedEffect
+        repo.prefs.setComicPage(media.id, place.page + 1)
         // Settled for a moment, not flicked past.
         kotlinx.coroutines.delay(800)
-        saveComicPage(repo, media.id, pages.settledPage + 1)
+        saveComicPage(repo, media.id, place.page + 1)
     }
 
     return ComicReader(
         media = media,
         info = info,
-        pages = pages,
+        place = place,
         rtl = rtl,
         setRtl = { rtl = it; repo.prefs.comicRtl = it },
     )
 }
 
 /**
- * The pages themselves. Reading direction is applied by flipping the layout
+ * The pages themselves: all of them in one scroll (ComicRun.kt), or turned one at a time.
+ * Turned, reading direction is applied by flipping the layout
  * direction of the pager: in RTL page 1 sits on the right and the next page comes
  * in from the left, which is what a manga reader expects. Page indices stay
  * logical (0 is always the first page) — only the geometry flips.
@@ -1003,24 +1004,30 @@ private fun ComicPages(
 
     var zoomed by remember(comic.media.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val pages = comic.place.pager
 
-    LaunchedEffect(comic.media.id, comic.pages.settledPage, comic.pageCount) {
-        val from = comic.pages.settledPage + 1
+    LaunchedEffect(comic.media.id, comic.place.page, comic.pageCount) {
+        val from = comic.place.page + 1
         repo.prefetchImages(
             (from until minOf(from + 4, comic.pageCount)).map { repo.pageUrl(comic.media.id, it + 1) },
         )
     }
 
+    if (comic.place.running) {
+        ComicRun(repo, comic.place, comic.pageCount, { repo.pageUrl(comic.media.id, it + 1) }, onToggleChrome, onZoomed)
+        return
+    }
+
     fun turn(delta: Int) {
-        val target = (comic.pages.currentPage + delta).coerceIn(0, comic.pageCount - 1)
-        if (target != comic.pages.currentPage) scope.launch { comic.pages.animateScrollToPage(target) }
+        val target = (pages.currentPage + delta).coerceIn(0, comic.pageCount - 1)
+        if (target != pages.currentPage) scope.launch { pages.animateScrollToPage(target) }
     }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides if (comic.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
     ) {
         HorizontalPager(
-            state = comic.pages,
+            state = pages,
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = 1, // warms the neighbouring page so a turn is instant
             userScrollEnabled = !zoomed,
@@ -1029,9 +1036,9 @@ private fun ComicPages(
                 url = repo.pageUrl(comic.media.id, page + 1),
                 imageLoader = repo.imageLoader,
                 contentDescription = "Page ${page + 1}",
-                enabled = page == comic.pages.settledPage,
+                enabled = page == pages.settledPage,
                 onZoomed = {
-                    if (page == comic.pages.settledPage) {
+                    if (page == pages.settledPage) {
                         zoomed = it
                         onZoomed(it)
                     }
@@ -1054,71 +1061,17 @@ private fun ComicPages(
     }
 }
 
-/** Page scrubber and the reading-direction switch. */
+/** Page scrubber, how it is read, and which way. */
 @Composable
-private fun ComicControls(comic: ComicReader) {
-    if (!comic.readable) return
+private fun ComicControls(comic: ComicReader, trailing: @Composable () -> Unit) {
     ComicScrubber(
-        pages = comic.pages,
+        place = comic.place,
         pageCount = comic.pageCount,
         rtl = comic.rtl,
         stateKey = comic.media.id,
         onToggleRtl = { comic.setRtl(!comic.rtl) },
+        trailing = trailing,
     )
-}
-
-/**
- * The book as a bar: current page, a slider that maps onto the whole run of pages, and
- * (when [onToggleRtl] is given) the reading-direction switch. Drives [pages] directly,
- * so it is the one place the page scrubber lives — the library reader and the remote
- * browse reader both hand it their pager. [stateKey] resets the in-flight drag when the
- * open book changes underneath it.
- */
-@Composable
-internal fun ComicScrubber(
-    pages: PagerState,
-    pageCount: Int,
-    rtl: Boolean,
-    stateKey: Any,
-    onToggleRtl: (() -> Unit)? = null,
-) {
-    if (pageCount <= 0) return
-    val scope = rememberCoroutineScope()
-    var scrub by remember(stateKey) { mutableStateOf<Float?>(null) }
-    val page = scrub ?: pages.currentPage.toFloat()
-
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "${page.toInt() + 1} / $pageCount",
-            style = MaterialTheme.typography.labelMedium,
-        )
-        // The slider is a spatial map of the book, so it has to run the same way the
-        // pages do — otherwise dragging right would walk you backwards.
-        CompositionLocalProvider(
-            LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-        ) {
-            // Continuous, not stepped: a long book would otherwise draw a tick per page.
-            Slider(
-                value = page,
-                onValueChange = { scrub = it },
-                onValueChangeFinished = {
-                    scrub?.let { target ->
-                        scope.launch { pages.scrollToPage(target.toInt().coerceIn(0, pageCount - 1)) }
-                    }
-                    scrub = null
-                },
-                valueRange = 0f..(pageCount - 1).coerceAtLeast(1).toFloat(),
-                colors = dockSlider(),
-                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-            )
-        }
-        onToggleRtl?.let { toggle ->
-            DockButton(Icons.Filled.SwapHoriz, if (rtl) "Read left-to-right" else "Read right-to-left", toggle, strong = rtl)
-        }
-    }
 }
 
 // ── chrome auto-hide ─────────────────────────────────────────────────────────
@@ -1269,13 +1222,15 @@ private fun VideoSurface(player: ExoPlayer, fit: VideoFit, onToggleChrome: () ->
 }
 
 /**
- * Transport controls: scrubber, play/pause, ±10s, mute, and playback speed.
+ * Transport controls: scrubber, play/pause, ±10s, mute, and playback speed; and after
+ * them whatever else the bar has room for. Two short rows on a phone and one where there is
+ * the width, since the picture is what the screen is for.
  *
  * [onInteract] is called on every touch of them, so the chrome's idle timer can tell
  * "watching" from "using the controls" and not disappear mid-scrub.
  */
 @Composable
-internal fun VideoControls(player: ExoPlayer, onInteract: () -> Unit = {}) {
+internal fun VideoControls(player: ExoPlayer, trailing: @Composable () -> Unit = {}, onInteract: () -> Unit = {}) {
     var playing by remember(player) { mutableStateOf(player.isPlaying) }
     var position by remember(player) { mutableLongStateOf(0L) }
     var duration by remember(player) { mutableLongStateOf(0L) }
@@ -1303,61 +1258,60 @@ internal fun VideoControls(player: ExoPlayer, onInteract: () -> Unit = {}) {
         }
     }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        Slider(
-            value = scrub ?: position.toFloat(),
-            onValueChange = { onInteract(); scrub = it },
-            onValueChangeFinished = {
-                scrub?.let { player.seekTo(it.toLong()) }
-                scrub = null
-                onInteract()
-            },
-            valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
-            enabled = duration > 0L,
-            colors = dockSlider(),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onInteract(); if (playing) player.pause() else player.play() }) {
-                if (buffering) {
-                    CircularProgressIndicator(color = LocalContentColor.current, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                } else {
-                    Icon(
-                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (playing) "Pause" else "Play",
-                    )
-                }
-            }
-            IconButton(onClick = {
-                onInteract()
-                player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0L))
-            }) {
-                Icon(Icons.Filled.Replay10, contentDescription = "Back 10 seconds")
-            }
-            IconButton(onClick = { onInteract(); player.seekTo(player.currentPosition + SEEK_STEP_MS) }) {
-                Icon(Icons.Filled.Forward10, contentDescription = "Forward 10 seconds")
-            }
-            Text(
-                "${formatTime((scrub?.toLong() ?: position))} / ${formatTime(duration)}",
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(start = 4.dp),
+    val scrubber: @Composable (Modifier) -> Unit = { place ->
+        Row(place.height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(formatTime(scrub?.toLong() ?: position), style = MaterialTheme.typography.labelMedium)
+            Slider(
+                value = scrub ?: position.toFloat(),
+                onValueChange = { onInteract(); scrub = it },
+                onValueChangeFinished = {
+                    scrub?.let { player.seekTo(it.toLong()) }
+                    scrub = null
+                    onInteract()
+                },
+                valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
+                enabled = duration > 0L,
+                colors = dockSlider(),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = {
-                onInteract()
-                speed = nextSpeed(speed)
-                player.setPlaybackSpeed(speed)
-            }) {
-                Text(formatSpeedLabel(speed), color = LocalContentColor.current, style = MaterialTheme.typography.labelLarge)
-            }
-            IconButton(onClick = {
-                onInteract()
-                muted = !muted
-                player.volume = if (muted) 0f else 1f
-            }) {
-                Icon(
-                    if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = if (muted) "Unmute" else "Mute",
-                )
+            Text(formatTime(duration), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+    val transport: @Composable () -> Unit = {
+        if (buffering) Box(Modifier.size(44.dp), Alignment.Center) {
+            CircularProgressIndicator(color = LocalContentColor.current, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+        } else BarIcon(
+            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play",
+            { onInteract(); if (playing) player.pause() else player.play() },
+        )
+        BarIcon(Icons.Filled.Replay10, "Back 10 seconds", { onInteract(); player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0L)) })
+        BarIcon(Icons.Filled.Forward10, "Forward 10 seconds", { onInteract(); player.seekTo(player.currentPosition + SEEK_STEP_MS) })
+    }
+    val rest: @Composable () -> Unit = {
+        TextButton(onClick = {
+            onInteract()
+            speed = nextSpeed(speed)
+            player.setPlaybackSpeed(speed)
+        }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+            Text(formatSpeedLabel(speed), color = LocalContentColor.current, style = MaterialTheme.typography.labelLarge)
+        }
+        BarIcon(
+            if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, if (muted) "Unmute" else "Mute",
+            { onInteract(); muted = !muted; player.volume = if (muted) 0f else 1f },
+        )
+        trailing()
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 560.dp) Row(verticalAlignment = Alignment.CenterVertically) {
+            transport()
+            scrubber(Modifier.weight(1f).padding(horizontal = 8.dp))
+            rest()
+        } else Column {
+            scrubber(Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                transport()
+                Spacer(Modifier.weight(1f))
+                rest()
             }
         }
     }
@@ -1376,10 +1330,10 @@ private fun formatTime(ms: Long): String {
 // ── chrome ───────────────────────────────────────────────────────────────────
 
 /**
- * The bars over the media: title and actions on top; the per-kind controls and the
- * metadata line at the bottom. Tags hang off a dropdown rather than being laid out
- * over the media — a comic page or a video frame is the thing you came to look at,
- * and a wall of chips was covering it.
+ * The bars over the media: title and actions on top, and at the bottom the controls and
+ * nothing else. What is next, the marked moments, what the picture shows, its stars, its
+ * tags and its size are each a press away. All of it was laid out at once, and over a
+ * video the bar took the bottom two fifths of a phone.
  */
 @Composable
 private fun Chrome(
@@ -1393,15 +1347,22 @@ private fun Chrome(
     onSearchTag: (String) -> Unit,
     onDelete: (Media) -> Unit,
     onAddToCollection: ((Media) -> Unit)?,
-    /** The "up next" carousel, drawn above the controls. Empty for kinds that get none. */
-    upNext: @Composable () -> Unit,
-    controls: @Composable () -> Unit,
+    /** The strip of what is next, for the kinds that have one. */
+    upNext: (@Composable () -> Unit)?,
+    /** Told when the details are opened or shut, so the bar is not taken from under them. */
+    onDetails: (Boolean) -> Unit,
+    /** The video's marked moments, among the details. */
+    moments: @Composable () -> Unit,
+    /** The kind's own controls, ending in what they are handed. False when it has none. */
+    controls: @Composable (trailing: @Composable () -> Unit) -> Boolean,
 ) {
     var tagging by remember { mutableStateOf(false) }
     var describing by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var recipe by remember { mutableStateOf(false) }
+    var next by remember { mutableStateOf(repo.prefs.viewerUpNext) }
+    var details by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     if (recipe) GenerationDialog(repo, media.id) { recipe = false }
@@ -1532,59 +1493,63 @@ private fun Chrome(
         Box(Modifier.weight(1f))
 
         ViewerDock {
-            upNext()
-            controls()
-            // What the vision model saw, when it has looked: a few lines, the whole
-            // thing on a tap. Shown here rather than behind the info sheet because it is
-            // the one line of text that says what you are looking at.
-            val description = media.description
-            if (!description.isNullOrBlank() || describing) {
-                var expanded by remember(media.id) { mutableStateOf(false) }
-                Text(
+            if (upNext != null && next) upNext()
+            // Shown in full once opened, up to where it would cover the picture again.
+            if (details) Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                moments()
+                val description = media.description
+                if (!description.isNullOrBlank() || describing) Text(
                     if (describing) "Describing…" else description.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = if (expanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { expanded = !expanded }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
                 )
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 0.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Tapping the star you're already on clears the rating — otherwise a
-                // one-star item could never go back to being unrated.
-                StarRating(media.rating) { stars ->
-                    patch(MediaPatch(rating = if (stars == media.rating) 0 else stars))
-                }
-                Spacer(Modifier.weight(1f))
-                TagsDropdown(media, tagging, onSearchTag)
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
                 val meta = buildString {
                     append(kindMeta(media.kind)?.noun?.replaceFirstChar { it.uppercase() } ?: media.kind)
                     append(" · ${"%.1f".format(media.size / 1_000_000.0)} MB")
                     if (media.width != null) append(" · ${media.width}×${media.height}")
                     if (media.pageCount != null) append(" · ${media.pageCount} pages")
                 }
-                Text(meta, style = MaterialTheme.typography.bodySmall)
+                Text(meta, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp))
             }
+            // The stars and the tags: the only row a photo has, and with the details for
+            // whatever has controls of its own.
+            val filing: @Composable (@Composable () -> Unit) -> Unit = { trailing ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // Tapping the star you're already on clears the rating — otherwise a
+                    // one-star item could never go back to being unrated.
+                    StarRating(media.rating) { stars ->
+                        patch(MediaPatch(rating = if (stars == media.rating) 0 else stars))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TagsDropdown(media, tagging, onSearchTag)
+                    trailing()
+                }
+            }
+            val more: @Composable () -> Unit = {
+                if (upNext != null) BarIcon(
+                    Icons.Filled.ViewCarousel, if (next) "Hide what's next" else "Show what's next",
+                    { next = !next; repo.prefs.viewerUpNext = next; onDetails(details) }, on = next,
+                )
+                BarIcon(
+                    if (details) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess, if (details) "Hide the details" else "Show the details",
+                    { details = !details; onDetails(details) }, on = details,
+                )
+            }
+            if (details && hasControls(media)) filing {}
+            if (!controls(more)) filing(more)
         }
     }
 }
+
+/** Whether a kind has controls of its own for the bar to be about. */
+private fun hasControls(media: Media) = media.kind == "video" || media.kind == "comic"
 
 /** Five stars, tappable. Zero is unrated, which is what a fresh import always is. */
 @Composable
 private fun StarRating(rating: Int, onRate: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         (1..5).forEach { star ->
-            IconButton(onClick = { onRate(star) }, modifier = Modifier.size(38.dp)) {
+            IconButton(onClick = { onRate(star) }, modifier = Modifier.size(36.dp)) {
                 Icon(
                     if (star <= rating) Icons.Filled.Star else Icons.Filled.StarBorder,
                     contentDescription = "Rate $star",

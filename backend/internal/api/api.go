@@ -358,6 +358,7 @@ func (s *Server) StartBackgroundJobs() {
 	// Looking back over conversations that have gone quiet. See libby_reflect.go.
 	go s.startReflecting()
 	go s.startStories()
+	go s.backfillMediaSizes()
 	go s.backfillThumbnails()
 	go s.backfillImageThumbs()
 	go s.backfillGenUpscaled()

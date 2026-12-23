@@ -49,9 +49,9 @@ var fourChanBoards = []Feed{
 	{ID: "p", Label: "/p/ — Photography"},
 }
 
-// fourChanLastPage is the last index page a board serves. The API exposes 1–10 and
-// 404s past that, so paging stops there rather than probing.
-const fourChanLastPage = 10
+// fourChanExcerpt is how much of an opening post travels with its thread's tile. Enough
+// to say what the thread is; the rest is one click away in the thread itself.
+const fourChanExcerpt = 400
 
 func NewFourChan(hc *http.Client) *FourChan {
 	return &FourChan{hc: hc, apiHost: "https://a.4cdn.org", cdnHost: "https://i.4cdn.org"}
@@ -98,12 +98,10 @@ func (f *FourChan) Decorate(req *http.Request) {
 // The headroom is for a board whose limit moves.
 func (f *FourChan) CacheMediaUpTo() int64 { return 16 << 20 }
 
-// fourChanIndex is the shape of /{board}/{page}.json, narrowed to what we read. The
-// first post of each thread is its OP.
-type fourChanIndex struct {
-	Threads []struct {
-		Posts []fourChanPost `json:"posts"`
-	} `json:"threads"`
+// fourChanCatalog is the shape of /{board}/catalog.json, narrowed to what we read: the
+// board's pages in order, each a list of opening posts.
+type fourChanCatalog []struct {
+	Threads []fourChanPost `json:"threads"`
 }
 
 // fourChanThread is the shape of /{board}/thread/{no}.json — every post, in order.
@@ -126,6 +124,10 @@ type fourChanPost struct {
 	// upload is not among them.
 	Replies int `json:"replies"`
 	Images  int `json:"images"`
+	// LastModified is when the thread last changed, and Sticky marks the ones pinned to
+	// the top: a board's rules, near enough always.
+	LastModified int64 `json:"last_modified"`
+	Sticky       int   `json:"sticky"`
 }
 
 // threadFeed reads a feed id of the form "<board>:t<no>" — a single thread, browsed
@@ -153,7 +155,11 @@ func (f *FourChan) Browse(ctx context.Context, p BrowseParams) (*Listing, error)
 	return f.browseBoard(ctx, p)
 }
 
-// browseBoard lists a board's threads, one tile per thread.
+// browseBoard lists a board's threads, one tile per thread: the whole board at once.
+//
+// It used to page through the ten index pages, fifteen threads to a request. The
+// catalogue is the same threads in one, which is less asked of the site and the only way
+// a client can sort a board by how busy its threads are, or look for a word in it.
 func (f *FourChan) browseBoard(ctx context.Context, p BrowseParams) (*Listing, error) {
 	feed := normalizeBoard(p.Feed)
 	// An empty board means "whatever this source leads with", so a client that hasn't
@@ -164,40 +170,39 @@ func (f *FourChan) browseBoard(ctx context.Context, p BrowseParams) (*Listing, e
 	if !validBoard(feed) {
 		return nil, fmt.Errorf("unknown board %q", feed)
 	}
-	page := 1
+	// A cursor is left over from when a board had pages. Whoever holds one already has
+	// what the first answer gave them, and there is no more.
 	if p.Cursor != "" {
-		n, err := strconv.Atoi(p.Cursor)
-		if err != nil || n < 1 || n > fourChanLastPage {
-			return nil, fmt.Errorf("bad cursor %q", p.Cursor)
-		}
-		page = n
+		return &Listing{}, nil
 	}
 
-	url := fmt.Sprintf("%s/%s/%d.json", f.apiHost, feed, page)
+	url := fmt.Sprintf("%s/%s/catalog.json", f.apiHost, feed)
 	body, err := httpGet(ctx, f.hc, url, fourChanUserAgent, f.Decorate)
 	if err != nil {
 		return nil, err
 	}
 
-	var idx fourChanIndex
-	if err := json.Unmarshal(body, &idx); err != nil {
-		return nil, fmt.Errorf("decode 4chan index: %w", err)
+	var pages fourChanCatalog
+	if err := json.Unmarshal(body, &pages); err != nil {
+		return nil, fmt.Errorf("decode 4chan catalogue: %w", err)
 	}
 
 	out := &Listing{}
-	for _, thread := range idx.Threads {
-		if len(thread.Posts) == 0 {
-			continue
+	var pinned []Item
+	for _, page := range pages {
+		for _, op := range page.Threads {
+			// The OP is the thread: its image is the cover, its subject is the title, and
+			// its counters say how much is inside.
+			item := f.threadItem(feed, op)
+			if op.Sticky != 0 {
+				pinned = append(pinned, item)
+				continue
+			}
+			out.Items = append(out.Items, item)
 		}
-		// The index gives the OP plus a few preview replies. The OP is the thread: its
-		// image is the cover, its subject is the title, and its counters say how much
-		// is inside.
-		out.Items = append(out.Items, f.threadItem(feed, thread.Posts[0]))
 	}
-
-	if page < fourChanLastPage {
-		out.Cursor = strconv.Itoa(page + 1)
-	}
+	// The rules are worth having and not worth opening on.
+	out.Items = append(out.Items, pinned...)
 	return out, nil
 }
 
@@ -260,6 +265,10 @@ func (f *FourChan) threadItem(board string, op fourChanPost) Item {
 		ThreadID: fmt.Sprintf("%s:t%d", board, op.No),
 		PostNo:   op.No,
 	}
+	item.Text = truncate(postText(op.Com), fourChanExcerpt)
+	item.Replies = op.Replies
+	item.Posted = op.Time
+	item.Active = op.LastModified
 	// A thread whose OP posted no image (rare on these boards) still lists; the client
 	// draws a placeholder rather than a broken tile.
 	if op.Tim != 0 {

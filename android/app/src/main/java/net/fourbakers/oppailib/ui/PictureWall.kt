@@ -3,6 +3,7 @@ package net.fourbakers.oppailib.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +54,29 @@ internal fun PictureWall(
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val width = maxWidth.value
-        val rows = remember(items, width, density) { layoutWall(items.map { tileRatio(it) }, width, rowTarget(density, width)) }
+        // The shapes of pictures the server had wrong or had no size for, learned as their
+        // thumbnails arrive. Reading it in the key hangs the wall again when one is.
+        val seen = remember { mutableStateMapOf<Long, Float>() }
+        val learned = seen.toMap()
+        val rows = remember(items, width, density, learned) {
+            layoutWall(items.map { tileRatio(it, learned[it.id] ?: 0f) }, width, rowTarget(density, width))
+        }
+        val tile: @Composable (Int, Modifier, Float) -> Unit = { i, place, across ->
+            val m = items[i]
+            MediaTile(
+                repo = repo,
+                m = m,
+                aspect = null,
+                modifier = place,
+                selected = m.id in selected,
+                selecting = selecting,
+                onClick = { onOpen(i) },
+                onLongClick = { onHold(m) },
+                whole = boxed(m, learned[m.id] ?: 0f),
+                across = across,
+                onShape = { if (shapeDiffers(m, seen[m.id] ?: 0f, it)) seen[m.id] = it },
+            )
+        }
         // The lead shelves first, whatever order they were handed in.
         val hung = remember(shelves) { shelves.sortedBy { !it.lead } }
         val pieces = remember(rows, hung, atEnd) { hangShelves(rows, hung.size, hung.count { it.lead }, atEnd) }
@@ -75,27 +99,7 @@ internal fun PictureWall(
             ) { p ->
                 when (p) {
                     is WallPiece.Shelf -> hung[p.index].content()
-                    is WallPiece.Pictures -> Row(
-                        Modifier.fillMaxWidth().height(p.row.height.dp),
-                        horizontalArrangement = Arrangement.spacedBy(WALL_GAP.dp),
-                    ) {
-                        for (i in p.row.start until p.row.end) {
-                            val m = items[i]
-                            val ratio = tileRatio(m)
-                            MediaTile(
-                                repo = repo,
-                                m = m,
-                                aspect = null,
-                                // By weight in a full row, so rounding never leaves a
-                                // hairline of page down the right-hand edge.
-                                modifier = (if (p.row.full) Modifier.weight(ratio) else Modifier.width((ratio * p.row.height).dp)).fillMaxHeight(),
-                                selected = m.id in selected,
-                                selecting = selecting,
-                                onClick = { onOpen(i) },
-                                onLongClick = { onHold(m) },
-                            )
-                        }
-                    }
+                    is WallPiece.Pictures -> WallRowOf(p.row, { tileRatio(items[it], learned[items[it].id] ?: 0f) }, tile)
                 }
             }
             if (loadingMore) item(key = "more", contentType = "more") {
@@ -104,5 +108,31 @@ internal fun PictureWall(
                 }
             }
         }
+    }
+}
+
+/** One row of a wall, or a block of two rows with a tall picture beside them. [tile] draws
+ *  the item at an index into the place it is given, that many dp across. */
+@Composable
+internal fun WallRowOf(row: WallRow, ratioOf: (Int) -> Float, tile: @Composable (Int, Modifier, Float) -> Unit) {
+    val run: @Composable (Int, Int, Float, Boolean) -> Unit = { from, to, height, full ->
+        Row(Modifier.fillMaxWidth().height(height.dp), horizontalArrangement = Arrangement.spacedBy(WALL_GAP.dp)) {
+            for (i in from until to) {
+                val ratio = ratioOf(i)
+                // By weight in a full row, so rounding never leaves a hairline of page down
+                // the right-hand edge.
+                tile(i, (if (full) Modifier.weight(ratio) else Modifier.width((ratio * height).dp)).fillMaxHeight(), ratio * height)
+            }
+        }
+    }
+    val block = row.block
+    if (block == null) return run(row.start, row.end, row.height, row.full)
+    Row(Modifier.fillMaxWidth().height(row.height.dp), horizontalArrangement = Arrangement.spacedBy(WALL_GAP.dp)) {
+        if (block.onLeft) tile(row.start, Modifier.weight(block.heroWidth).fillMaxHeight(), block.heroWidth)
+        Column(Modifier.weight(block.besideWidth), verticalArrangement = Arrangement.spacedBy(WALL_GAP.dp)) {
+            run(row.start + 1, block.split, block.topHeight, true)
+            run(block.split, row.end, block.bottomHeight, true)
+        }
+        if (!block.onLeft) tile(row.start, Modifier.weight(block.heroWidth).fillMaxHeight(), block.heroWidth)
     }
 }

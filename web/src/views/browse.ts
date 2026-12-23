@@ -7,7 +7,6 @@ import {
   type FeedNewItem,
   type RemoteSource,
   type SavedFeed,
-  type SourceComment,
   type SourceFeed,
   type SourceItem,
 } from "../api.js";
@@ -15,6 +14,7 @@ import { runDownload } from "../downloads.js";
 import { profileUpdates } from "../ui-metrics.js";
 import { mergeSourcePage } from "../source-pagination.js";
 import "./add-source.js";
+import "./fourchan.js";
 import { dockStyles, homeMark } from "./dock.js";
 
 /** The site last looked at. The screen is thrown away on leaving it, and coming back to
@@ -22,17 +22,18 @@ import { dockStyles, homeMark } from "./dock.js";
 let lastSite = "";
 
 /**
- * Browses a remote catalogue — a 4chan board, a doujin listing — without importing
- * anything.
+ * Browses a remote catalogue, a doujin listing or a gallery search, without importing
+ * anything. 4chan is boards and conversations rather than a catalogue, and has a screen of
+ * its own under the same row of sites (fourchan.ts).
  *
  * Nothing here touches the library: tiles stream from the origin through the
  * server's proxy, and only Save copies an item across. That's also why every remote
  * URL goes through `api.sourceStreamURL` rather than straight into a `src` — the
  * origin never sees the browser's IP, and hotlink-guarded hosts still render.
  *
- * Some items are *containers*: a 4chan board lists threads, and a thread is a set you
- * browse into rather than a file you view (see `SourceItem.feedId`). `container` holds
- * the one we're inside; clearing it goes back to the board.
+ * Some items are *containers*: a set you browse into rather than a file you view (see
+ * `SourceItem.feedId`). `container` holds the one we're inside; clearing it goes back to
+ * the listing.
  *
  * The visual language is the library's, deliberately — the same chips, the same tiles,
  * the same empty states. This view sits inside the same shell, and a browse grid that
@@ -71,18 +72,10 @@ export class OppaiBrowse extends LitElement {
   /** The item open in the preview overlay, if any. */
   @state() private active: SourceItem | null = null;
   @state() private pages: string[] = [];
-  @state() private pageAt = 0;
   @state() private saving = false;
   @state() private toast = "";
 
-  /** The item whose thread is open in the comments panel, if any. */
-  @state() private commentsFor: SourceItem | null = null;
-  @state() private comments: SourceComment[] = [];
-  @state() private commentsLoading = false;
-  @state() private commentsError = "";
-  @state() private commentQuery = "";
   @state() private threadQuery = "";
-  @state() private threadDraft = "";
 
   /** A site to open on, when something elsewhere in the app named one. */
   @property({ attribute: false }) startAt = "";
@@ -257,27 +250,6 @@ export class OppaiBrowse extends LitElement {
         .browse-dock .dock-field { height: 48px; }
         .browse-dock .dock-go { height: 48px; padding: 0 16px; }
       }
-      .feed-select {
-        min-width: 190px;
-        height: 40px;
-        padding: 0 38px 0 14px;
-        border-radius: 12px;
-        border: 0;
-        background: var(--oppai-surface-2);
-        color: var(--oppai-text);
-        font: inherit;
-        cursor: pointer;
-      }
-      .thread-tools {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-        margin: 14px 0 22px;
-        flex-wrap: wrap;
-      }
-      .thread-tools .searchbox { max-width: 420px; }
-      .add-thread { margin-left: auto; margin-top: 0; margin-bottom: 0; }
-
       .searchbox {
         flex: 1;
         max-width: 520px;
@@ -473,15 +445,12 @@ export class OppaiBrowse extends LitElement {
         max-height: 100%;
         object-fit: contain;
       }
-      .pager {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 16px;
-        color: #fff;
-        padding: 12px;
-        font-size: 13px;
-      }
+      /* A comic, every page down one scroll. A page that has not come yet is held open at a
+         page's shape, or all of them would be on screen and fetched together. */
+      .ostage.run { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 0 40px; }
+      .ostage.run:focus { outline: none; }
+      .ostage.run img { flex-shrink: 0; width: min(100%, 900px); max-height: none; aspect-ratio: 0.7; background: rgba(255, 255, 255, 0.05); }
+      .ostage.run img.in { aspect-ratio: auto; }
 
       /* "Up next" — the rest of the feed as a scrubbable strip under the player.
 
@@ -492,14 +461,8 @@ export class OppaiBrowse extends LitElement {
          short viewport. It keeps its size; the stage gives way instead. */
       .upnext {
         flex: 0 0 auto;
-        padding: 24px 16px 14px;
+        padding: 10px 12px;
         color: #fff;
-      }
-      .upnext-label {
-        font-size: 13px;
-        font-weight: 600;
-        color: rgba(255, 255, 255, 0.7);
-        margin-bottom: 8px;
       }
       .strip {
         display: flex;
@@ -521,7 +484,7 @@ export class OppaiBrowse extends LitElement {
       .strip-item {
         position: relative;
         flex: 0 0 auto;
-        width: 128px;
+        width: 88px;
         aspect-ratio: 16 / 10;
         border: 2px solid transparent;
         border-radius: 10px;
@@ -552,180 +515,12 @@ export class OppaiBrowse extends LitElement {
         color: #fff;
         text-shadow: 0 0 8px rgba(0, 0, 0, 0.8);
       }
-      .strip-next {
-        position: absolute;
-        left: 4px;
-        bottom: 4px;
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.3px;
-        background: var(--oppai-accent);
-        color: var(--oppai-on-accent);
-        padding: 1px 6px;
-        border-radius: 6px;
-      }
       /* Keep landscape playback unobstructed on phones. Items stay in the feed and
          remain preloaded/navigable; portrait restores the visible queue. */
       @media (orientation: landscape) and (max-height: 600px) {
         .upnext { display: none; }
         .obar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
-        .pager { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
       }
-
-      /* Comments — the thread the file was posted in. */
-      .comments {
-        justify-content: flex-end;
-        align-items: stretch;
-        flex-direction: row;
-        z-index: 55;
-      }
-      .cpanel {
-        width: min(460px, 100%);
-        background: var(--oppai-surface);
-        display: flex;
-        flex-direction: column;
-        box-shadow: -12px 0 40px rgba(0, 0, 0, 0.5);
-        animation: oppai-fade-in 0.2s var(--oppai-ease-standard) both;
-      }
-      .chead {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 14px 16px;
-        border-bottom: 1px solid var(--oppai-border-strong);
-      }
-      .chead .t {
-        flex: 1;
-        font-size: 14px;
-        font-weight: 500;
-        color: var(--oppai-text);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .chead .obtn {
-        background: var(--oppai-surface-2);
-        color: var(--oppai-text);
-      }
-      .clist {
-        flex: 1;
-        overflow-y: auto;
-        padding: 8px 12px 20px;
-      }
-      .cempty {
-        flex: 1;
-        display: grid;
-        place-items: center;
-        color: var(--oppai-text-muted);
-        font-size: 14px;
-        padding: 40px 20px;
-        text-align: center;
-      }
-      .cpost {
-        border-radius: 12px;
-        padding: 10px 12px;
-        margin-top: 8px;
-        background: var(--oppai-surface-2);
-      }
-      .cpost.op {
-        background: var(--oppai-nav-hover);
-      }
-      /* The post the open file came from. Without this the list is a wall of
-         anonymous text with no way to find your place in it. */
-      .cpost.here {
-        outline: 2px solid var(--oppai-accent);
-      }
-      .cmeta {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-        font-size: 11px;
-        color: var(--oppai-text-muted);
-        margin-bottom: 6px;
-      }
-      .cname {
-        font-weight: 600;
-        color: var(--oppai-primary-bright);
-      }
-      .cbadge {
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.3px;
-        background: var(--oppai-surface);
-        color: var(--oppai-text-dim);
-        padding: 1px 6px;
-        border-radius: 6px;
-      }
-      .cbadge.here-badge {
-        background: var(--oppai-accent);
-        color: var(--oppai-on-accent);
-      }
-      .csub {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--oppai-text);
-        margin-bottom: 4px;
-      }
-      /* A post's own upload. It is a button, not a link: the file is already something
-         this app can play, and sending a .webm out to a raw browser tab was throwing
-         away the viewer, the thread it belongs to, and the way back. */
-      .cattach {
-        position: relative;
-        display: block;
-        padding: 0;
-        border: none;
-        background: none;
-        cursor: pointer;
-        margin: 4px 0 6px;
-        border-radius: 8px;
-        line-height: 0;
-        transition: transform 0.18s var(--oppai-ease-spring);
-      }
-      .cattach:hover {
-        transform: scale(1.02);
-      }
-      .cthumb {
-        max-width: 140px;
-        border-radius: 8px;
-        display: block;
-      }
-      .cplay {
-        position: absolute;
-        inset: 0;
-        display: grid;
-        place-items: center;
-        font-size: 34px;
-        color: #fff;
-        text-shadow: 0 0 8px rgba(0, 0, 0, 0.8);
-        pointer-events: none;
-      }
-      .ctext {
-        font-size: 13px;
-        line-height: 1.5;
-        color: var(--oppai-text-dim);
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-      }
-      /* Greentext is green; a quote points at another post. Flattening both into plain
-         text would lose what the post is actually saying. */
-      .cgreen {
-        color: #789922;
-      }
-      .cquote {
-        color: var(--oppai-primary-bright);
-      }
-      button.cquote {
-        border: 0;
-        padding: 0;
-        background: none;
-        font: inherit;
-        cursor: pointer;
-        text-decoration: underline;
-        text-underline-offset: 2px;
-      }
-      .comment-search { padding: 10px 12px 2px; }
-      .comment-search .searchbox { max-width: none; height: 40px; }
 
       .toast {
         position: fixed;
@@ -743,10 +538,6 @@ export class OppaiBrowse extends LitElement {
       @media (max-width: 600px) {
         .head { align-items: flex-start; flex-wrap: wrap; }
         .head-actions { width: 100%; margin-left: 0; flex-wrap: wrap; }
-        .cthumb { width: min(240px, 72vw); max-width: 100%; }
-        .thread-tools { align-items: stretch; }
-        .thread-tools .searchbox { max-width: none; width: 100%; }
-        .add-thread { margin-left: 0; width: 100%; }
       }
     `,
   ];
@@ -919,6 +710,7 @@ export class OppaiBrowse extends LitElement {
 
   /** Tell the shell what the remote catalogue currently has in frame for Libby. */
   private announceFrame() {
+    if (this.isFourChan) return;
     const source = this.source?.name ?? "Browse";
     const place = this.container?.title ?? this.feed?.label;
     this.dispatchEvent(new CustomEvent("browse-frame-changed", {
@@ -959,6 +751,7 @@ export class OppaiBrowse extends LitElement {
   private get activeFeed(): string {
     return this.container?.feedId ?? this.feedId;
   }
+  /** 4chan has a screen of its own, which does its own loading. */
   private get isFourChan(): boolean {
     return this.sourceId === "4chan";
   }
@@ -988,7 +781,7 @@ export class OppaiBrowse extends LitElement {
   }
 
   private async load(reset: boolean) {
-    if (!this.sourceId) return;
+    if (!this.sourceId || this.isFourChan) return;
     // A declarative YAML adapter has no generic way to perform a login safely. It
     // may describe a required login, but it must not fetch around it and hope the
     // upstream happens to answer. A purpose-built authenticated adapter can expose
@@ -1122,36 +915,6 @@ export class OppaiBrowse extends LitElement {
     this.reset();
   }
 
-  private addThread(e: Event) {
-    e.preventDefault();
-    const raw = this.threadDraft.trim();
-	const boardOnly = raw.match(/^(?:https?:\/\/)?(?:boards\.4chan\.org\/)?\/?([a-z0-9]+)\/?$/i);
-	if (boardOnly) {
-	  this.threadDraft = "";
-	  this.pickFeed(boardOnly[1].toLowerCase());
-	  return;
-	}
-    const match = raw.match(/(?:boards\.4chan\.org\/)?([a-z0-9]+)\/(?:thread\/)?(\d+)/i)
-      ?? raw.match(/^\/?([a-z0-9]+):t?(\d+)$/i);
-    if (!match) {
-      this.showToast("Enter a board such as /b/, or a 4chan thread URL");
-      return;
-    }
-    const board = match[1].toLowerCase();
-    const no = match[2];
-    const threadId = `${board}:t${no}`;
-    if (this.source?.feeds.some((f) => f.id === board)) this.feedId = board;
-    this.threadDraft = "";
-    this.openContainer({
-      id: threadId,
-      title: `/${board}/ thread No.${no}`,
-      kind: "thread",
-      thumbUrl: "",
-      feedId: threadId,
-      threadId,
-    });
-  }
-
   private pickSort(id: string) {
     if (id === this.sort) return;
     this.sort = id;
@@ -1247,7 +1010,6 @@ export class OppaiBrowse extends LitElement {
   private async open(item: SourceItem) {
     this.active = item;
     this.pages = [];
-    this.pageAt = 0;
     if (item.kind !== "comic") return;
     try {
       const { pages } = await api.sourcePages(this.sourceId, item.id);
@@ -1255,8 +1017,6 @@ export class OppaiBrowse extends LitElement {
       // another; don't shove its pages into whatever is on screen now.
       if (this.active?.id !== item.id) return;
       this.pages = pages;
-      // Rendering requests page zero at normal priority; warm the four after it.
-      this.warmPages(1);
     } catch (e) {
       if (this.active?.id !== item.id) return;
       this.error = e instanceof Error ? e.message : "Couldn't open that comic";
@@ -1264,66 +1024,12 @@ export class OppaiBrowse extends LitElement {
     }
   }
 
-  /**
-   * Pulls the pages around `from` into the browser cache so a page turn is instant.
-   *
-   * Opening a comic used to show a spinner, then fetch page 1, and then fetch page 2
-   * only once you asked for it — every turn paying a full round trip to the origin
-   * through our proxy. The pages are immutable and already served with a cache
-   * header, so fetching the next couple ahead of time costs nothing but a little
-   * bandwidth and removes the wait entirely. The window is small on purpose: warming
-   * a 200-page gallery on open would hammer the site we're being polite to.
-   */
-  private warmPages(from: number) {
-    for (let n = from; n < Math.min(from + PAGE_LOOKAHEAD, this.pages.length); n++) {
-      new Image().src = api.sourceStreamURL(this.pages[n]);
-    }
-  }
-
-  private goPage(n: number) {
-    const next = Math.min(Math.max(n, 0), this.pages.length - 1);
-    if (next === this.pageAt) return;
-    this.pageAt = next;
-    this.warmPages(next + 1);
-  }
-
   private close = () => {
     this.active = null;
     this.pages = [];
   };
 
-  // ── comments ───────────────────────────────────────────────────────────
-  // The conversation an item was posted in. On 4chan the thread *is* the context —
-  // who posted what, what they were replying to, and the running commentary that a
-  // grid of files throws away.
-
-  private async openComments(item: SourceItem) {
-    const thread = item.threadId;
-    if (!thread) return;
-    this.commentsFor = item;
-    this.comments = [];
-    this.commentsError = "";
-    this.commentQuery = "";
-    this.commentsLoading = true;
-    try {
-      const { comments } = await api.sourceComments(this.sourceId, thread);
-      if (this.commentsFor?.id !== item.id) return; // superseded
-      this.comments = comments;
-    } catch (e) {
-      if (this.commentsFor?.id !== item.id) return;
-      this.commentsError = e instanceof Error ? e.message : "Couldn't load the thread";
-    } finally {
-      if (this.commentsFor?.id === item.id) this.commentsLoading = false;
-    }
-  }
-
-  private closeComments = () => {
-    this.commentsFor = null;
-    this.comments = [];
-    this.commentsError = "";
-  };
-
-  /** Saves one item, or — from the thread header — the whole thread as a comic. */
+  /** Saves one item, or, from a set's header, the whole set as a comic. */
   private save(item: SourceItem | null) {
     if (!item || this.saving) return;
     // A thread's payload is its run of images, which only the server can resolve; it
@@ -1401,7 +1107,6 @@ export class OppaiBrowse extends LitElement {
 
   private renderOverlay(item: SourceItem) {
     const isComic = item.kind === "comic";
-    const page = this.pages[this.pageAt];
     return html`
       <div class="overlay" @click=${(e: Event) => { if (e.target === e.currentTarget) this.close(); }}>
         <div class="obar">
@@ -1409,11 +1114,6 @@ export class OppaiBrowse extends LitElement {
             <span class="material-symbols-rounded" style="font-size:18px;">arrow_back</span>Back
           </button>
           <span class="t">${item.title}</span>
-          ${item.threadId
-            ? html`<button class="obtn" @click=${() => this.openComments(item)}>
-                <span class="material-symbols-rounded" style="font-size:18px;">forum</span>Comments
-              </button>`
-            : nothing}
           ${item.pageUrl
             ? html`<a href=${item.pageUrl} target="_blank" rel="noopener noreferrer">
                 <button class="obtn">
@@ -1427,10 +1127,13 @@ export class OppaiBrowse extends LitElement {
           </button>
         </div>
 
-        <div class="ostage">
+        <div class="ostage ${isComic && this.pages.length ? "run" : ""}" tabindex=${isComic ? "0" : nothing}>
           ${isComic
-            ? page
-              ? html`<img src=${api.sourceStreamURL(page)} alt="Page ${this.pageAt + 1}" />`
+            ? this.pages.length
+              // Every page, one after another. The browser fetches each as it comes near,
+              // which is what keeps a two-hundred page gallery from being asked for at once.
+              ? this.pages.map((page, i) => html`<img loading=${i ? "lazy" : "eager"} src=${api.sourceStreamURL(page)}
+                  alt=${`Page ${i + 1} of ${this.pages.length}`} @load=${(e: Event) => (e.currentTarget as HTMLElement).classList.add("in")} />`)
               : html`<md-circular-progress indeterminate></md-circular-progress>`
             : item.kind === "video"
               ? html`<video
@@ -1446,27 +1149,6 @@ export class OppaiBrowse extends LitElement {
 
         ${item.kind === "video" || item.kind === "image" ? this.renderUpNext(item) : nothing}
 
-        ${isComic && this.pages.length
-          ? html`
-              <div class="pager">
-                <button
-                  class="obtn"
-                  ?disabled=${this.pageAt === 0}
-                  @click=${() => this.goPage(this.pageAt - 1)}
-                >
-                  <span class="material-symbols-rounded" style="font-size:18px;">chevron_left</span>
-                </button>
-                <span>${this.pageAt + 1} / ${this.pages.length}</span>
-                <button
-                  class="obtn"
-                  ?disabled=${this.pageAt >= this.pages.length - 1}
-                  @click=${() => this.goPage(this.pageAt + 1)}
-                >
-                  <span class="material-symbols-rounded" style="font-size:18px;">chevron_right</span>
-                </button>
-              </div>
-            `
-          : nothing}
       </div>
     `;
   }
@@ -1486,13 +1168,11 @@ export class OppaiBrowse extends LitElement {
 	const feed = this.items.filter((i) => i.kind === "video" || i.kind === "image");
 	if (!feed.some((i) => i.id === current.id)) feed.unshift(current);
     if (feed.length < 2) return nothing;
-    const at = feed.findIndex((i) => i.id === current.id);
     return html`
       <div class="upnext">
-        <div class="upnext-label">Videos & images</div>
         <div class="strip">
           ${feed.map(
-            (i, n) => html`
+            (i) => html`
               <button
                 class="strip-item ${i.id === current.id ? "on" : ""}"
                 title=${i.title}
@@ -1503,141 +1183,12 @@ export class OppaiBrowse extends LitElement {
                 ${i.kind === "video"
                   ? html`<span class="strip-play material-symbols-rounded">play_circle</span>`
                   : nothing}
-                ${n === at + 1 ? html`<span class="strip-next">Next</span>` : nothing}
               </button>
             `,
           )}
         </div>
       </div>
     `;
-  }
-
-  /**
-   * A thread's comments, as the site shows them: every post in order, its picture, and
-   * the >>numbers it was replying to. Flat rather than nested — a post can quote
-   * several others, so the conversation is a graph and pretending otherwise would
-   * mean picking an arbitrary parent.
-   */
-  private renderComments(item: SourceItem) {
-    const at = item.postNo;
-    const needle = this.commentQuery.trim().toLowerCase();
-    const comments = needle
-      ? this.comments.filter((c) =>
-          [String(c.no), c.name, c.subject, c.text].some((v) => (v ?? "").toLowerCase().includes(needle)),
-        )
-      : this.comments;
-    return html`
-      <div
-        class="overlay comments"
-        @click=${(e: Event) => { if (e.target === e.currentTarget) this.closeComments(); }}
-      >
-        <div class="cpanel">
-          <div class="chead">
-            <span class="t">${item.title}</span>
-            <button class="obtn" @click=${this.closeComments}>
-              <span class="material-symbols-rounded" style="font-size:18px;">close</span>Close
-            </button>
-          </div>
-
-          <div class="comment-search">
-            <label class="searchbox">
-              <span class="material-symbols-rounded" style="font-size:19px; color:var(--oppai-text-dim);">search</span>
-              <input
-                type="search"
-                placeholder="Search this thread…"
-                .value=${this.commentQuery}
-                @input=${(e: Event) => (this.commentQuery = (e.target as HTMLInputElement).value)}
-              />
-            </label>
-          </div>
-
-          ${this.commentsLoading
-            ? html`<div class="cempty"><md-circular-progress indeterminate></md-circular-progress></div>`
-            : this.commentsError
-              ? html`<div class="cempty">${this.commentsError}</div>`
-              : !comments.length
-                ? html`<div class="cempty">${needle ? "No matching posts." : "No posts in this thread."}</div>`
-                : html`<div class="clist">
-                    ${comments.map((c) => this.renderComment(c, c.no === at))}
-                  </div>`}
-        </div>
-      </div>
-    `;
-  }
-
-  private renderComment(c: SourceComment, here: boolean) {
-    return html`
-      <article id=${`post-${c.no}`} class="cpost ${here ? "here" : ""} ${c.op ? "op" : ""}">
-        <header class="cmeta">
-          ${c.op ? html`<span class="cbadge">OP</span>` : nothing}
-          ${here ? html`<span class="cbadge here-badge">This file</span>` : nothing}
-          <span class="cname">${c.name || "Anonymous"}</span>
-          <span class="cno">No.${c.no}</span>
-          <span class="ctime">${formatPostTime(c.time)}</span>
-        </header>
-        ${c.subject ? html`<div class="csub">${c.subject}</div>` : nothing}
-        ${this.renderAttachment(c)}
-        ${c.text ? html`<div class="ctext">${renderPostText(c.text, (no) => this.goToPost(no))}</div>` : nothing}
-      </article>
-    `;
-  }
-
-  private goToPost(no: number) {
-    // Restore a filtered-out target before navigating to it.
-    this.commentQuery = "";
-    void this.updateComplete.then(() => {
-      this.renderRoot.querySelector<HTMLElement>(`#post-${no}`)?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-    });
-  }
-
-  /**
-   * The file a post was made with, as something you can open.
-   *
-   * The thumbnail 4chan serves is a JPEG even for a .webm, so a video in the thread
-   * looked exactly like a picture and clicking it dumped the raw file into a browser
-   * tab. It gets a play badge and opens in the viewer instead — which is where the
-   * thing can actually be watched, with the rest of the thread still around it.
-   */
-  private renderAttachment(c: SourceComment) {
-    if (!c.thumbUrl) return nothing;
-    const video = c.kind === "video";
-    return html`
-      <button
-        class="cattach"
-        title=${video ? "Play this video" : "Open this file"}
-        @click=${() => this.openAttachment(c)}
-      >
-        <img class="cthumb" src=${api.sourceStreamURL(c.thumbUrl)} loading="lazy" alt="" />
-        ${video ? html`<span class="cplay material-symbols-rounded">play_circle</span>` : nothing}
-      </button>
-    `;
-  }
-
-  /**
-   * Opens a post's file in the viewer, closing the thread panel over it.
-   *
-   * Prefer the item the feed already holds — inside a thread that's the same file, and
-   * using it keeps the "up next" strip pointed at the right place in the run. From a
-   * board listing there is no such item (the feed holds threads, not files), so the
-   * comment is enough to build one: it carries the id the thread feed would have given
-   * it anyway.
-   */
-  private openAttachment(c: SourceComment) {
-    const known = c.itemId ? this.items.find((i) => i.id === c.itemId) : undefined;
-    const item: SourceItem = known ?? {
-      id: c.itemId ?? `post-${c.no}`,
-      title: c.subject || `No.${c.no}`,
-      kind: c.kind ?? "image",
-      thumbUrl: c.thumbUrl ?? "",
-      mediaUrl: c.mediaUrl,
-      threadId: this.commentsFor?.threadId,
-      postNo: c.no,
-    };
-    this.closeComments();
-    void this.open(item);
   }
 
   /** The thread header: what we're inside, how to get out, and how to keep it. */
@@ -1653,12 +1204,6 @@ export class OppaiBrowse extends LitElement {
             <span class="material-symbols-rounded" style="font-size:16px;">arrow_back</span>
             Back to ${this.feed?.label ?? "the board"}
           </button>
-          ${thread.threadId
-            ? html`<button class="chip ghost" @click=${() => this.openComments(thread)}>
-                <span class="material-symbols-rounded" style="font-size:16px;">forum</span>
-                Comments
-              </button>`
-            : nothing}
           <button class="chip ghost" ?disabled=${this.saving} @click=${() => this.save(thread)}>
             <span class="material-symbols-rounded" style="font-size:16px;">download</span>
             ${this.saving ? "Saving…" : "Save whole thread"}
@@ -1674,6 +1219,11 @@ export class OppaiBrowse extends LitElement {
     }
     if (!this.sources.length) {
       return html`${this.renderSites()}<div class="empty">No remote sources are configured.</div>${this.renderSiteTools()}${this.renderDock()}`;
+    }
+
+    if (this.isFourChan) {
+      return html`${this.renderSites()}${this.renderSiteTools()}
+        <oppai-fourchan .boards=${this.source?.feeds ?? []}></oppai-fourchan>`;
     }
 
     const sorts = this.feed?.sorts ?? [];
@@ -1693,33 +1243,7 @@ export class OppaiBrowse extends LitElement {
             ${this.renderFeedShelf()}
             ${this.renderSiteTools()}
 
-            ${this.isFourChan
-              ? html`<div class="thread-tools">
-                  <select
-                    class="feed-select"
-                    aria-label="4chan board"
-                    @change=${(e: Event) => this.pickFeed((e.target as HTMLSelectElement).value)}
-                  >
-                    ${(this.source?.feeds ?? []).map(
-                      (f) => html`<option value=${f.id} ?selected=${f.id === this.feedId}>${f.label}</option>`,
-                    )}
-					${this.source?.feeds.some((f) => f.id === this.feedId)
-					  ? nothing
-					  : html`<option value=${this.feedId} selected>/${this.feedId}/ — Custom board</option>`}
-                  </select>
-                  <form class="thread-tools add-thread" @submit=${this.addThread}>
-                    <label class="searchbox">
-                      <span class="material-symbols-rounded" style="font-size:20px; color:var(--oppai-text-dim);">add_link</span>
-                      <input
-                        placeholder="Type /b/ or paste a thread URL"
-                        .value=${this.threadDraft}
-                        @input=${(e: Event) => (this.threadDraft = (e.target as HTMLInputElement).value)}
-                      />
-                    </label>
-                    <button class="chip" type="submit">Open</button>
-                  </form>
-                </div>`
-              : html`<div class="chips ${this.isSearch ? "tight" : ""}">
+            <div class="chips ${this.isSearch ? "tight" : ""}">
                   ${(this.source?.feeds ?? []).map(
                     (f) => html`<button
                       class="chip"
@@ -1727,7 +1251,7 @@ export class OppaiBrowse extends LitElement {
                       @click=${() => this.pickFeed(f.id)}
                     >${f.label}</button>`,
                   )}
-                </div>`}
+                </div>
 
             ${this.isSearch
               ? html`
@@ -1810,49 +1334,9 @@ export class OppaiBrowse extends LitElement {
 
       ${this.renderDock()}
       ${this.active ? this.renderOverlay(this.active) : nothing}
-      ${this.commentsFor ? this.renderComments(this.commentsFor) : nothing}
       ${this.toast ? html`<div class="toast">${this.toast}</div>` : nothing}
     `;
   }
-}
-
-/** How many pages ahead of the one on screen to warm. See `warmPages`. */
-// Mihon's HTTP reader preloads four pages after the current one. Match that window
-// so ordinary page turns come out of the browser cache.
-const PAGE_LOOKAHEAD = 4;
-
-/** "12 Mar, 21:04" — enough to place a post in the thread without the year. */
-function formatPostTime(unix: number): string {
-  if (!unix) return "";
-  return new Date(unix * 1000).toLocaleString(undefined, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-/**
- * Renders a post's text, keeping the two things that carry its meaning: greentext
- * (a line starting ">") and quotes (">>12345"). Both are just lines to the browser,
- * so they're classed here rather than being left as undifferentiated text — strip the
- * distinction and a quoted line becomes indistinguishable from the reply to it, which
- * is most of what a 4chan post is doing.
- *
- * The text arrives as plain text (the server stripped the markup), so this is styling
- * a string, not parsing HTML — nothing here can inject markup.
- */
-function renderPostText(text: string, onQuote: (no: number) => void) {
-  return text.split("\n").map((line) => {
-    const green = !/^>>\d+/.test(line) && line.startsWith(">");
-    const parts = line.split(/(>>\d+)/g);
-    return html`<div class=${green ? "cgreen" : ""}>${parts.map((part) => {
-      const match = part.match(/^>>(\d+)$/);
-      return match
-        ? html`<button class="cquote" @click=${() => onQuote(Number(match[1]))}>${part}</button>`
-        : part;
-    })}</div>`;
-  });
 }
 
 declare global {

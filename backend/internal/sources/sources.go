@@ -95,6 +95,13 @@ type Item struct {
 	Width  int      `json:"width,omitempty"`
 	Height int      `json:"height,omitempty"`
 	Tags   []string `json:"tags,omitempty"`
+	// What a board says about a thread beyond its picture: how it opens, how much has
+	// been said in it, and when it was started and last posted in (unix seconds). Empty
+	// for anything that is not a discussion.
+	Text    string `json:"text,omitempty"`
+	Replies int    `json:"replies,omitempty"`
+	Posted  int64  `json:"posted,omitempty"`
+	Active  int64  `json:"active,omitempty"`
 }
 
 // Comment is one post in a source's discussion thread.

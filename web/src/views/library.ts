@@ -34,7 +34,7 @@ import {
   compactCount, DENSITY_LABEL, DENSITY_MIN, DENSITY_PHONE_COLUMNS, dockPlaceFor, isLibrarySection, loadDensity,
   saveDensity, type Density,
 } from "../shell-prefs.js";
-import { layoutWall, railStops, rowTarget, stopAt, tileRatio, WALL_GAP, type RailStop, type WallRow } from "../wall.js";
+import { boxed, layoutWall, railStops, rowTarget, shapeDiffers, stopAt, tileRatio, WALL_GAP, type RailStop, type WallRow } from "../wall.js";
 import { GO_LINK_PARAMS, readGoLink } from "../deep-link.js";
 import type { SettingsTab } from "./settings.js";
 import { iconStyles, motionStyles, loadTheme, saveTheme, applyTheme } from "../theme.js";
@@ -700,6 +700,11 @@ export class OppaiLibrary extends LitElement {
       /* ── The wall ────────────────────────────────────────────────────── */
       .wall { display: flex; flex-direction: column; gap: var(--wall-gap); }
       .wall-row { display: flex; gap: var(--wall-gap); }
+      /* One picture as tall as two rows, and the two rows. */
+      .wall-row.right { flex-direction: row-reverse; }
+      .block-hero { display: flex; flex: 0 0 auto; }
+      .block-rows { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--wall-gap); }
+      .block-rows > div { display: flex; gap: var(--wall-gap); min-height: 0; }
       /* Above a wall: its tag chips, or how many a search found. */
       .wall-bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 0 16px 12px; }
       .wall-bar .chips { margin: 0; }
@@ -848,7 +853,10 @@ export class OppaiLibrary extends LitElement {
         object-fit: cover;
         transition: transform 0.5s var(--oppai-ease-emphasized);
       }
-      .tile:hover .tile-media img { transform: scale(1.03); }
+      /* Not on a wall: there a picture is hung whole, and growing it would trim it. */
+      .grid .tile:hover .tile-media img { transform: scale(1.03); }
+      /* One too long or too tall for any tile, and a comic's pages turning on its cover's. */
+      .tile.whole .tile-media img { object-fit: contain; }
       .tile-name {
         position: absolute;
         left: 12px;
@@ -1311,6 +1319,8 @@ export class OppaiLibrary extends LitElement {
     window.removeEventListener("popstate", this.onPopState);
     this.removeEventListener(DOCK_GO, this.onDockGo);
     this.wallObserver?.disconnect();
+    window.clearTimeout(this.shapeTimer);
+    this.stopFlip();
     this.removeEventListener("contextmenu", this.onContextMenu);
     this.detachLongPress?.();
     this.removeEventListener(OPEN_MEDIA_EVENT, this.onOpenMedia);
@@ -1743,6 +1753,61 @@ export class OppaiLibrary extends LitElement {
       found = row;
     }
     return found;
+  }
+
+  /** The shapes of the pictures the tiles were actually given, where they turned out not to
+   *  be what the server had on record (or it had nothing). See wall.ts tileRatio. */
+  private seenShapes = new Map<number, number>();
+  private shapeTimer = 0;
+  private shape = (m: Media) => tileRatio(m, this.seenShapes.get(m.id));
+
+  /** Hangs the wall again around a picture that arrived in another shape. A page of them
+   *  arrives together, so they are gathered up rather than each moving the rest. */
+  private noteShape(m: Media, img: HTMLImageElement) {
+    const arrived = img.naturalWidth / img.naturalHeight;
+    if (this.flip?.id === m.id || !shapeDiffers(m, this.seenShapes.get(m.id) ?? 0, arrived)) return;
+    this.seenShapes.set(m.id, arrived);
+    if (this.shapeTimer) return;
+    this.shapeTimer = window.setTimeout(() => {
+      this.shapeTimer = 0;
+      this.requestUpdate();
+    }, 120);
+  }
+
+  /** The comic under the pointer, and which of its pages its tile is showing. */
+  @state() private flip: { id: number; page: number } | null = null;
+  private flipTimer = 0;
+
+  /** Turns a comic's pages on its tile while the pointer rests on it. Each page is fetched
+   *  before it is shown, so a slow one holds the last page rather than flashing empty. */
+  private startFlip(m: Media, e: PointerEvent) {
+    if (m.kind !== "comic" || (m.pageCount ?? 0) < 2 || e.pointerType !== "mouse") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    this.stopFlip();
+    let page = 1;
+    const tile = e.currentTarget as HTMLElement;
+    const next = () => {
+      // Opening the comic takes the tile away without the pointer ever leaving it.
+      if (!tile.isConnected) return this.stopFlip();
+      const turn = page >= m.pageCount! ? 1 : page + 1;
+      const img = new Image();
+      const token = this.flipTimer;
+      img.onload = img.onerror = () => {
+        // The pointer has gone to another tile, or off the wall.
+        if (this.flipTimer !== token) return;
+        page = turn;
+        this.flip = { id: m.id, page };
+        this.flipTimer = window.setTimeout(next, 1100);
+      };
+      img.src = api.pageURL(m.id, turn);
+    };
+    this.flipTimer = window.setTimeout(next, 500);
+  }
+
+  private stopFlip() {
+    window.clearTimeout(this.flipTimer);
+    this.flipTimer = 0;
+    this.flip = null;
   }
 
   /** Lights the month the top of the wall is in. Once a frame at most, and a halving
@@ -3110,23 +3175,30 @@ export class OppaiLibrary extends LitElement {
   private renderFeature(carrying: Media[], suggested: Media[]) {
     const [hero, next] = carrying;
     const phone = this.wallWidth < 700;
-    // The hero's own shape, within what leaves room beside it for the other two.
-    const wide = phone ? 1.6 : Math.min(1.9, Math.max(1.35, tileRatio(hero)));
-    const ask = suggested.length > 0;
-    const beside: { ratio: number; draw: (style: string) => unknown }[] = [];
-    if (next) beside.push({ ratio: tileRatio(next), draw: (style) => this.renderTile(next, { style, list: carrying }) });
-    if (ask) beside.push({ ratio: phone ? 1.5 : 1.02, draw: (style) => this.renderAsk(suggested, style) });
-
-    const first = { ratio: wide, draw: (style: string) => this.renderTile(hero, { style, list: carrying, carry: true }) };
-    const rows = phone ? [[first], beside] : [[first, ...beside]];
+    // Pictures are hung at their own shapes. Her tile has none of its own, so where there
+    // is one it takes whatever width they leave, down to what its words need.
+    type Hung = { ratio: number; draw: (style: string) => unknown };
+    const first: Hung = { ratio: this.shape(hero), draw: (style) => this.renderTile(hero, { style, list: carrying, carry: true }) };
+    const second: Hung[] = next
+      ? [{ ratio: this.shape(next), draw: (style) => this.renderTile(next, { style, list: carrying }) }] : [];
+    const ask: Hung[] = suggested.length ? [{ ratio: 0, draw: (style) => this.renderAsk(suggested, style) }] : [];
+    // On a phone a wide picture has the first row to itself. An upright one there would be
+    // the whole screen, so it shares it.
+    const rows = !phone ? [[first, ...second, ...ask]]
+      : first.ratio >= 1.2 ? [[first], [...second, ...ask]]
+      : second.length ? [[first, ...second], ask] : [[first, ...ask]];
     // Never taller than reads as a row: with nothing beside it, one video would be the
     // whole screen.
-    const cap = phone ? 320 : Math.min(460, window.innerHeight * 0.52);
+    const cap = phone ? 420 : Math.min(460, window.innerHeight * 0.52);
+    const askMin = phone ? 150 : 270;
     return html`<div class="feature">${rows.filter((r) => r.length).map((row) => {
       const sum = row.reduce((n, tile) => n + tile.ratio, 0);
-      const height = Math.min(cap, (this.wallWidth - WALL_GAP * (row.length - 1)) / sum);
+      const asks = row.some((tile) => !tile.ratio);
+      const room = this.wallWidth - WALL_GAP * (row.length - 1) - (asks ? askMin : 0);
+      const height = sum ? Math.min(cap, room / sum) : 118;
       return html`<div class="feature-row" style=${`height:${height.toFixed(1)}px`}>
-        ${row.map((tile) => tile.draw(`flex:${tile.ratio.toFixed(3)} 1 0;`))}
+        ${row.map((tile) => tile.draw(!tile.ratio ? "flex:1 1 0;"
+          : asks ? `flex:0 0 ${(tile.ratio * height).toFixed(1)}px;` : `flex:${(tile.ratio * 10).toFixed(2)} 1 0;`))}
       </div>`;
     })}</div>`;
   }
@@ -3222,7 +3294,7 @@ export class OppaiLibrary extends LitElement {
         ${opts.all ? html`<button class="see-all" @click=${opts.all}>See all</button>` : nothing}
       </div>
       <div class="strip-row" style=${`height:${height}px`}>
-        ${items.map((m) => this.renderTile(m, { style: `width:${Math.round(height * tileRatio(m))}px;`, list: items }))}
+        ${items.map((m) => this.renderTile(m, { style: `width:${Math.round(height * this.shape(m))}px;`, list: items }))}
       </div>
     </section>`;
   }
@@ -3234,7 +3306,7 @@ export class OppaiLibrary extends LitElement {
    * leave a hole in the wall, and the last row is not complete until the library is.
    */
   private renderWall(items: Media[], strips: unknown[] = []) {
-    const rows = layoutWall(items.map(tileRatio), this.wallWidth, rowTarget(this.density, this.wallWidth));
+    const rows = layoutWall(items.map(this.shape), this.wallWidth, rowTarget(this.density, this.wallWidth));
     const waiting = [...strips];
     const out: unknown[] = [];
     let run: WallRow[] = [];
@@ -3261,16 +3333,44 @@ export class OppaiLibrary extends LitElement {
   }
 
   private renderWallRow(items: Media[], row: WallRow) {
-    return html`<div class="wall-row" role="presentation" data-at=${this.startAt + row.start} style=${`height:${row.height.toFixed(2)}px`}>
-      ${items.slice(row.start, row.end).map((m) => {
-        const ratio = tileRatio(m);
-        return this.renderTile(m, {
-          style: row.full ? `flex:${ratio.toFixed(4)} 1 0;` : `width:${(ratio * row.height).toFixed(1)}px;`,
-          list: items,
-          role: "listitem",
-        });
-      })}
+    const hang = (from: number, to: number, height: number, full = true) => items.slice(from, to).map((m) => {
+      const ratio = this.shape(m);
+      return this.renderTile(m, {
+        // Ten times over, because shares that add up to less than one (an upright picture
+        // alone in its half of a block) are only given that much of the room.
+        style: full ? `flex:${(ratio * 10).toFixed(3)} 1 0;` : `width:${(ratio * height).toFixed(1)}px;`,
+        list: items,
+        role: "listitem",
+        across: ratio * height,
+      });
+    });
+    const at = this.startAt + row.start;
+    const block = row.block;
+    if (!block) {
+      return html`<div class="wall-row" role="presentation" data-at=${at} style=${`height:${row.height.toFixed(2)}px`}>
+        ${hang(row.start, row.end, row.height, row.full)}
+      </div>`;
+    }
+    // The tall picture is first in the page whichever side it hangs on, because it is first
+    // in the library: Tab and a screen reader go newest to oldest like everything else.
+    return html`<div class="wall-row block ${block.side}" role="presentation" data-at=${at} style=${`height:${row.height.toFixed(2)}px`}>
+      <div class="block-hero" role="presentation" style=${`width:${block.heroWidth.toFixed(2)}px`}>${hang(row.start, row.start + 1, row.height)}</div>
+      <div class="block-rows" role="presentation">
+        <div role="presentation" style=${`height:${block.topHeight.toFixed(2)}px`}>${hang(row.start + 1, block.split, block.topHeight)}</div>
+        <div role="presentation" style=${`height:${block.bottomHeight.toFixed(2)}px`}>${hang(block.split, row.end, block.bottomHeight)}</div>
+      </div>
     </div>`;
+  }
+
+  /**
+   * The file a tile shows. The thumbnail is 640 across, which is plenty for most of them
+   * and soft on a picture hung larger, so those get the picture itself, unless it is so
+   * heavy that the wall would wait on it.
+   */
+  private tileSource(m: Media, across: number): string {
+    if (this.flip?.id === m.id) return api.pageURL(m.id, this.flip.page);
+    const large = across * window.devicePixelRatio > 800 && m.kind === "image" && m.size < 12 << 20;
+    return large ? api.streamURL(m.id) : api.thumbURL(m.id);
   }
 
   /** Above a wall that is an answer rather than a place: what was asked, how many there
@@ -3544,7 +3644,7 @@ export class OppaiLibrary extends LitElement {
    * the viewer pages through from it. The title is there on hover and focus, and always
    * on a game or a tile with no picture: those are found by name.
    */
-  private renderTile(m: Media, opts: { style: string; list: Media[]; role?: "listitem"; carry?: boolean }) {
+  private renderTile(m: Media, opts: { style: string; list: Media[]; role?: "listitem"; carry?: boolean; across?: number }) {
     const meta = KIND_META[m.kind];
     const fav = this.favorites.has(m.id);
     const stat = statFor(m);
@@ -3553,8 +3653,10 @@ export class OppaiLibrary extends LitElement {
     const pictured = hasThumbnail(m);
     // A photo's badge was its size in kilobytes, on every tile, which is noise in a photo
     // library. Time and page counts are what a badge is for, and a GIF says it is one.
-    const badge = m.kind === "image" ? "" : m.kind === "gif" ? "GIF" : stat;
+    const flipping = this.flip?.id === m.id ? this.flip.page : 0;
+    const badge = m.kind === "image" ? "" : m.kind === "gif" ? "GIF" : flipping ? `${flipping} / ${m.pageCount}` : stat;
     const cls = `tile ${opts.carry ? "carry" : ""} ${this.selectMode ? "selecting" : ""} ${isSel ? "selected" : ""} ${veiled ? "veiled" : ""} ${
+      opts.carry || flipping || boxed(m, this.seenShapes.get(m.id)) ? "whole" : ""} ${
       !opts.carry && (m.kind === "game" || !pictured) ? "named" : ""}`;
     return html`
       <div
@@ -3574,10 +3676,19 @@ export class OppaiLibrary extends LitElement {
           else this.openItem(m.id, opts.list);
         }}
         style=${opts.style}
+        @pointerenter=${m.kind === "comic" && !veiled ? (e: PointerEvent) => this.startFlip(m, e) : nothing}
+        @pointerleave=${m.kind === "comic" ? () => this.stopFlip() : nothing}
       >
         <div class="tile-media" style="background:${swatchFor(m)};">
           ${pictured
-            ? html`<img loading="lazy" src=${api.thumbURL(m.id)} alt="" />`
+            ? html`<img loading="lazy" src=${this.tileSource(m, opts.across ?? 0)} alt=""
+                @load=${(e: Event) => this.noteShape(m, e.currentTarget as HTMLImageElement)}
+                @error=${(e: Event) => {
+                  // A photo in a format this browser cannot draw still has its thumbnail.
+                  const img = e.currentTarget as HTMLImageElement;
+                  const small = api.thumbURL(m.id);
+                  if (img.getAttribute("src") !== small) img.src = small;
+                }} />`
             : html`<div class="tile-overlay">
                 <span aria-hidden="true" class="material-symbols-rounded" style="font-size:30px; color:#fff;"
                   >${meta.icon}</span

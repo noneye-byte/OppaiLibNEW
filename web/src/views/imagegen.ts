@@ -131,6 +131,8 @@ import {
 import { RESOLUTIONS, SCHEDULERS } from "../gen-options.js";
 import { studioStyles } from "./studio-styles.js";
 import { studioDock } from "./studio-dock.js";
+import { deskStyles } from "./desk-styles.js";
+import { deskShapes, shapeGlyph } from "../image-desk.js";
 import { dockStyles, homeMark } from "./dock.js";
 import { aspectLabel, megapixels, previewFrame } from "../size-preview.js";
 import "./civitai.js";
@@ -243,10 +245,10 @@ interface StartPicture {
 const CREATE_TABS: { id: CreateTab; label: string; icon: string }[] = [
   { id: "models", label: "Models", icon: "deployed_code" },
   { id: "loras", label: "LoRAs", icon: "style" },
-  { id: "look", label: "Look", icon: "face" },
+  { id: "look", label: "Characters and poses", icon: "face" },
   { id: "wildcards", label: "Wildcards", icon: "category" },
-  { id: "detailer", label: "ADetailer", icon: "face_retouching_natural" },
-  { id: "settings", label: "Settings", icon: "tune" },
+  { id: "detailer", label: "Faces and hands", icon: "face_retouching_natural" },
+  { id: "settings", label: "Size, sampling and finish", icon: "tune" },
 ];
 
 /** The Sprites rail, the same rail the Image studio has: what she wears and how she is
@@ -335,9 +337,15 @@ const SHORTCUTS: { keys: string; what: string; mode?: StudioMode }[] = [
   { keys: "← → ↑ ↓", what: "Move around the board", mode: "sprites" },
   { keys: "Enter", what: "Generate the square, then the next", mode: "sprites" },
   { keys: "R", what: "Review the square's cutout", mode: "sprites" },
-  { keys: "[", what: "Show or hide the inspector" },
-  { keys: "]", what: "Show or hide the gallery / square panel" },
-  { keys: "\\", what: "Focus: hide both panels" },
+  { keys: "[", what: "Put the desk away, or bring it back", mode: "image" },
+  { keys: "]", what: "The picture, or the gallery", mode: "image" },
+  { keys: "\\", what: "The picture alone", mode: "image" },
+  { keys: "[", what: "Show or hide the inspector", mode: "video" },
+  { keys: "]", what: "Show or hide the gallery", mode: "video" },
+  { keys: "[", what: "Show or hide the recipe", mode: "sprites" },
+  { keys: "]", what: "Show or hide the square's panel", mode: "sprites" },
+  { keys: "\\", what: "Focus: hide both panels", mode: "video" },
+  { keys: "\\", what: "Focus: hide both panels", mode: "sprites" },
   { keys: "Alt 1 · 2 · 3", what: "Image · Video · Sprites" },
   { keys: "?", what: "This sheet" },
 ];
@@ -738,16 +746,21 @@ export class OppaiImageGen extends LitElement {
   @state() private completionField: "prompt" | "negative" = "prompt";
   private completionSeq = 0;
   private completionTimer = 0;
-  /** Which inspector tab the Image studio has open beside the stage; "" puts the
-      inspector away. A phone starts with it away, since there it is a sheet over the
-      stage; elsewhere it opens as it was last left. */
   private readonly startLayout = loadLayout();
-  @state() private createTab: CreateTab | "" =
-    (typeof matchMedia === "function" && matchMedia("(max-width: 900px)").matches) || !this.startLayout.inspector
-      ? "" : CREATE_TABS.find((t) => t.id === this.startLayout.tab)?.id ?? "models";
+  /** Which part of the Image studio's desk is opened up in place of it; "" is the desk
+      itself, which is what it always starts on. */
+  @state() private createTab: CreateTab | "" = "";
+  /** Whether the desk is out beside the picture. */
+  @state() private deskOpen = this.startLayout.inspector;
+  /** What the Image studio has beside the desk: the picture, or everything made so far. */
+  @state() private deskView: "picture" | "gallery" = "picture";
+  /** One column: the desk under the picture, and the button that draws in the dock. */
+  private readonly phoneQuery = typeof matchMedia === "function" ? matchMedia("(max-width: 900px)") : null;
+  @state() private phone = !!this.phoneQuery?.matches;
+  private onPhone = (e: MediaQueryListEvent) => (this.phone = e.matches);
   /** Image or Video, when this is the Create element. Sprites is the other element. */
   @state() private mode: "image" | "video" = this.startLayout.mode;
-  /** The gallery beside the stage (Create) or the selected square's panel (Sprites). */
+  /** The gallery beside the stage (Video) or the selected square's panel (Sprites). */
   @state() private sidePanel = this.startLayout.gallery;
   /** Every picture made this session, newest first; the strip under the stage. */
   @state() private history: Shot[] = store.history;
@@ -769,6 +782,8 @@ export class OppaiImageGen extends LitElement {
   @state() private shortcutsOpen = false;
   /** A gallery picture or a file is being dragged over the stage. */
   @state() private stageDrop = false;
+  /** The same, over the desk's own place for one. */
+  @state() private deskDrop = false;
   @state() private spriteTab: SpriteTab = "outfit";
   /** Whether a Sprites drawer is out beside the board. Shut to begin with: the twelve
       expressions of a row are what the screen is for, and the rail is one click away. */
@@ -2081,6 +2096,7 @@ export class OppaiImageGen extends LitElement {
     studioStyles,
     dockStyles,
     studioDock,
+    deskStyles,
   ];
 
   connectedCallback() {
@@ -2088,6 +2104,8 @@ export class OppaiImageGen extends LitElement {
     // Before the network work: restoring is local and instant, and a user who left
     // mid-prompt should see their text back immediately rather than after a round
     // trip to the generator.
+    this.phoneQuery?.addEventListener("change", this.onPhone);
+    this.phone = !!this.phoneQuery?.matches;
     this.restoreDraft();
     void this.loadStatus();
     void this.loadCharacters();
@@ -2125,6 +2143,7 @@ export class OppaiImageGen extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.phoneQuery?.removeEventListener("change", this.onPhone);
     window.clearInterval(this.forgeWatch);
     this.forgeWatch = 0;
     this.unwatchClips?.();
@@ -2202,7 +2221,10 @@ export class OppaiImageGen extends LitElement {
       this.mode = this.startMode.mode;
       // Asked for on Home: the words typed there, or its gallery out to look through.
       if (this.startMode.prompt) this.prompt = this.startMode.prompt;
-      if (this.startMode.gallery) this.sidePanel = true;
+      if (this.startMode.gallery) {
+        this.deskView = "gallery";
+        this.sidePanel = true;
+      }
     }
   }
 
@@ -2229,12 +2251,12 @@ export class OppaiImageGen extends LitElement {
       }
     }
     // The panels and the mode are per device, and kept as they are left. Sprites has
-    // no inspector toggle of its own to remember, so only Create writes the tab.
-    if (changed.has("createTab") || changed.has("mode") || changed.has("sidePanel")) {
+    // no inspector toggle of its own to remember, so only Create writes the desk.
+    if (changed.has("deskOpen") || changed.has("mode") || changed.has("sidePanel")) {
       const was = loadLayout();
       saveLayout({
-        inspector: this.studio ? was.inspector : this.createTab !== "",
-        tab: this.createTab || was.tab,
+        inspector: this.studio ? was.inspector : this.deskOpen,
+        tab: was.tab,
         gallery: this.sidePanel,
         mode: this.studio ? was.mode : this.mode,
       });
@@ -2277,11 +2299,14 @@ export class OppaiImageGen extends LitElement {
     switch (e.key) {
       case "?": this.shortcutsOpen = !this.shortcutsOpen; break;
       case "[": this.toggleInspector(); break;
-      case "]": this.sidePanel = !this.sidePanel; break;
+      case "]":
+        if (studioMode === "image") this.deskView = this.deskView === "gallery" ? "picture" : "gallery";
+        else this.sidePanel = !this.sidePanel;
+        break;
       case "\\": this.toggleFocus(); break;
       default: handled = false;
     }
-    if (!handled && studioMode === "image") {
+    if (!handled && studioMode === "image" && this.deskView === "picture") {
       handled = true;
       switch (e.key) {
         case "ArrowLeft": this.stepViewer(-1); break;
@@ -2337,18 +2362,22 @@ export class OppaiImageGen extends LitElement {
       toggleVideoDrawer();
       return;
     }
-    this.openCreateTab(this.createTab ? this.createTab : (CREATE_TABS.find((t) => t.id === loadLayout().tab)?.id ?? "models"), true);
+    this.deskOpen = !this.deskOpen;
   }
 
   /** Both panels away for the stage alone, or both back. */
   private toggleFocus() {
-    const video = !this.studio && this.mode === "video";
-    const anyOut = this.sidePanel || (this.studio ? this.spriteInspector : video ? videoDrawerOpen() : this.createTab !== "");
+    if (this.currentMode === "image") {
+      // The gallery is instead of the picture here, not beside it, so the picture alone
+      // is the desk put away.
+      this.deskOpen = !this.deskOpen;
+      this.deskView = "picture";
+      return;
+    }
+    const anyOut = this.sidePanel || (this.studio ? this.spriteInspector : videoDrawerOpen());
     this.sidePanel = !anyOut;
     if (this.studio) this.spriteInspector = !anyOut;
-    else if (video) { if (anyOut === videoDrawerOpen()) toggleVideoDrawer(); }
-    else if (anyOut) this.createTab = "";
-    else this.toggleInspector();
+    else if (anyOut === videoDrawerOpen()) toggleVideoDrawer();
   }
 
   /** Persists the draft, coalescing bursts of typing.
@@ -5604,7 +5633,7 @@ export class OppaiImageGen extends LitElement {
     const model = (st.models ?? []).find((m) => m.title === this.checkpoint);
     const thumb = model ? `${api.modelThumbURL(model.title)}&v=${this.thumbVersion}` : "";
     const running = clipsRunning();
-    const inspectorOut = this.studio ? this.spriteInspector : mode === "video" ? videoDrawerOpen() : this.createTab !== "";
+    const inspectorOut = this.studio ? this.spriteInspector : mode === "video" ? videoDrawerOpen() : this.deskOpen;
     const busy = (m: StudioMode) => (m === "video" ? running > 0 : m === "sprites" ? this.studio && this.generating : !this.studio && this.generating);
     const wardrobe = this.wardrobes.find((o) => o.id === this.outfitWardrobeId);
     return html`<header class="studio-head">
@@ -5628,13 +5657,19 @@ export class OppaiImageGen extends LitElement {
           <span class="material-symbols-rounded">styler</span>Wardrobe &amp; rooms
         </button>
       </div>` : nothing}
+      ${mode === "image" ? html`<div class="sub-switch" role="tablist" aria-label="Beside the desk">
+        <button role="tab" class=${this.deskView === "picture" ? "on" : ""} aria-selected=${this.deskView === "picture" ? "true" : "false"}
+          @click=${() => this.showGallery(false)}><span class="material-symbols-rounded">image</span>Picture</button>
+        <button role="tab" class=${this.deskView === "gallery" ? "on" : ""} aria-selected=${this.deskView === "gallery" ? "true" : "false"}
+          title="Everything made here (])" @click=${() => this.showGallery(true)}><span class="material-symbols-rounded">photo_library</span>Gallery</button>
+      </div>` : nothing}
       <span class="head-spacer"></span>
-      ${mode === "video"
+      ${mode === "image" ? nothing : mode === "video"
         ? html`<span class="gen-pill static" title="Clips are made by ComfyUI"><span class="gen-icon"><span class="material-symbols-rounded">movie</span></span>
             <span class="gen-text"><span class="gen-kicker"><span class="status-dot ${st.clips?.image || st.clips?.text ? "" : "off"}"></span>${st.clipsOn === "forge" ? "Forge" : "ComfyUI"}</span>
             <span class="gen-name">${st.clips?.image || st.clips?.text ? "Wan video" : "Not set up"}</span></span></span>`
         : html`<button class="gen-pill" title=${model?.title ?? "Choose a model"}
-            @click=${() => { if (this.studio) this.openSpriteTab("models"); else this.openCreateTab("models"); }}>
+            @click=${() => this.openSpriteTab("models")}>
             ${thumb && !this.failedThumbs.has(thumb)
               ? html`<img src=${thumb} alt="" @error=${() => (this.failedThumbs = new Set(this.failedThumbs).add(thumb))} />`
               : html`<span class="gen-icon"><span class="material-symbols-rounded">deployed_code</span></span>`}
@@ -5656,13 +5691,13 @@ export class OppaiImageGen extends LitElement {
       <oppai-gpu-switch></oppai-gpu-switch>
       <span class="head-sep"></span>
       <button class="head-icon ${inspectorOut ? "on" : ""}" aria-pressed=${inspectorOut ? "true" : "false"}
-        title=${this.studio ? "The recipe ([)" : "The inspector ([)"} @click=${() => this.toggleInspector()}>
+        title=${this.studio ? "The recipe ([)" : mode === "image" ? "The desk ([)" : "The inspector ([)"} @click=${() => this.toggleInspector()}>
         <span class="material-symbols-rounded">${inspectorOut ? "left_panel_close" : "left_panel_open"}</span>
       </button>
-      <button class="head-icon ${this.sidePanel ? "on" : ""}" aria-pressed=${this.sidePanel ? "true" : "false"}
+      ${mode === "image" ? nothing : html`<button class="head-icon ${this.sidePanel ? "on" : ""}" aria-pressed=${this.sidePanel ? "true" : "false"}
         title=${this.studio ? "The selected square (])" : "The gallery (])"} @click=${() => (this.sidePanel = !this.sidePanel)}>
         <span class="material-symbols-rounded">${this.sidePanel ? "right_panel_close" : "right_panel_open"}</span>
-      </button>
+      </button>`}
       <button class="head-icon" title="Keyboard shortcuts (?)" @click=${() => (this.shortcutsOpen = true)}>
         <span class="material-symbols-rounded">keyboard</span>
       </button>
@@ -5710,64 +5745,330 @@ export class OppaiImageGen extends LitElement {
   // ── the Image and Video studios ─────────────────────────────────────────────
 
   private renderCreate(st: ImageGenStatus, invoke: boolean, gallery: string) {
-    const tab = this.createTab;
-    const video = this.mode === "video";
+    if (this.mode === "image") return this.renderDesk(st, invoke, gallery);
     const galleryOut = !!gallery && this.sidePanel;
     return html`<div class="workspace create">
-      <div class="create-shell ${video ? "video" : "image"} ${tab && !video ? "drawer-open" : ""} ${galleryOut ? "with-gallery" : ""} ${this.loraDrag ? "lora-dragging" : ""}">
-        ${video
-          ? html`<oppai-video-studio .clips=${st.clips ?? {}} .board=${this.board} ?matte=${!!st.clipCut} .matteProblem=${st.clipCutProblem ?? ""} .cutBy=${st.clipCutBy ?? "server"}
-              @use-frame=${(e: CustomEvent<ClipPicture>) => void this.usePicture(e.detail.url, e.detail.name, "img2img", true)}
-              @find-video-models=${() => { this.civitaiMode = "video"; this.civitaiOpen = true; }}></oppai-video-studio>`
-          : html`${this.renderCreateRail()}
-            ${tab
-              ? html`<div class="drawer-scrim" @click=${() => (this.createTab = "")}></div>
-                  <aside class="create-drawer" aria-label=${CREATE_TABS.find((t) => t.id === tab)?.label ?? ""}>
-                    ${this.renderCreateDrawer(st, invoke)}
-                  </aside>`
-              : nothing}
-            <section class="create-stage">
-              <div class="canvas-wrap">
-                ${this.renderStageAlert()}
-                <div class="canvas-stage viewer-stage ${this.stageDrop ? "drop" : ""}"
-                  @dragover=${(e: DragEvent) => this.onStageDragOver(e)} @dragleave=${(e: DragEvent) => { if (e.target === e.currentTarget) this.stageDrop = false; }}
-                  @drop=${(e: DragEvent) => this.onStageDrop(e)}>
-                  ${this.renderViewer()}
-                  ${this.generating ? this.renderGenerating(invoke) : nothing}
-                </div>
-                ${this.loraDrag ? this.renderLoraDrop() : nothing}
-              </div>
-              ${this.renderSessionStrip()}
-            </section>
-            <div class="prompt-dock">${this.renderPrompt(st)}</div>`}
+      <div class="create-shell video ${galleryOut ? "with-gallery" : ""}">
+        <oppai-video-studio .clips=${st.clips ?? {}} .board=${this.board} ?matte=${!!st.clipCut} .matteProblem=${st.clipCutProblem ?? ""} .cutBy=${st.clipCutBy ?? "server"}
+          @use-frame=${(e: CustomEvent<ClipPicture>) => void this.usePicture(e.detail.url, e.detail.name, "img2img", true)}
+          @find-video-models=${() => { this.civitaiMode = "video"; this.civitaiOpen = true; }}></oppai-video-studio>
         ${gallery
           ? html`<aside class="right create-gallery ${galleryOut ? "" : "stowed"}" aria-hidden=${galleryOut ? "false" : "true"}>
-              <oppai-invoke-gallery workspace backend=${gallery}
-                .startBoard=${this.board}
-                .canPaint=${!invoke}
-                .canFixFaces=${!invoke && !!st.detailerAvailable}
-                .fixLabel=${fixLabel(this.detailerPasses)}
-                .upscaleLabel=${this.canUpscale ? `Upscale ${this.upscaleBy}×` : ""}
-                .canAnimate=${!!st.clips?.image}
-                .canSetCovers=${invoke || !!st.manageModels}
-                .loras=${(st.loras ?? []).map((l) => l.name)}
-                @covers-changed=${() => this.bumpThumbs()}
-                @use-picture=${(e: CustomEvent<UsePicture>) =>
-                  void this.usePicture(e.detail.url, e.detail.name, e.detail.mode, false, e.detail.gallery)}
-                @open-clip=${(e: CustomEvent<GalleryClip & { upscale?: boolean }>) => {
-                  openGalleryClip(e.detail, e.detail.upscale);
-                  this.switchMode("video");
-                }}
-                @boards-changed=${() => this.loadStatus()}
-                @board-changed=${(e: CustomEvent<{ board: string }>) => (this.board = e.detail.board)}
-                @cut-out=${(e: CustomEvent<{ url: string; name: string; gallery?: string }>) =>
-                  void this.openCutout(e.detail.url, e.detail.name, undefined, undefined, e.detail.gallery)}
-                @reuse-generation=${(e: CustomEvent<GenInfo>) => this.reuseGenInfo(e.detail)}
-              ></oppai-invoke-gallery>
+              ${this.renderGalleryPanel(st, invoke, gallery, false)}
             </aside>`
           : nothing}
       </div>
     </div>`;
+  }
+
+  /** Everything made here: a rail beside the Video studio, or a page of its own. */
+  private renderGalleryPanel(st: ImageGenStatus, invoke: boolean, gallery: string, page: boolean) {
+    return html`<oppai-invoke-gallery workspace ?page=${page} backend=${gallery}
+        .startBoard=${this.board}
+        .canPaint=${!invoke}
+        .canFixFaces=${!invoke && !!st.detailerAvailable}
+        .fixLabel=${fixLabel(this.detailerPasses)}
+        .upscaleLabel=${this.canUpscale ? `Upscale ${this.upscaleBy}×` : ""}
+        .canAnimate=${!!st.clips?.image}
+        .canSetCovers=${invoke || !!st.manageModels}
+        .loras=${(st.loras ?? []).map((l) => l.name)}
+        @covers-changed=${() => this.bumpThumbs()}
+        @use-picture=${(e: CustomEvent<UsePicture>) =>
+          {
+            // Handed to the desk, or run on at once: either way the picture is next.
+            this.deskView = "picture";
+            void this.usePicture(e.detail.url, e.detail.name, e.detail.mode, false, e.detail.gallery);
+          }}
+        @open-clip=${(e: CustomEvent<GalleryClip & { upscale?: boolean }>) => {
+          openGalleryClip(e.detail, e.detail.upscale);
+          this.switchMode("video");
+        }}
+        @boards-changed=${() => this.loadStatus()}
+        @board-changed=${(e: CustomEvent<{ board: string }>) => (this.board = e.detail.board)}
+        @cut-out=${(e: CustomEvent<{ url: string; name: string; gallery?: string }>) =>
+          void this.openCutout(e.detail.url, e.detail.name, undefined, undefined, e.detail.gallery)}
+        @reuse-generation=${(e: CustomEvent<GenInfo>) => this.reuseGenInfo(e.detail)}
+      ></oppai-invoke-gallery>`;
+  }
+
+  // ── the Image studio's desk ─────────────────────────────────────────────────
+  //
+  // One panel, read from the top: what draws it, what to draw, what to leave out, what is
+  // put on, what shape it is, and the button. It was a rail of six drawers down one side,
+  // a gallery down the other and the prompt in a bar across the foot, so a picture was
+  // asked for in three places and seen in the third of the window left between them; and
+  // nothing said which of the six drawers mattered. What is used every time is on the desk
+  // itself now, and the rest is a line that says how it is set and opens in its place.
+
+  private renderDesk(st: ImageGenStatus, invoke: boolean, gallery: string) {
+    const page = !!gallery && this.deskView === "gallery";
+    const tab = this.createTab;
+    const label = CREATE_TABS.find((t) => t.id === tab)?.label ?? "";
+    const viewed = this.viewedShot;
+    const tools = !page && viewed && !(this.compareWith && this.compareWith !== viewed.id);
+    const goInDock = this.phone || !this.deskOpen;
+    return html`<div class="workspace create">
+      <div class="desk-shell ${this.deskOpen || this.phone ? "" : "no-desk"} ${this.loraDrag ? "lora-dragging" : ""} ${page ? "on-gallery" : ""}">
+        ${this.deskOpen || this.phone
+          ? html`<aside class="desk" aria-label="What to make">
+              <div class="desk-home" ?hidden=${!!tab && !this.phone}>${this.renderDeskHome(st, invoke)}</div>
+              ${tab ? html`
+                ${this.phone ? html`<div class="drawer-scrim" @click=${() => (this.createTab = "")}></div>` : nothing}
+                <div class="desk-part" role=${this.phone ? "dialog" : "region"} aria-label=${label}>${this.renderCreateDrawer(st, invoke)}</div>` : nothing}
+              ${goInDock ? nothing : html`<div class="desk-foot">${this.renderGo()}</div>`}
+            </aside>`
+          : nothing}
+        <section class="desk-stage" ?hidden=${page}>
+          ${this.renderStageAlert()}
+          <div class="desk-canvas">
+            <div class="canvas-wrap">
+              <div class="canvas-stage viewer-stage ${this.stageDrop ? "drop" : ""}"
+                @dragover=${(e: DragEvent) => this.onStageDragOver(e)} @dragleave=${(e: DragEvent) => { if (e.target === e.currentTarget) this.stageDrop = false; }}
+                @drop=${(e: DragEvent) => this.onStageDrop(e)}>
+                ${this.renderViewer()}
+                ${this.generating ? this.renderGenerating(invoke) : nothing}
+              </div>
+              ${this.loraDrag ? this.renderLoraDrop() : nothing}
+            </div>
+            ${this.renderSessionStrip()}
+          </div>
+          ${this.phone && tools ? this.renderViewBar(viewed) : nothing}
+        </section>
+        ${gallery ? html`<section class="desk-gallery" aria-label="Gallery" ?hidden=${!page}>
+          ${this.renderGalleryPanel(st, invoke, gallery, true)}
+        </section>` : nothing}
+        <div class="desk-dock"><div class="dock ${goInDock ? "" : "short"}">
+          <oppai-dock-nav active="create" compact></oppai-dock-nav>
+          ${goInDock ? this.renderGo() : nothing}
+          ${tools && !this.phone ? this.renderViewBar(viewed) : nothing}
+        </div></div>
+      </div>
+    </div>`;
+  }
+
+  /** How many, and the button: at the desk's foot, or in the dock when there is no desk
+      beside it to have a foot. */
+  private renderGo() {
+    const ready = !!this.assemblePrompts().prompt.trim();
+    return html`<div class="desk-go">
+      <div class="count-seg" role="group" aria-label="Pictures per run" title="Pictures per run">
+        ${[1, 2, 3, 4].map((n) => html`<button class=${this.count === n ? "on" : ""}
+          aria-pressed=${this.count === n ? "true" : "false"} @click=${() => (this.count = n)}>${n}</button>`)}
+      </div>
+      ${this.generating
+        ? html`<button class="generate cancel" type="button" ?disabled=${this.progress?.cancelled} title="Stop this generation" @click=${() => void this.cancelGeneration()}>
+            <span class="material-symbols-rounded">close</span>
+            ${this.progress?.cancelled ? "Stopping…" : this.progress?.total ? `Stop · ${this.progress.step}/${this.progress.total}` : "Stop"}
+          </button>`
+        : html`<button class="generate" title="Generate (Ctrl+Enter)" ?disabled=${!ready} @click=${() => this.drawNow()}>
+            <span class="material-symbols-rounded">auto_awesome</span>
+            ${this.source?.mode === "inpaint" && this.sourceMask ? "Repaint" : this.status?.backend === "invokeai" ? "Invoke" : "Generate"}
+          </button>`}
+      <button class="queue-btn ${this.generating ? "hot" : ""}" title="Add to the queue (Ctrl+Shift+Enter) — it keeps these settings" aria-label="Add to the queue"
+        ?disabled=${!ready} @click=${() => void this.enqueue()}>
+        <span class="material-symbols-rounded">playlist_add</span>${this.queue.length ? html`<b>${this.queue.length}</b>` : nothing}
+      </button>
+    </div>`;
+  }
+
+  /** Generates, with the picture on screen to watch it happen: pressed from the gallery it
+      drew out of sight, and looked as though nothing had been asked for. */
+  private drawNow() {
+    this.deskView = "picture";
+    this.toTop();
+    void this.generate();
+  }
+
+  /** On a phone the picture is above the desk, and asking for one from half way down it
+      left the picture off the top of the screen. */
+  private toTop() {
+    if (!this.phone) return;
+    void this.updateComplete.then(() => this.renderRoot.querySelector(".desk-stage:not([hidden]), .desk-gallery:not([hidden])")
+      ?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  }
+
+  private showGallery(on: boolean) {
+    this.deskView = on ? "gallery" : "picture";
+    this.toTop();
+  }
+
+  private renderDeskHome(st: ImageGenStatus, invoke: boolean) {
+    const model = (st.models ?? []).find((m) => m.title === this.checkpoint);
+    const thumb = model ? `${api.modelThumbURL(model.title)}&v=${this.thumbVersion}` : "";
+    const phrases = this.activeTriggerPhrases();
+    return html`
+      ${this.editing ? html`<div class="editing-bar">
+        <span class="material-symbols-rounded" style="font-size:17px;">brush</span>
+        <span class="editing-copy">Editing <strong>${this.editing.title}</strong>${this.editingLibby ? " — one of Libby's pictures" : ""}.
+          Generate, then Save to keep it beside the original, or right-click a result to replace it.</span>
+        <button class="chip" @click=${() => (this.editing = null)}>Done</button>
+      </div>` : nothing}
+
+      <button class="desk-model" title=${model?.title ?? "Choose a model"} @click=${() => this.openCreateTab("models")}>
+        ${thumb && !this.failedThumbs.has(thumb)
+          ? html`<img src=${thumb} alt="" @error=${() => (this.failedThumbs = new Set(this.failedThumbs).add(thumb))} />`
+          : html`<span class="gen-icon"><span class="material-symbols-rounded">deployed_code</span></span>`}
+        <span class="desk-model-text">
+          <b>${model?.model_name || this.checkpoint || "Choose a model"}</b>
+          <span><span class="status-dot"></span>${generatorName(st)}${model?.base ? html` · ${model.base}` : nothing}</span>
+        </span>
+        <span class="material-symbols-rounded">chevron_right</span>
+      </button>
+
+      <div class="desk-part-of">
+        <div class="desk-line">
+          <label for="desk-prompt">Prompt</label>
+          <span class="grow"></span>
+          <button class="desk-icon ${this.promptsOpen ? "on" : ""}" title="Recent prompts" aria-label="Recent prompts" aria-expanded=${this.promptsOpen ? "true" : "false"}
+            @click=${() => { this.promptsOpen = !this.promptsOpen; this.triggersOpen = false; }}><span class="material-symbols-rounded">history</span></button>
+          ${this.speechSupported ? html`<button class="desk-icon ${this.listening ? "on" : ""}" title=${this.listening ? "Stop listening" : "Speak your idea"}
+            aria-label=${this.listening ? "Stop listening" : "Speak your idea"} @click=${() => this.toggleListening()}>
+            <span class="material-symbols-rounded">${this.listening ? "stop" : "mic"}</span></button>` : nothing}
+        </div>
+        ${this.listening || this.optimizing
+          ? html`<p class="desk-hint">${this.listening ? this.speech || "Listening…" : "Turning that into a prompt…"}</p>` : nothing}
+        ${this.promptsOpen ? this.renderRecentPrompts() : nothing}
+        <div class="prompt-field positive">
+          <textarea id="desk-prompt" class="prompt-area" aria-label="Positive prompt" aria-autocomplete="list" .value=${this.prompt}
+            placeholder="What to draw. Tags complete as you type, and so do <lora: and __wildcards__"
+            @input=${(e: Event) => {
+              this.prompt = (e.target as HTMLTextAreaElement).value;
+              this.onPromptTyping("prompt");
+            }}
+            @click=${() => this.onPromptTyping("prompt")}
+            @keydown=${(e: KeyboardEvent) => this.onPromptKey(e, "prompt")}
+            @blur=${() => this.closeCompletionsSoon()}></textarea>
+          ${this.completionField === "prompt" ? this.renderCompletions() : nothing}
+        </div>
+        ${phrases.length ? this.renderTriggerRow() : nothing}
+        ${this.triggersOpen && phrases.length ? this.renderTriggerPicker() : nothing}
+        <div class="prompt-field negative">
+          <span class="field-tag negative">Leave out</span>
+          <textarea class="negative-area" aria-label="Negative prompt" aria-autocomplete="list" .value=${this.negative} placeholder="blurry, text, extra fingers…"
+            @input=${(e: Event) => {
+              this.negative = (e.target as HTMLTextAreaElement).value;
+              this.onPromptTyping("negative");
+            }}
+            @click=${() => this.onPromptTyping("negative")}
+            @keydown=${(e: KeyboardEvent) => this.onPromptKey(e, "negative")}
+            @blur=${() => this.closeCompletionsSoon()}></textarea>
+          ${this.completionField === "negative" ? this.renderCompletions() : nothing}
+        </div>
+      </div>
+
+      ${this.renderDeskSource()}
+      ${this.renderDeskLoras(st)}
+      ${this.renderDeskShape(model?.base)}
+
+      ${invoke ? nothing : html`<div class="desk-part-of">
+        <div class="desk-line"><span class="desk-k">People</span><span class="grow"></span>${this.renderPeopleCount()}</div>
+        ${this.renderPeopleStrip()}
+      </div>`}
+
+      <div class="desk-rows">${this.renderDeskRows(st)}</div>`;
+  }
+
+  /** The picture a run starts from: a place to drop one, until there is one. */
+  private renderDeskSource() {
+    return html`<div class="desk-part-of">
+      ${this.source ? this.renderSourceBar() : html`<button class="desk-start ${this.deskDrop ? "over" : ""}" @click=${() => this.sourceFile?.click()}
+        @dragover=${(e: DragEvent) => { this.onStageDragOver(e); this.deskDrop = this.stageDrop; this.stageDrop = false; }}
+        @dragleave=${() => (this.deskDrop = false)}
+        @drop=${(e: DragEvent) => { this.deskDrop = false; this.onStageDrop(e); }}>
+        <span class="material-symbols-rounded">add_photo_alternate</span>Start from a picture
+      </button>`}
+      <input class="source-file" type="file" accept="image/png,image/jpeg,image/webp" hidden @change=${(e: Event) => this.onSourceFile(e)} />
+    </div>`;
+  }
+
+  /** The LoRAs that are on, each with its weight under the hand. */
+  private renderDeskLoras(st: ImageGenStatus) {
+    const loras = (st.loras ?? []).filter((l) => l.name in this.selectedLoras);
+    const worn = this.regionsActive ? this.regionPeople.map((p, i) => ({ p, i })).filter(({ p }) => p.lora) : [];
+    const weigh = (name: string, v: number) => {
+      if (Number.isFinite(v)) this.selectedLoras = { ...this.selectedLoras, [name]: Math.max(-2, Math.min(2, v)) };
+    };
+    return html`<div class="desk-part-of">
+      <div class="desk-line"><span class="desk-k">LoRAs</span><span class="grow"></span>
+        <button class="desk-add" @click=${() => this.openCreateTab("loras")}><span class="material-symbols-rounded">add</span>Add</button></div>
+      ${loras.length || worn.length ? nothing : html`<p class="desk-hint">None on. They teach the model a style or a character.</p>`}
+      ${loras.map((l) => {
+        const name = l.alias || l.name;
+        const url = `${api.loraThumbURL(l.name)}&v=${this.thumbVersion}`;
+        const weight = this.selectedLoras[l.name];
+        return html`<div class="desk-lora">
+          ${this.failedThumbs.has(url)
+            ? html`<span class="gen-icon"><span class="material-symbols-rounded">style</span></span>`
+            : html`<img src=${url} alt="" @error=${() => (this.failedThumbs = new Set(this.failedThumbs).add(url))} />`}
+          <span class="desk-lora-name" title=${l.name}>${name}</span>
+          <b>${weight.toFixed(2).replace(/0$/, "")}</b>
+          <input type="range" min="-1" max="2" step="0.05" .value=${String(weight)} aria-label=${`${name} weight`}
+            title=${l.weightMin && l.weightMax ? `Works at ${l.weightMin}–${l.weightMax}` : "How strongly it is applied"}
+            @input=${(e: Event) => weigh(l.name, Number((e.target as HTMLInputElement).value))} />
+          <button class="desk-icon" title="Take it off" aria-label=${`Remove ${name}`} @click=${() => this.toggleLora(l.name)}>
+            <span class="material-symbols-rounded">close</span></button>
+        </div>`;
+      })}
+      ${worn.map(({ p, i }) => html`<div class="desk-lora worn">
+        <span class="gen-icon"><span class="material-symbols-rounded">person</span></span>
+        <span class="desk-lora-name">${this.loraLabel(p.lora)}</span><b>person ${i + 1}</b>
+        <button class="desk-icon" title=${`Take it off person ${i + 1}`} aria-label=${`Take ${this.loraLabel(p.lora)} off person ${i + 1}`}
+          @click=${() => this.takeLoraOffPerson(i)}><span class="material-symbols-rounded">close</span></button>
+      </div>`)}
+    </div>`;
+  }
+
+  /** The shape, as shapes. From a picture, the picture has decided it. */
+  private renderDeskShape(base: string | undefined) {
+    if (this.source) {
+      const size = sourceSize(this.source.width, this.source.height);
+      return html`<div class="desk-part-of"><div class="desk-line"><span class="desk-k">Shape</span><span class="grow"></span>
+        <span class="desk-v">${size.width} × ${size.height}, as the picture</span></div></div>`;
+    }
+    const hires = this.canUpscale && this.hiresEnabled
+      ? scaledSize(this.width, this.height, hiresScale(this.width, this.height, this.hiresScale)) : null;
+    return html`<div class="desk-part-of">
+      <div class="desk-line"><span class="desk-k">Shape</span><span class="grow"></span>
+        <button class="desk-v" title="Type a size" @click=${() => this.openCreateTab("settings")}>${this.width} × ${this.height}${hires
+          ? html` → ${hires.width} × ${hires.height}` : nothing}</button></div>
+      <div class="desk-shapes" role="group" aria-label="Shape">
+        ${deskShapes(RESOLUTIONS, base, this.width, this.height).map((s) => {
+          const on = s.w === this.width && s.h === this.height;
+          const g = shapeGlyph(s, 30);
+          return html`<button class=${on ? "on" : ""} aria-pressed=${on ? "true" : "false"} title=${`${s.w} × ${s.h}`}
+            @click=${() => { this.width = s.w; this.height = s.h; }}>
+            <span class="shape-box"><i style="width:${g.width}px;height:${g.height}px"></i></span>${s.label}</button>`;
+        })}
+      </div>
+    </div>`;
+  }
+
+  /** What is set once and left: each line says how it stands, and opens to change it. */
+  private renderDeskRows(st: ImageGenStatus) {
+    const names = [
+      ...this.selectedChars.map((id) => this.characters.find((c) => c.id === id)?.name ?? ""),
+      ...this.selectedPoses.map((id) => this.poses.find((p) => p.id === id)?.name ?? ""),
+    ].filter(Boolean);
+    const detailer = st.detailerAvailable && this.detailerEnabled && this.detailerHasPasses;
+    const finish = [
+      `${this.steps} steps`, `CFG ${this.cfg}`,
+      ...(this.hiresEnabled && this.canUpscale ? [`hires ${this.hiresScale}×`] : []),
+      ...(this.pixelArt > 1 ? [`pixel ${this.pixelArt} px`] : []),
+    ].join(" · ");
+    const row = (tab: CreateTab, icon: string, label: string, value: string) => html`<button class="desk-row" @click=${() => this.openCreateTab(tab)}>
+      <span class="material-symbols-rounded">${icon}</span><span class="desk-row-text"><b>${label}</b><span>${value}</span></span>
+      <span class="material-symbols-rounded">chevron_right</span></button>`;
+    return html`
+      ${row("settings", "tune", "Sampling and finish", finish)}
+      <button class="desk-row" aria-pressed=${this.seed >= 0 ? "true" : "false"} @click=${() => this.toggleSeedLock()}
+        title=${this.seed < 0 ? "Press to keep the last picture's seed" : "Press to go back to a new seed each time"}>
+        <span class="material-symbols-rounded">${this.seed < 0 ? "casino" : "lock"}</span>
+        <span class="desk-row-text"><b>Seed</b><span>${this.seed < 0 ? "A new one every time" : `Kept at ${this.seed}`}</span></span>
+        <span class="desk-row-act">${this.seed < 0 ? "Keep the last" : "Let go"}</span></button>
+      ${row("detailer", "face_retouching_natural", "Faces and hands", detailer ? fixLabel(this.detailerPasses) : "Left as they are drawn")}
+      ${row("look", "face", "Characters and poses", names.length ? names.join(", ") : "None picked")}
+      ${row("wildcards", "category", "Wildcards", this.wildcards.length
+        ? `${this.wildcards.length} list${this.wildcards.length === 1 ? "" : "s"} to put in a prompt` : "Lists a prompt picks from")}`;
   }
 
   /** A gallery tile or a file dragged over the stage: the next run starts from it. */
@@ -5798,40 +6099,10 @@ export class OppaiImageGen extends LitElement {
     if (file?.type.startsWith("image/")) void this.usePicture(URL.createObjectURL(file), file.name, "img2img", true);
   }
 
-  // ── the Create screen ───────────────────────────────────────────────────────
-  //
-  // Three things, in the order they are used: what to draw with (the rail down the
-  // left, each tab a drawer beside the canvas), what to draw (the prompt in the dock),
-  // and what is being drawn with right now (the recipe under it — the LoRAs that are
-  // on, the size, the seed — each one a button back to where it is changed). It used to be one long accordion of eight sections,
-  // which showed the half-cut top of a section while it was closed and on a phone put
-  // all of them above the canvas. Only one drawer is open at a time, and shutting it
-  // gives the canvas the room.
-
-  private openCreateTab(id: CreateTab, toggle = false) {
-    const next = toggle && this.createTab === id ? "" : id;
-    if (next !== this.createTab) this.pickerFilter = "";
-    this.createTab = next;
-  }
-
-  private renderCreateRail() {
-    const badges: Partial<Record<CreateTab, number>> = {
-      loras: Object.keys(this.selectedLoras).length,
-      look: this.selectedChars.length + this.selectedPoses.length + (this.regionsActive ? this.regionPeople.length : 0),
-      detailer: this.status?.detailerAvailable && this.detailerEnabled && this.detailerHasPasses
-        ? detailerModels(this.detailerPasses).length + (this.status?.detectors?.length ? customPassParams(this.detailerCustom).length : 0)
-        : 0,
-      settings: this.templateId ? 1 : 0,
-    };
-    return html`<nav class="create-rail" aria-label="Generation setup">
-      ${CREATE_TABS.map((t) => html`<button class="rail-tab ${this.createTab === t.id ? "on" : ""}"
-          aria-pressed=${this.createTab === t.id ? "true" : "false"} title=${t.label}
-          @click=${() => this.openCreateTab(t.id, true)}>
-          <span class="material-symbols-rounded rail-icon">${t.icon}</span>
-          <span class="rail-label">${t.label}</span>
-          ${badges[t.id] ? html`<span class="rail-badge">${badges[t.id]}</span>` : nothing}
-        </button>`)}
-    </nav>`;
+  private openCreateTab(id: CreateTab) {
+    if (id !== this.createTab) this.pickerFilter = "";
+    this.createTab = id;
+    this.deskOpen = true;
   }
 
   private renderPickerSearch(placeholder: string) {
@@ -5855,7 +6126,7 @@ export class OppaiImageGen extends LitElement {
   private renderCreateDrawer(st: ImageGenStatus, invoke: boolean) {
     const tab = this.createTab as CreateTab;
     const meta = CREATE_TABS.find((t) => t.id === tab)!;
-    // The sections come out with no title of their own: the inspector's header
+    // The sections come out with no title of their own: the header over them
     // already says what this is.
     let body: unknown = nothing;
     {
@@ -5893,8 +6164,10 @@ export class OppaiImageGen extends LitElement {
     }
     return html`
       <div class="drawer-head">
-        <span class="material-symbols-rounded">${meta.icon}</span>
-        ${meta.label}
+        ${this.phone ? nothing : html`<button class="drawer-action" title="Back to the desk" aria-label="Back to the desk" @click=${() => (this.createTab = "")}>
+          <span class="material-symbols-rounded">arrow_back</span>
+        </button>`}
+        <span class="desk-part-name">${meta.label}</span>
         <span class="toolbar-spacer"></span>
         ${tab === "loras"
           ? html`<button class="drawer-action" title="Train a LoRA on your own pictures" @click=${() => (this.trainOpen = true)}>
@@ -5907,66 +6180,12 @@ export class OppaiImageGen extends LitElement {
               <span class="material-symbols-rounded">travel_explore</span>
             </button>`
           : nothing}
-        <button class="drawer-action" title="Close" aria-label="Close" @click=${() => (this.createTab = "")}>
+        ${this.phone ? html`<button class="drawer-action" title="Close" aria-label="Close" @click=${() => (this.createTab = "")}>
           <span class="material-symbols-rounded">close</span>
-        </button>
+        </button>` : nothing}
       </div>
       <div class="drawer-scroll">${body}</div>
     `;
-  }
-
-  /**
-   * The recipe: what the next generation will be made with, readable at a glance and
-   * each part a button to where it is changed. The LoRAs that are on show here with
-   * their weights and can be taken off without opening anything. The model is in the
-   * studio's header, which every mode shares.
-   */
-  private renderRecipeStrip(st: ImageGenStatus) {
-    const loras = (st.loras ?? []).filter((l) => l.name in this.selectedLoras);
-    const detailer = st.detailerAvailable && this.detailerEnabled && this.detailerHasPasses;
-    return html`<div class="recipe-chips">
-        ${loras.map((l) => html`<span class="recipe-chip lora">
-          <button class="recipe-chip-main" title="Change the weight in the LoRAs tab" @click=${() => this.openCreateTab("loras")}>
-            <span class="material-symbols-rounded">style</span>${l.alias || l.name}<b>${this.selectedLoras[l.name]}</b>
-          </button>
-          <button class="recipe-chip-x" title="Take this LoRA off" aria-label=${`Remove ${l.alias || l.name}`} @click=${() => this.toggleLora(l.name)}>
-            <span class="material-symbols-rounded">close</span>
-          </button>
-        </span>`)}
-        ${this.regionsActive ? this.regionPeople.map((p, i) => p.lora ? html`<span class="recipe-chip lora">
-          <button class="recipe-chip-main" title=${`Person ${i + 1}'s LoRA — change it under Look`} @click=${() => this.openCreateTab("look")}>
-            <span class="material-symbols-rounded">person</span>${i + 1} · ${this.loraLabel(p.lora)}<b>${p.loraWeight}</b>
-          </button>
-          <button class="recipe-chip-x" title=${`Take this LoRA off person ${i + 1}`} aria-label=${`Take ${this.loraLabel(p.lora)} off person ${i + 1}`}
-            @click=${() => this.takeLoraOffPerson(i)}>
-            <span class="material-symbols-rounded">close</span>
-          </button>
-        </span>` : nothing) : nothing}
-        ${loras.length ? nothing : html`<button class="recipe-chip add" @click=${() => this.openCreateTab("loras")}>
-          <span class="material-symbols-rounded">add</span>LoRA
-        </button>`}
-        <span class="recipe-sep"></span>
-        <button class="recipe-chip" title="Output size" @click=${() => this.openCreateTab("settings")}>
-          <span class="material-symbols-rounded">aspect_ratio</span>${this.sizeLabel()}
-        </button>
-        <button class="recipe-chip" title="Sampling settings" @click=${() => this.openCreateTab("settings")}>
-          <span class="material-symbols-rounded">tune</span>${this.steps} steps · CFG ${this.cfg}
-        </button>
-        ${this.hiresEnabled && this.canUpscale ? html`<button class="recipe-chip on" title="Hires fix is on" @click=${() => this.openCreateTab("settings")}>
-          <span class="material-symbols-rounded">open_in_full</span>Hires ${this.hiresScale}×
-        </button>` : nothing}
-        ${this.pixelArt > 1 ? html`<button class="recipe-chip on" title="Each picture is made pixel art" @click=${() => this.openCreateTab("settings")}>
-          <span class="material-symbols-rounded">grid_view</span>Pixel ${this.pixelArt} px
-        </button>` : nothing}
-        ${detailer ? html`<button class="recipe-chip on" title="ADetailer runs after each picture" @click=${() => this.openCreateTab("detailer")}>
-          <span class="material-symbols-rounded">face_retouching_natural</span>${fixLabel(this.detailerPasses)}
-        </button>` : nothing}
-        <button class="recipe-chip ${this.seed >= 0 ? "on" : ""}"
-          title=${this.seed < 0 ? "A new seed every time — click to keep the last picture's" : "This seed is kept — click to go back to random"}
-          @click=${() => this.toggleSeedLock()}>
-          <span class="material-symbols-rounded">${this.seed < 0 ? "casino" : "lock"}</span>${this.seed < 0 ? "Random seed" : this.seed}
-        </button>
-      </div>`;
   }
 
   private loraLabel(name: string): string {
@@ -7456,7 +7675,12 @@ export class OppaiImageGen extends LitElement {
       ?canRename=${!!this.status?.canRename}
       .people=${this.regionsActive ? this.regionPeople.map((p) => p.lora) : []}
       .error=${loraError ?? ""}
-      @lora-drag=${(e: CustomEvent<{ name: string }>) => { this.loraDrag = e.detail.name; this.loraOver = null; }}
+      @lora-drag=${(e: CustomEvent<{ name: string }>) => {
+        this.loraDrag = e.detail.name;
+        this.loraOver = null;
+        // It is dropped on the picture, so the picture has to be there.
+        if (!this.studio && this.loraDrag) this.deskView = "picture";
+      }}
       @lora-person=${(e: CustomEvent<{ name: string; person: number }>) => this.wearLora(e.detail.name, e.detail.person)}
       @lora-rename=${(e: CustomEvent<{ names: string[] }>) => (this.renamingLoras = e.detail.names)}
       @lora-toggle=${(e: CustomEvent<{ name: string }>) => this.toggleLora(e.detail.name)}
@@ -7645,7 +7869,7 @@ export class OppaiImageGen extends LitElement {
           Each person then gets a part of the picture of their own.</span>
       </div>`;
     }
-    return html`<div class="sec-note">Pick how many people under the prompt, beside the picture count — each then
+    return html`<div class="sec-note">Pick how many under People on the desk — each then
       gets a character, words and a LoRA of their own there.</div>`;
   }
 
@@ -8906,118 +9130,6 @@ export class OppaiImageGen extends LitElement {
     `;
   }
 
-  private renderPrompt(st: ImageGenStatus) {
-    const outputCount = this.outfitOn ? 1 : this.count;
-    const triggerPhrases = this.activeTriggerPhrases();
-    return html`
-      <div class="prompt-card composer">
-        ${this.editing ? html`<div class="editing-bar">
-          <span class="material-symbols-rounded" style="font-size:17px;">brush</span>
-          <span class="editing-copy">Editing <strong>${this.editing.title}</strong>${this.editingLibby ? " — one of Libby's pictures" : ""}.
-            Generate, then Save to keep it beside the original, or right-click a result to replace it.</span>
-          <button class="chip" @click=${() => (this.editing = null)}>Done</button>
-        </div>` : nothing}
-        ${this.renderSourceBar()}
-
-        <div class="composer-fields">
-          <div class="prompt-field positive">
-            <textarea
-              class="prompt-area"
-              aria-label="Positive prompt"
-              aria-autocomplete="list"
-              .value=${this.prompt}
-              placeholder="Describe what you want to create — tags complete as you type, and so do <lora: and __wildcards__"
-              @input=${(e: Event) => {
-                this.prompt = (e.target as HTMLTextAreaElement).value;
-                this.onPromptTyping("prompt");
-              }}
-              @click=${() => this.onPromptTyping("prompt")}
-              @keydown=${(e: KeyboardEvent) => this.onPromptKey(e, "prompt")}
-              @blur=${() => this.closeCompletionsSoon()}
-            ></textarea>
-            ${this.completionField === "prompt" ? this.renderCompletions() : nothing}
-          </div>
-          <div class="prompt-field negative">
-            <span class="field-tag negative">Negative</span>
-            <textarea
-              class="negative-area"
-              aria-label="Negative prompt"
-              aria-autocomplete="list"
-              .value=${this.negative}
-              placeholder="What to leave out…"
-              @input=${(e: Event) => {
-                this.negative = (e.target as HTMLTextAreaElement).value;
-                this.onPromptTyping("negative");
-              }}
-              @click=${() => this.onPromptTyping("negative")}
-              @keydown=${(e: KeyboardEvent) => this.onPromptKey(e, "negative")}
-              @blur=${() => this.closeCompletionsSoon()}
-            ></textarea>
-            ${this.completionField === "negative" ? this.renderCompletions() : nothing}
-          </div>
-          <div class="composer-go">
-          ${this.generating
-            ? html`<button class="generate cancel" type="button" ?disabled=${this.progress?.cancelled} title="Stop this generation" @click=${() => void this.cancelGeneration()}>
-                <span class="material-symbols-rounded" style="font-size:19px;">close</span>
-                ${this.progress?.cancelled ? "Stopping…" : this.progress?.total ? `Cancel · ${this.progress.step}/${this.progress.total}` : "Cancel"}
-              </button>`
-            : html`<button class="generate" title="Generate (Ctrl+Enter)" ?disabled=${!this.assemblePrompts().prompt.trim()} @click=${() => this.generate()}>
-                <span class="material-symbols-rounded" style="font-size:20px;">auto_awesome</span>
-                ${this.source?.mode === "inpaint" && this.sourceMask ? "Repaint" : this.status?.backend === "invokeai" ? "Invoke" : "Generate"}
-              </button>`}
-          ${this.outfitOn ? nothing : html`<button class="queue-btn ${this.generating ? "hot" : ""}" title="Add to the queue (Ctrl+Shift+Enter) — it keeps these settings"
-            ?disabled=${!this.assemblePrompts().prompt.trim()} @click=${() => void this.enqueue()}>
-            <span class="material-symbols-rounded">playlist_add</span><span class="queue-label">Queue</span>
-            ${this.queue.length ? html`<b>${this.queue.length}</b>` : nothing}
-          </button>`}
-          </div>
-        </div>
-        ${this.outfitOn ? nothing : this.renderPeopleStrip()}
-
-        ${triggerPhrases.length ? this.renderTriggerRow() : nothing}
-
-        ${this.promptsOpen ? this.renderRecentPrompts() : nothing}
-        ${this.triggersOpen && triggerPhrases.length ? this.renderTriggerPicker() : nothing}
-        <div class="composer-bar">
-          <oppai-dock-nav active="create" compact></oppai-dock-nav>
-          <button class="mic" title="Start from a picture on this computer" @click=${() => this.sourceFile?.click()}>
-            <span class="material-symbols-rounded">add_photo_alternate</span>
-          </button>
-          <button class="mic ${this.promptsOpen ? "on" : ""}" title="Recent prompts" aria-expanded=${this.promptsOpen ? "true" : "false"}
-            @click=${() => (this.promptsOpen = !this.promptsOpen)}>
-            <span class="material-symbols-rounded">history</span>
-          </button>
-          <input class="source-file" type="file" accept="image/png,image/jpeg,image/webp" hidden
-            @change=${(e: Event) => this.onSourceFile(e)} />
-          ${this.speechSupported
-            ? html`<button
-                class="mic ${this.listening ? "live" : ""}"
-                title=${this.listening ? "Stop listening" : "Speak your idea"}
-                @click=${() => this.toggleListening()}
-              >
-                <span class="material-symbols-rounded">${this.listening ? "stop" : "mic"}</span>
-              </button>`
-            : nothing}
-          ${this.listening || this.optimizing
-            ? html`<span class="speech-hint">${this.listening ? this.speech || "Listening…" : "Turning that into a prompt…"}</span>`
-            : html`<div class="count-seg" role="group" aria-label="Pictures per run" title=${this.outfitOn ? "The outfit board makes one square at a time" : "Pictures per run"}>
-                ${[1, 2, 3, 4].map((n) => html`<button class=${outputCount === n ? "on" : ""} ?disabled=${this.outfitOn}
-                  aria-pressed=${outputCount === n ? "true" : "false"} @click=${() => (this.count = n)}>${n}</button>`)}
-              </div>
-              ${this.status?.backend === "invokeai" || this.outfitOn ? nothing : this.renderPeopleCount()}`}
-          ${this.renderRecipeStrip(st)}
-        </div>
-      </div>
-    `;
-  }
-
-  /** The size the next run comes out at: the source picture's, when there is one. */
-  private sizeLabel(): string {
-    if (!this.source) return `${this.width}×${this.height}`;
-    const size = sourceSize(this.source.width, this.source.height);
-    return `${size.width}×${size.height}, as the picture`;
-  }
-
   private triggerGroups(): TriggerGroup[] {
     return triggerGroups(this.status?.loras ?? [], this.selectedLoras);
   }
@@ -9446,7 +9558,7 @@ export class OppaiImageGen extends LitElement {
       e.preventDefault();
       this.closeCompletions();
       if (e.shiftKey) void this.enqueue();
-      else if (!this.generating && this.assemblePrompts().prompt.trim()) void this.generate();
+      else if (!this.generating && this.assemblePrompts().prompt.trim()) this.drawNow();
       return;
     }
     if (!this.completions.length || this.completionField !== field) return;
@@ -9486,7 +9598,7 @@ export class OppaiImageGen extends LitElement {
       const name = /^<lora:(.*):[^:]*>$/.exec(c.insert)?.[1] ?? "";
       out = applyCompletion(area.value, token, "");
       if (name && !(name in this.selectedLoras)) this.toggleLora(name);
-      this.showToast(`${c.label} is on — its weight is in the recipe above`);
+      this.showToast(`${c.label} is on — its weight is on the desk`);
     }
     if (field === "prompt") this.prompt = out.text;
     else this.negative = out.text;
@@ -9702,7 +9814,7 @@ export class OppaiImageGen extends LitElement {
     if (!list.length && this.regionsActive) {
       return html`<div class="people-empty">
         <span class="hint">${this.regionPeople.length} people, ${this.regionsRows ? "stacked" : "side by side"}. Drag a LoRA from the
-          LoRAs tab onto a person to put it on them alone.</span>
+          desk's list onto a person to put it on them alone.</span>
         ${this.renderPeopleFrame(false)}
       </div>`;
     }
@@ -9712,7 +9824,7 @@ export class OppaiImageGen extends LitElement {
       return html`<div class="canvas-empty welcome">
         <span class="welcome-glyph"><span class="material-symbols-rounded">auto_awesome</span></span>
         <strong>What are we making?</strong>
-        <span>Write a prompt below and press ${go} — or Ctrl+Enter from the prompt.</span>
+        <span>Say what to draw, then press ${go}, or Ctrl+Enter from the prompt.</span>
         <div class="welcome-tips">
           <span><span class="material-symbols-rounded">add_photo_alternate</span>Drop a gallery picture here to start from it</span>
           <span><span class="material-symbols-rounded">queue</span>Queue the next idea while one draws</span>
@@ -9855,12 +9967,7 @@ export class OppaiImageGen extends LitElement {
   /** The session, newest first, with the run drawing now at its head. */
   private renderSessionStrip() {
     if (!this.history.length && !this.generating && !this.queue.length) return nothing;
-    const viewed = this.viewedShot;
-    const current = viewed?.id;
-    // The picture's tools live here, beside the session, not under the picture: under
-    // it they took a row of the stage, and on a short window the picture was left a
-    // sliver. Comparing has a bar of its own, on the stage.
-    const comparing = !!(this.compareWith && viewed && this.compareWith !== viewed.id);
+    const current = this.viewedShot?.id;
     const p = this.progress;
     return html`<div class="session-strip">
       <span class="strip-label">This session<b>${this.history.length}</b></span>
@@ -9873,7 +9980,9 @@ export class OppaiImageGen extends LitElement {
         </div>` : nothing}
         ${this.history.map((s) => {
           const url = this.displayURL(s, true);
-          return html`<button class="strip-thumb ${s.id === current ? "on" : ""} ${s.id === this.compareWith ? "cmp" : ""}" role="option"
+          // Its own shape, so the strip shows the picture and not the middle of it.
+          const shape = s.info?.width && s.info.height ? `aspect-ratio:${s.info.width} / ${s.info.height}` : "";
+          return html`<button style=${shape} class="strip-thumb ${s.id === current ? "on" : ""} ${s.id === this.compareWith ? "cmp" : ""}" role="option"
             aria-selected=${s.id === current ? "true" : "false"} title=${`Seed ${s.seed} — Shift-click to compare`}
             @click=${(e: MouseEvent) => this.pickFromStrip(s, e)}>
             ${!url
@@ -9886,7 +9995,6 @@ export class OppaiImageGen extends LitElement {
       </div>
       ${this.history.length ? html`<button class="strip-clear" title="Clear the session off the stage" aria-label="Clear the session" @click=${() => this.clearWorkspace()}>
         <span class="material-symbols-rounded">delete_sweep</span></button>` : nothing}
-      ${viewed && !comparing ? this.renderViewBar(viewed) : nothing}
     </div>`;
   }
 

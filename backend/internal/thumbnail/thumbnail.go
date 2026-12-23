@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -41,7 +42,19 @@ type ffprobeOut struct {
 		Width     int    `json:"width"`
 		Height    int    `json:"height"`
 		Duration  string `json:"duration"`
+		SideData  []struct {
+			Rotation float64 `json:"rotation"`
+		} `json:"side_data_list"`
 	} `json:"streams"`
+}
+
+// shown is the size a stream is played at. A phone held upright records a sideways picture
+// with a quarter turn noted beside it, and every player applies the turn.
+func shown(w, h int, rotation float64) (int, int) {
+	if quarter := int(math.Round(math.Abs(rotation)/90)) % 2; quarter == 1 {
+		return h, w
+	}
+	return w, h
 }
 
 // Probe returns duration + dimensions for the video at path. A best-effort call:
@@ -71,7 +84,13 @@ func Probe(ctx context.Context, path string) (Meta, error) {
 	}
 	for _, s := range parsed.Streams {
 		if s.CodecType == "video" && s.Width > 0 && s.Height > 0 {
-			m.Width, m.Height = s.Width, s.Height
+			rotation := 0.0
+			for _, d := range s.SideData {
+				if d.Rotation != 0 {
+					rotation = d.Rotation
+				}
+			}
+			m.Width, m.Height = shown(s.Width, s.Height, rotation)
 			if m.Duration == 0 {
 				if d, err := strconv.ParseFloat(s.Duration, 64); err == nil {
 					m.Duration = d

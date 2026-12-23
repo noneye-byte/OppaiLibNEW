@@ -14,14 +14,16 @@ import (
 
 // ── 4chan ───────────────────────────────────────────────────────────────────
 
-// A board index: two threads, the second with no subject and no OP upload.
-const fourChanIndexJSON = `{"threads":[
-  {"posts":[
-    {"no":1001,"tim":1600000000001,"ext":".jpg","filename":"op","w":800,"h":600,"sub":"Cool thread","replies":9,"images":4},
-    {"no":1002,"tim":1600000000002,"ext":".jpg","filename":"reply"}
+// A board's catalogue: the pinned rules, then two threads on different pages, the second
+// with no subject and no OP upload.
+const fourChanCatalogJSON = `[
+  {"page":1,"threads":[
+    {"no":9,"sticky":1,"closed":1,"sub":"Read the rules","com":"Please","replies":0,"images":0},
+    {"no":1001,"tim":1600000000001,"ext":".jpg","filename":"op","w":800,"h":600,"sub":"Cool thread","com":"first line<br><span class=\"quote\">&gt;second</span>","replies":9,"images":4,"time":1600000000,"last_modified":1600009000,
+     "last_replies":[{"no":1002,"tim":1600000000002,"ext":".jpg","filename":"reply"}]}
   ]},
-  {"posts":[{"no":2001,"com":"text OP, <b>no</b> file","replies":2,"images":2}]}
-]}`
+  {"page":2,"threads":[{"no":2001,"com":"text OP, <b>no</b> file","replies":2,"images":2}]}
+]`
 
 // One thread: a video post, an image post, and a text-only post that must be skipped
 // when browsing *files* — but which is still a post, so it is part of the conversation.
@@ -37,8 +39,8 @@ func newFourChanStub(t *testing.T) (*FourChan, *httptest.Server) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/gif/1.json":
-			_, _ = w.Write([]byte(fourChanIndexJSON))
+		case "/gif/catalog.json":
+			_, _ = w.Write([]byte(fourChanCatalogJSON))
 		case "/gif/thread/1001.json":
 			_, _ = w.Write([]byte(fourChanThreadJSON))
 		default:
@@ -76,8 +78,8 @@ func TestFourChanBrowseListsThreads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Browse: %v", err)
 	}
-	if len(got.Items) != 2 {
-		t.Fatalf("items = %d, want 2 — one tile per thread, not per file", len(got.Items))
+	if len(got.Items) != 3 {
+		t.Fatalf("items = %d, want 3 — one tile per thread, not per file", len(got.Items))
 	}
 
 	th := got.Items[0]
@@ -263,7 +265,7 @@ func TestFourChanRejectsBadThreadFeed(t *testing.T) {
 	}
 }
 
-func TestFourChanPaginates(t *testing.T) {
+func TestABoardArrivesWholeWithItsRulesLast(t *testing.T) {
 	f, srv := newFourChanStub(t)
 	defer srv.Close()
 
@@ -271,26 +273,29 @@ func TestFourChanPaginates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Browse: %v", err)
 	}
-	if got.Cursor != "2" {
-		t.Errorf("cursor = %q, want 2", got.Cursor)
+	if got.Cursor != "" {
+		t.Errorf("cursor = %q, want none: every thread is already here", got.Cursor)
+	}
+	if last := got.Items[len(got.Items)-1]; last.Title != "Read the rules" {
+		t.Errorf("last item = %q, want the sticky", last.Title)
+	}
+	th := got.Items[0]
+	if th.Text != "first line\n>second" || th.Replies != 9 || th.Posted != 1600000000 || th.Active != 1600009000 {
+		t.Errorf("thread = %+v, want its opening post, replies and times", th)
 	}
 }
 
-// The API only serves pages 1–10, so the cursor must stop rather than walk off.
-func TestFourChanStopsAtLastPage(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"threads":[]}`))
-	}))
+// A phone that was mid-scroll when the server was updated still asks for page two.
+func TestAnOldPageCursorGetsNothingMoreRatherThanTheBoardAgain(t *testing.T) {
+	f, srv := newFourChanStub(t)
 	defer srv.Close()
-	f := NewFourChan(srv.Client())
-	f.apiHost = srv.URL
 
-	got, err := f.Browse(context.Background(), BrowseParams{Feed: "gif", Cursor: "10"})
+	got, err := f.Browse(context.Background(), BrowseParams{Feed: "gif", Cursor: "2"})
 	if err != nil {
 		t.Fatalf("Browse: %v", err)
 	}
-	if got.Cursor != "" {
-		t.Errorf("cursor at last page = %q, want empty", got.Cursor)
+	if len(got.Items) != 0 || got.Cursor != "" {
+		t.Errorf("got %d items and cursor %q, want neither", len(got.Items), got.Cursor)
 	}
 }
 
@@ -306,10 +311,10 @@ func TestFourChanReadsABodyBiggerThanTheBuffer(t *testing.T) {
 	var threads []string
 	for i := range 4000 {
 		threads = append(threads, fmt.Sprintf(
-			`{"posts":[{"no":%d,"tim":%d,"ext":".jpg","filename":"pic%d","sub":"thread %d","images":3}]}`,
+			`{"no":%d,"tim":%d,"ext":".jpg","filename":"pic%d","sub":"thread %d","images":3}`,
 			i+1, 1600000000000+i, i, i))
 	}
-	body := `{"threads":[` + strings.Join(threads, ",") + `]}`
+	body := `[{"page":1,"threads":[` + strings.Join(threads, ",") + `]}]`
 	if len(body) < 256<<10 {
 		t.Fatalf("stub body is only %d bytes — too small to outrun the transport buffer", len(body))
 	}
@@ -416,7 +421,7 @@ func TestRule34AuthenticatedAPIReturnsDirectMedia(t *testing.T) {
 func TestFourChanDefaultsToFirstBoard(t *testing.T) {
 	f, srv := newFourChanStub(t)
 	defer srv.Close()
-	// The stub only serves /gif/1.json, which is the first board — so a successful
+	// The stub only serves /gif/catalog.json, which is the first board — so a successful
 	// browse is itself the assertion that the default was used.
 	if _, err := f.Browse(context.Background(), BrowseParams{}); err != nil {
 		t.Fatalf("browsing with no feed should fall back to the first board: %v", err)
@@ -754,7 +759,7 @@ func TestFourChanBrowseSendsReferer(t *testing.T) {
 		gotReferer = r.Header.Get("Referer")
 		gotUA = r.Header.Get("User-Agent")
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(fourChanIndexJSON))
+		_, _ = w.Write([]byte(fourChanCatalogJSON))
 	}))
 	defer srv.Close()
 	f := NewFourChan(srv.Client())

@@ -1,4 +1,5 @@
-// The picture wall: rows of one height each, every picture at its own shape.
+// The picture wall: a collage, every picture whole and at its own shape. Rows of one
+// height each, and between them blocks where one picture stands as tall as two rows.
 //
 // Worked out here rather than left to a flex-wrap because a wrap cannot be asked where
 // its rows end. The home wall hangs other rows between complete ones (what she
@@ -14,15 +15,36 @@ export const WALL_GAP = 4;
 /** A picture's shape, by kind, for an item whose size the server does not know. */
 const KIND_RATIO: Record<string, number> = { image: 0.8, gif: 1, video: 16 / 9, game: 4 / 3, comic: 2 / 3 };
 
-/** The widest and tallest a tile may be. A panorama at its own shape is a ribbon and a
- *  webtoon page a sliver, so past these the picture is cropped instead. */
-const MIN_RATIO = 0.56;
-const MAX_RATIO = 2.2;
+/** The widest and tallest a tile may be, set where a tile stops being something to press.
+ *  Past them the whole picture is still shown, inside a tile of this shape (see `boxed`):
+ *  these used to be close to square and to crop, which cut the sides off every panorama. */
+const MIN_RATIO = 0.3;
+const MAX_RATIO = 6;
 
-export function tileRatio(m: { kind: string; width?: number; height?: number }): number {
+type Shaped = { kind: string; width?: number; height?: number };
+
+/** `seen` is the shape of the picture the tile was actually given, once it has loaded. It
+ *  wins: a size recorded before a phone's quarter turn was read is on its side. */
+export function tileRatio(m: Shaped, seen = 0): number {
+  return Math.min(MAX_RATIO, Math.max(MIN_RATIO, trueRatio(m, seen)));
+}
+
+/** Whether a picture is too long or too tall for its tile, and is shown inside it. */
+export function boxed(m: Shaped, seen = 0): boolean {
+  const ratio = trueRatio(m, seen);
+  return ratio < MIN_RATIO || ratio > MAX_RATIO;
+}
+
+/** Whether a picture that has just arrived is a different shape from the tile it was given,
+ *  by more than the rounding of a thumbnail's last pixel. */
+export function shapeDiffers(m: Shaped, seen: number, arrived: number): boolean {
+  return arrived > 0 && Math.abs(arrived / trueRatio(m, seen) - 1) > 0.02;
+}
+
+function trueRatio(m: Shaped, seen: number): number {
+  if (seen > 0) return seen;
   const own = m.width && m.height ? m.width / m.height : 0;
-  const ratio = own > 0 ? own : KIND_RATIO[m.kind] ?? 1;
-  return Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio));
+  return own > 0 ? own : KIND_RATIO[m.kind] ?? 1;
 }
 
 /** How tall a row aims to be, per tile size. A phone asks for shorter rows, which is
@@ -41,23 +63,99 @@ export interface WallRow {
   /** Whether the row reaches the right edge. Only the last one may not, and its tiles
    *  keep their own widths rather than being stretched across the space left over. */
   full: boolean;
+  /** Set when this is a block rather than a row: the first item stands the whole height,
+   *  and the rest are in two rows beside it. */
+  block?: WallBlock;
+}
+
+export interface WallBlock {
+  /** Which side the tall picture is on. They alternate down the wall. */
+  side: "left" | "right";
+  heroWidth: number;
+  /** The width of the two rows beside it. */
+  besideWidth: number;
+  /** The first item of the lower row; the upper one runs from start + 1 to here. */
+  split: number;
+  topHeight: number;
+  bottomHeight: number;
+}
+
+/** The most pictures either row of a block may hold. */
+const BLOCK_ROW_MAX = 5;
+/** How far along the wall the choice of a block can look, the tall picture included. */
+export const BLOCK_REACH = 1 + 2 * BLOCK_ROW_MAX;
+
+/**
+ * Finds a block starting at `start`: one picture beside two rows of the ones after it,
+ * all of them whole.
+ *
+ * The three heights and two widths are not free. The tall picture is as high as the two
+ * rows and the gap, both rows are as wide as each other, and everything together is as
+ * wide as the wall, which leaves one answer for any way of dealing the pictures out. So
+ * the ways are tried, and the one whose rows come nearest the usual height is taken; none
+ * at all if every one of them would be a strip or a poster.
+ */
+function blockAt(
+  ratios: readonly number[], start: number, width: number, target: number, gap: number, side: "left" | "right",
+): WallRow | null {
+  const hero = ratios[start];
+  if (hero < 0.5 || hero > 1.8) return null;
+  let best: { row: WallRow; off: number } | null = null;
+  let topSum = 0;
+  for (let a = 1; a <= BLOCK_ROW_MAX && start + 1 + a < ratios.length; a++) {
+    topSum += ratios[start + a];
+    let bottomSum = 0;
+    for (let b = 1; b <= BLOCK_ROW_MAX && start + a + b < ratios.length; b++) {
+      bottomSum += ratios[start + a + b];
+      const k = 1 / topSum + 1 / bottomSum;
+      const height = (gap + (width - gap) * k - (gap * (a - 1)) / topSum - (gap * (b - 1)) / bottomSum) / (1 + hero * k);
+      const heroWidth = height * hero;
+      const besideWidth = width - gap - heroWidth;
+      if (besideWidth <= 0 || heroWidth > width * 0.68) continue;
+      const topHeight = (besideWidth - gap * (a - 1)) / topSum;
+      const bottomHeight = (besideWidth - gap * (b - 1)) / bottomSum;
+      if (Math.min(topHeight, bottomHeight) < target * 0.62 || Math.max(topHeight, bottomHeight) > target * 1.45) continue;
+      const off = Math.abs(topHeight - target) + Math.abs(bottomHeight - target);
+      if (best && best.off <= off) continue;
+      best = {
+        off,
+        row: {
+          start, end: start + 1 + a + b, height, full: true,
+          block: { side, heroWidth, besideWidth, split: start + 1 + a, topHeight, bottomHeight },
+        },
+      };
+    }
+  }
+  return best?.row ?? null;
 }
 
 /**
- * Cuts a run of pictures into rows.
+ * Cuts a run of pictures into rows, with a block after every plain one.
  *
- * Greedy, and deliberately so: a row depends only on what came before it, so when the
- * next page of the library arrives every row already on screen keeps its pictures and
- * only the unfinished last one changes. A cleverer balance would move pictures under
- * the reader's eye.
+ * Greedy, and deliberately so: a row depends only on what came before it and a block on
+ * at most the next few pictures, so when the next page of the library arrives everything
+ * already on screen keeps its place and only the foot of the wall changes. A cleverer
+ * balance would move pictures under the reader's eye.
  */
 export function layoutWall(ratios: readonly number[], width: number, target: number, gap = WALL_GAP): WallRow[] {
   const rows: WallRow[] = [];
   if (width <= 0) return rows;
   let start = 0;
   let sum = 0;
+  let side: "left" | "right" = "left";
   const heightOf = (ratioSum: number, count: number) => (width - gap * (count - 1)) / ratioSum;
   for (let i = 0; i < ratios.length; i++) {
+    // At the start of a row, and the last thing hung was not a block.
+    if (i === start && !rows[rows.length - 1]?.block) {
+      const block = blockAt(ratios, i, width, target, gap, side);
+      if (block) {
+        rows.push(block);
+        side = side === "left" ? "right" : "left";
+        start = block.end;
+        i = start - 1;
+        continue;
+      }
+    }
     const count = i - start + 1;
     const withThis = heightOf(sum + ratios[i], count);
     if (withThis > target) {

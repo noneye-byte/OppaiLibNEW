@@ -1966,6 +1966,12 @@ data class SourceItem(
     val width: Int = 0,
     val height: Int = 0,
     val tags: List<String> = emptyList(),
+    /** How a thread opens, how many posts have answered it, and when it was started and last
+     *  posted in (unix seconds). Only a 4chan board's threads carry these. */
+    val text: String = "",
+    val replies: Int = 0,
+    val posted: Long = 0,
+    val active: Long = 0,
 ) {
     val isContainer: Boolean get() = feedId.isNotEmpty()
 

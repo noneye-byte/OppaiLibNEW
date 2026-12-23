@@ -4,7 +4,6 @@ account_circle
 add
 add_circle
 add_comment
-add_link
 add_photo_alternate
 add_reaction
 android
@@ -83,6 +82,7 @@ delete
 delete_sweep
 deployed_code
 description
+desk
 detector
 diamond
 directions_walk
@@ -258,6 +258,8 @@ settings
 shift
 shop
 shuffle
+skip_next
+skip_previous
 sliders
 smart_toy
 sort
@@ -269,6 +271,7 @@ star
 star_outline
 stars
 start
+step
 steps
 sticker
 stop
@@ -299,6 +302,8 @@ update
 upload
 upload_file
 videocam
+view_carousel
+view_day
 visibility
 visibility_off
 volume_off

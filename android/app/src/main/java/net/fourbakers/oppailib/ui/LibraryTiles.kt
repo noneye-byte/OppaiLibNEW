@@ -30,6 +30,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -92,8 +97,18 @@ internal fun MediaTile(
     /** Whether the title is on it; left alone, only the kinds that have a name worth reading. */
     showTitle: Boolean = m.kind == "game" || m.kind == "comic",
     progress: Float? = null,
+    /** Shown whole inside the tile, for a shape no tile can be. */
+    whole: Boolean = false,
+    /** How wide it is drawn, in dp, when the caller knows: past a thumbnail's own width a
+     *  photo is read at full size, or the biggest pictures on the wall are the soft ones. */
+    across: Float = 0f,
+    /** Told the shape of the picture that arrived. */
+    onShape: ((Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val full = m.kind == "image" && m.size < (12L shl 20) && across * LocalDensity.current.density > 800f
+    // A photo in a format this phone cannot draw still has its thumbnail.
+    var plain by remember(m.id) { mutableStateOf(false) }
     val hidden = veiled(m.tags)
     Box(
         modifier.then(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier).clip(RoundedCornerShape(4.dp))
@@ -106,10 +121,15 @@ internal fun MediaTile(
             Icon(iconFor(m.kind), contentDescription = m.kind, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f), modifier = Modifier.size(40.dp))
         }
         AsyncImage(
-            model = ImageRequest.Builder(context).data(repo.thumbUrl(m.id)).crossfade(true).build(),
+            model = ImageRequest.Builder(context).data(if (full && !plain) repo.streamUrl(m.id) else repo.thumbUrl(m.id)).crossfade(true).build(),
             imageLoader = repo.imageLoader,
             contentDescription = m.title,
-            contentScale = ContentScale.Crop,
+            contentScale = if (whole) ContentScale.Fit else ContentScale.Crop,
+            onSuccess = { s ->
+                val d = s.result.drawable
+                if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) onShape?.invoke(d.intrinsicWidth.toFloat() / d.intrinsicHeight)
+            },
+            onError = { plain = true },
             modifier = Modifier.fillMaxSize().veil(hidden),
         )
         VeilMark(hidden)

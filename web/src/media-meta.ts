@@ -171,6 +171,22 @@ export function saveComicFit(fit: ComicFit): void {
   }
 }
 
+/** Every page down one long scroll, or one at a time with a press between them. */
+export type ComicLayout = "scroll" | "single";
+const LAYOUT_KEY = "oppai_comic_layout";
+
+export function loadComicLayout(): ComicLayout {
+  return localStorage.getItem(LAYOUT_KEY) === "single" ? "single" : "scroll";
+}
+
+export function saveComicLayout(layout: ComicLayout): void {
+  try {
+    localStorage.setItem(LAYOUT_KEY, layout);
+  } catch {
+    /* ignore */
+  }
+}
+
 function readPositions(): Record<string, number> {
   try {
     const raw = localStorage.getItem(POS_KEY);

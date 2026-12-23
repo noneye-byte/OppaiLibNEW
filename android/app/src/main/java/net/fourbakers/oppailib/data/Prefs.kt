@@ -202,6 +202,17 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_COMIC_RTL, false)
         set(v) = sp.edit().putBoolean(KEY_COMIC_RTL, v).apply()
 
+    /** Every page of a comic in one scroll, rather than turned one at a time. */
+    var comicRunning: Boolean
+        get() = sp.getBoolean(KEY_COMIC_RUNNING, true)
+        set(v) = sp.edit().putBoolean(KEY_COMIC_RUNNING, v).apply()
+
+    /** Whether the viewer shows what comes next over its controls. Off until asked for: the
+     *  strip was most of the height of the bar, and swiping up already goes to the next. */
+    var viewerUpNext: Boolean
+        get() = sp.getBoolean(KEY_VIEWER_UP_NEXT, false)
+        set(v) = sp.edit().putBoolean(KEY_VIEWER_UP_NEXT, v).apply()
+
     /** Last page read in a comic, 1-based, so reopening it resumes where you left off. */
     fun comicPage(id: Long): Int = sp.getInt("$KEY_COMIC_PAGE$id", 1)
 
@@ -382,6 +393,8 @@ class Prefs(context: Context) {
         private const val KEY_REAUTH_USER = "reauth_username"
         private const val KEY_REAUTH_PASSWORD = "reauth_password"
         private const val KEY_COMIC_RTL = "comic_rtl"
+        private const val KEY_COMIC_RUNNING = "comic_running"
+        private const val KEY_VIEWER_UP_NEXT = "viewer_up_next"
         private const val KEY_COMIC_PAGE = "comic_page_"
         private const val KEY_VIDEO_FIT = "video_fit"
         private const val KEY_VIDEO_AUTOPLAY = "video_autoplay"

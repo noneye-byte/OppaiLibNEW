@@ -5,14 +5,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,18 +17,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -60,10 +53,9 @@ data class StripItem(
  * current tile is in view — otherwise swiping the feed would silently leave the strip
  * pointing somewhere else.
  *
- * It keeps a hand's width clear beneath itself. The transport controls sit directly
- * under it, and the scrubber is the one thing in the chrome you have to hit precisely:
- * with the tiles butted up against it, reaching for the seek bar meant reaching across
- * the carousel.
+ * Small, and without the titles under it: it is something to glance along and jump from,
+ * and with a heading, a line of words and a gap beneath it was taller than the player's
+ * own controls. The titles are still read out.
  */
 @Composable
 fun UpNextStrip(
@@ -77,7 +69,7 @@ fun UpNextStrip(
      * from under a thumb that's still browsing it.
      */
     onBrowsing: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+    modifier: Modifier = Modifier,
 ) {
     if (items.size < 2) return
     val context = LocalContext.current
@@ -94,67 +86,30 @@ fun UpNextStrip(
         }
     }
 
-    Column(modifier.fillMaxWidth()) {
-        Text(
-            "Videos",
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
-        )
-        LazyRow(
-            state = row,
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            itemsIndexed(items, key = { _, it -> it.key }) { index, item ->
-                val here = index == current
-                Column(Modifier.width(112.dp)) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(70.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(LocalContentColor.current.copy(alpha = 0.15f))
-                            .then(
-                                if (here) {
-                                    Modifier.border(
-                                        2.dp,
-                                        LocalContentColor.current,
-                                        RoundedCornerShape(8.dp),
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .clickable { onPick(index) },
-                    ) {
-                        if (item.thumbUrl.isNotEmpty()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(item.thumbUrl).crossfade(true).build(),
-                                imageLoader = repo.imageLoader,
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        if (item.isVideo) {
-                            Icon(
-                                Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.align(Alignment.Center).size(28.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        item.title,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (here) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
-                }
+    LazyRow(
+        state = row,
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        itemsIndexed(items, key = { _, it -> it.key }) { index, item ->
+            val here = index == current
+            Box(
+                Modifier.size(width = 78.dp, height = 46.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(LocalContentColor.current.copy(alpha = 0.15f))
+                    .then(if (here) Modifier.border(3.dp, LocalContentColor.current, RoundedCornerShape(8.dp)) else Modifier)
+                    .semantics { selected = here }
+                    .clickable(onClickLabel = "Play") { onPick(index) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (item.thumbUrl.isNotEmpty()) AsyncImage(
+                    model = ImageRequest.Builder(context).data(item.thumbUrl).crossfade(true).build(),
+                    imageLoader = repo.imageLoader,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    // Inside its ring rather than under it.
+                    modifier = Modifier.fillMaxSize().padding(if (here) 3.dp else 0.dp).clip(RoundedCornerShape(if (here) 5.dp else 8.dp)),
+                ) else Icon(Icons.Filled.PlayArrow, contentDescription = item.title, modifier = Modifier.size(22.dp))
             }
         }
     }

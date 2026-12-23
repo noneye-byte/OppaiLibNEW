@@ -76,6 +76,13 @@ func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 // as video posters or comic indexing. Keeping these together prevents a new
 // importer from accidentally creating permanently untagged media.
 func (s *Server) processIngestAsync(id int64, blobPath, kind string, size int64, knownDur float64) {
+	// Not in the background: it reads one header, and the client asks for the list the
+	// moment this returns, to hang the picture at the shape recorded here.
+	if kind == "image" || kind == "gif" {
+		if err := s.measureMedia(context.Background(), id, blobPath, size); err != nil {
+			s.log.Debug("media: not measured", "media", id, "err", err)
+		}
+	}
 	s.ai.TagMediaAsync(id, blobPath, kind)
 	// Described after tagging when the tagger runs, now when it will not.
 	s.ingestDescribe(id)
@@ -146,6 +153,12 @@ func (s *Server) generateImageThumb(ctx context.Context, id int64, blobPath stri
 	}
 	if copyErr != nil {
 		return copyErr
+	}
+
+	// For what Go cannot read the header of, an AVIF above all. A no-op on a picture
+	// already measured.
+	if meta, err := thumbnail.Probe(ctx, tmpPath); err == nil {
+		_ = s.db.UpdateMediaDimensions(ctx, id, meta.Width, meta.Height)
 	}
 
 	jpeg, err := thumbnail.Image(ctx, tmpPath, 640)

@@ -615,6 +615,16 @@ nothing generated is compiled or executed. Saving validates the id (it becomes a
 filename), the scheme, and refuses a bare `*` in `hosts`, since that list is the
 streaming proxy's allowlist.
 
+### What a 4chan board says about its threads
+
+`GET /api/sources/4chan/browse?feed=wg` answers with the whole board at once, from the
+site's own catalogue: no `cursor`, and pinned threads last. Each item is a thread and says,
+beside its picture, `text` (how it opens, up to 400 characters), `replies`, `count` (its
+files), and `posted` and `active` (when it was started and last posted in, unix seconds).
+All of them are left out where they are empty, and other sources do not send them. Its
+`feedId` browses the thread's files, and `GET /api/sources/4chan/item/{threadId}/comments` has its
+posts.
+
 ### Streaming remote media
 
 `GET /api/sources/stream?url=…` proxies one file from a source's host, forwarding

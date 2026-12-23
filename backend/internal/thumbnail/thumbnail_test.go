@@ -174,3 +174,14 @@ func TestScenesDetectsHardCut(t *testing.T) {
 		t.Errorf("cuts = %v, expected one near 1.0s", cuts)
 	}
 }
+
+func TestAClipFilmedUprightIsMeasuredUpright(t *testing.T) {
+	for _, c := range []struct {
+		rotation float64
+		w, h     int
+	}{{0, 1920, 1080}, {-90, 1080, 1920}, {90, 1080, 1920}, {270, 1080, 1920}, {180, 1920, 1080}} {
+		if w, h := shown(1920, 1080, c.rotation); w != c.w || h != c.h {
+			t.Errorf("turned %v: %dx%d, want %dx%d", c.rotation, w, h, c.w, c.h)
+		}
+	}
+}

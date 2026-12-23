@@ -3,7 +3,8 @@ package net.fourbakers.oppailib.ui
 import net.fourbakers.oppailib.data.Media
 
 /*
- * The picture wall: rows of one height each, every picture at its own shape. The web's
+ * The picture wall: a collage, every picture whole and at its own shape. Rows of one height
+ * each, and between them blocks where one picture stands as tall as two rows. The web's
  * wall.ts, worked out the same way so the two apps hang the same pictures alike.
  *
  * It replaced a grid of equal squares-ish, which cropped every picture to one shape and
@@ -16,25 +17,40 @@ internal const val WALL_GAP = 4f
 /** How many of the wall's own pictures hang between one shelf and the next. */
 private const val SHELF_EVERY = 14
 
-/** The widest and tallest a tile may be. A panorama at its own shape is a ribbon and a
- *  webtoon page a sliver, so past these the picture is cropped instead. */
-private const val MIN_RATIO = 0.56f
-private const val MAX_RATIO = 2.2f
+/** The widest and tallest a tile may be, set where a tile stops being something to press.
+ *  Past them the whole picture is still shown, inside a tile of this shape (see [boxed]):
+ *  these used to be close to square and to crop, which cut the sides off every panorama. */
+private const val MIN_RATIO = 0.3f
+private const val MAX_RATIO = 6f
 
-/** A picture's shape, by its own size or, when the server does not know it, its kind's. */
-internal fun tileRatio(kind: String, width: Int?, height: Int?): Float {
+/** A tile's shape: the picture's own size or, when the server does not know it, its kind's.
+ *  [seen] is the shape of the picture the tile was actually given, once it has loaded, and
+ *  it wins: a size recorded before a phone's quarter turn was read is on its side. */
+internal fun tileRatio(kind: String, width: Int?, height: Int?, seen: Float = 0f): Float =
+    trueRatio(kind, width, height, seen).coerceIn(MIN_RATIO, MAX_RATIO)
+
+/** Whether a picture is too long or too tall for its tile, and is shown inside it. */
+internal fun boxed(m: Media, seen: Float = 0f): Boolean =
+    trueRatio(m.kind, m.width, m.height, seen).let { it < MIN_RATIO || it > MAX_RATIO }
+
+/** Whether a picture that has just arrived is a different shape from the tile it was given,
+ *  by more than the rounding of a thumbnail's last pixel. */
+internal fun shapeDiffers(m: Media, seen: Float, arrived: Float): Boolean =
+    arrived > 0f && kotlin.math.abs(arrived / trueRatio(m.kind, m.width, m.height, seen) - 1f) > 0.02f
+
+private fun trueRatio(kind: String, width: Int?, height: Int?, seen: Float): Float {
+    if (seen > 0f) return seen
     val own = if ((width ?: 0) > 0 && (height ?: 0) > 0) width!!.toFloat() / height!! else 0f
-    val ratio = if (own > 0f) own else when (kind) {
+    return if (own > 0f) own else when (kind) {
         "image" -> 0.8f
         "video" -> 16f / 9f
         "game" -> 4f / 3f
         "comic" -> 2f / 3f
         else -> 1f
     }
-    return ratio.coerceIn(MIN_RATIO, MAX_RATIO)
 }
 
-internal fun tileRatio(m: Media): Float = tileRatio(m.kind, m.width, m.height)
+internal fun tileRatio(m: Media, seen: Float = 0f): Float = tileRatio(m.kind, m.width, m.height, seen)
 
 /** How tall a row aims to be, per tile size. A phone asks for shorter rows, which is what
  *  puts two or three pictures across it rather than one. */
@@ -47,16 +63,74 @@ internal fun rowTarget(density: String, width: Float): Float = when (density) {
 /**
  * One row: the items from [start] up to but not including [end], [height] tall. Only the
  * last row may not be [full], and its tiles keep their own widths rather than being
- * stretched across the space left over.
+ * stretched across the space left over. With a [block] the first item stands the whole
+ * height and the rest are in two rows beside it.
  */
-internal data class WallRow(val start: Int, val end: Int, val height: Float, val full: Boolean)
+internal data class WallRow(val start: Int, val end: Int, val height: Float, val full: Boolean, val block: WallBlock? = null)
+
+/** How a block is dealt out: the tall picture [onLeft] or right, and the item the lower of
+ *  the two rows beside it starts at. */
+internal data class WallBlock(
+    val onLeft: Boolean,
+    val heroWidth: Float,
+    val besideWidth: Float,
+    val split: Int,
+    val topHeight: Float,
+    val bottomHeight: Float,
+)
+
+/** The most pictures either row of a block may hold. */
+private const val BLOCK_ROW_MAX = 5
 
 /**
- * Cuts a run of pictures into rows.
+ * Finds a block starting at [start]: one picture beside two rows of the ones after it, all
+ * of them whole.
  *
- * Greedy, and deliberately so: a row depends only on what came before it, so when the next
- * page of the library arrives every row already on screen keeps its pictures and only the
- * unfinished last one changes.
+ * The three heights and two widths are not free. The tall picture is as high as the two
+ * rows and the gap, both rows are as wide as each other, and everything together is as wide
+ * as the wall, which leaves one answer for any way of dealing the pictures out. So the ways
+ * are tried, and the one whose rows come nearest the usual height is taken; none at all if
+ * every one of them would be a strip or a poster.
+ */
+private fun blockAt(ratios: List<Float>, start: Int, width: Float, target: Float, gap: Float, onLeft: Boolean): WallRow? {
+    val hero = ratios[start]
+    if (hero < 0.5f || hero > 1.8f) return null
+    var best: WallRow? = null
+    var bestOff = Float.MAX_VALUE
+    var topSum = 0f
+    var a = 1
+    while (a <= BLOCK_ROW_MAX && start + 1 + a < ratios.size) {
+        topSum += ratios[start + a]
+        var bottomSum = 0f
+        var b = 1
+        while (b <= BLOCK_ROW_MAX && start + a + b < ratios.size) {
+            bottomSum += ratios[start + a + b]
+            val k = 1f / topSum + 1f / bottomSum
+            val height = (gap + (width - gap) * k - (gap * (a - 1)) / topSum - (gap * (b - 1)) / bottomSum) / (1f + hero * k)
+            val heroWidth = height * hero
+            val beside = width - gap - heroWidth
+            val top = (beside - gap * (a - 1)) / topSum
+            val bottom = (beside - gap * (b - 1)) / bottomSum
+            val off = kotlin.math.abs(top - target) + kotlin.math.abs(bottom - target)
+            if (beside > 0f && heroWidth <= width * 0.68f && minOf(top, bottom) >= target * 0.62f &&
+                maxOf(top, bottom) <= target * 1.45f && off < bestOff
+            ) {
+                bestOff = off
+                best = WallRow(start, start + 1 + a + b, height, true, WallBlock(onLeft, heroWidth, beside, start + 1 + a, top, bottom))
+            }
+            b++
+        }
+        a++
+    }
+    return best
+}
+
+/**
+ * Cuts a run of pictures into rows, with a block after every plain one.
+ *
+ * Greedy, and deliberately so: a row depends only on what came before it and a block on at
+ * most the next few pictures, so when the next page of the library arrives everything
+ * already on screen keeps its place and only the foot of the wall changes.
  */
 internal fun layoutWall(ratios: List<Float>, width: Float, target: Float, gap: Float = WALL_GAP): List<WallRow> {
     val rows = ArrayList<WallRow>()
@@ -64,7 +138,20 @@ internal fun layoutWall(ratios: List<Float>, width: Float, target: Float, gap: F
     var start = 0
     var sum = 0f
     fun heightOf(ratioSum: Float, count: Int) = (width - gap * (count - 1)) / ratioSum
-    for (i in ratios.indices) {
+    var onLeft = true
+    var i = -1
+    while (++i < ratios.size) {
+        // At the start of a row, and the last thing hung was not a block.
+        if (i == start && rows.lastOrNull()?.block == null) {
+            val block = blockAt(ratios, i, width, target, gap, onLeft)
+            if (block != null) {
+                rows += block
+                onLeft = !onLeft
+                start = block.end
+                i = start - 1
+                continue
+            }
+        }
         val count = i - start + 1
         val withThis = heightOf(sum + ratios[i], count)
         if (withThis > target) {
