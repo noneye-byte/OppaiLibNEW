@@ -10,7 +10,9 @@ import {
   type LibraryStats,
   type Media,
   type MediaQuery,
+  type MediaProgress,
   type MediaSort,
+  type MonthCount,
   type Bookmark,
   type SourceItem,
   type TagCount,
@@ -27,15 +29,13 @@ import {
 import { libbyReact, type LibbyItemFacts } from "../libby-voice.js";
 import { DEFAULT_LIBBY_PFP, libbyHidden } from "../libby.js";
 import {
-  compactCount, DENSITY_LABEL, DENSITY_MIN, DENSITY_PHONE_COLUMNS, isLibrarySection, loadDensity, loadNavWidth,
-  navIsRail, nextDensity, phoneTabFor, saveDensity, saveNavWidth, type Density, type NavWidth, type PhoneTab,
+  compactCount, DENSITY_LABEL, DENSITY_MIN, DENSITY_PHONE_COLUMNS, dockPlaceFor, isLibrarySection, loadDensity,
+  saveDensity, type Density,
 } from "../shell-prefs.js";
-import { loadLayout } from "../studio-session.js";
+import { layoutWall, railStops, rowTarget, stopAt, tileRatio, WALL_GAP, type RailStop, type WallRow } from "../wall.js";
 import { GO_LINK_PARAMS, readGoLink } from "../deep-link.js";
 import type { SettingsTab } from "./settings.js";
-import { isIncognito } from "../incognito.js";
 import { iconStyles, motionStyles, loadTheme, saveTheme, applyTheme } from "../theme.js";
-import { logoSVG } from "../logo.js";
 import { dismissDownload, downloadTasks, type DownloadTask } from "../downloads.js";
 import { uploads } from "../uploads.js";
 import { withViewTransition } from "../motion.js";
@@ -49,7 +49,6 @@ import {
   swatchFor,
   hasThumbnail,
   statFor,
-  primaryTag,
   loadFavorites,
   saveFavorites,
   isTypingTarget,
@@ -59,6 +58,7 @@ import {
 import { loadRecents, noteOpened, recentlyOpened } from "../recents.js";
 import { newShuffleSeed, suggestionLine } from "../suggested.js";
 import "../context-menu.js";
+import { DOCK_GO, dockStyles, homeMark, type DockPlace } from "./dock.js";
 import { libbyWhere } from "./libby-drawer.js";
 import "./libby-drawer.js";
 
@@ -155,9 +155,26 @@ type CreateMode = "image" | "video";
 // terms the same way, but against the whole collection rather than against whatever
 // the browser had downloaded.
 
-// Main application shell for the OppaiLib Media Server UI: a nav rail, top app
-// bar with search, and a content area that routes between the home dashboard,
-// category/favorites/search grids, and the single-item viewer.
+/** The sorts, in the words the wall's menu uses. None by title: titles are encrypted, so
+ *  the server cannot sort by one. For you and Shuffle are the two that are not facts
+ *  about the files; see media_feed.go. */
+const SORTS: { id: MediaSort; label: string }[] = [
+  { id: "newest", label: "Newest first" },
+  { id: "oldest", label: "Oldest first" },
+  { id: "rating", label: "Highest rated" },
+  { id: "largest", label: "Largest first" },
+  { id: "foryou", label: "For you" },
+  { id: "shuffle", label: "Shuffle" },
+];
+
+/** How many of the wall's own pictures hang between one inserted row and the next. */
+const STRIP_EVERY = 14;
+
+// Main application shell for the OppaiLib Media Server UI: the header's large words, a
+// wall of pictures under them, and one dock along the foot that goes everywhere and
+// searches. It routes between the home wall, the kinds, favourites, collections and
+// searches, the single-item viewer, and the workspaces (Chat, the studios), which bring
+// headers and docks of their own (see dock.ts).
 @customElement("oppai-library")
 export class OppaiLibrary extends LitElement {
   @property({ attribute: false }) user!: User;
@@ -182,14 +199,14 @@ export class OppaiLibrary extends LitElement {
   /** Home's shelves, each a bounded query rather than a slice of everything. */
   @state() private home: {
     resume: Media[];
+    /** How far into each of those you were. */
+    progress: MediaProgress[];
     /** Libby Suggested: what she picked, and the tags that did the most to pick it. */
     suggested: Media[];
     because: string[];
     /** Rediscover: loved a while ago and not opened lately (media_feed.go). */
     rediscover: Media[];
     favorites: Media[];
-    newest: Media[];
-    byKind: Record<Kind, Media[]>;
     /** The latest bookmarked moments across the library. See handlers_bookmarks.go. */
     moments: Bookmark[];
   } | null = null;
@@ -228,6 +245,15 @@ export class OppaiLibrary extends LitElement {
   @state() private viewReady = new Set<ViewKey>();
   /** Cancels the page the query has moved on from. */
   private pageAbort?: AbortController;
+  /** The current query's items by month, for the rail beside the wall. */
+  @state() private months: MonthCount[] = [];
+  /** Where in the query's order the loaded items begin: 0, unless the rail jumped. */
+  @state() private startAt = 0;
+  /** The rail stop the top of the wall is in. */
+  @state() private railOn = "";
+  /** The wall's width, which its rows are worked out from. */
+  @state() private wallWidth = 0;
+  private wallObserver?: ResizeObserver;
   private homeAbort?: AbortController;
   /** Waits for the typing to stop before asking the server. */
   private searchDebounce?: number;
@@ -236,12 +262,6 @@ export class OppaiLibrary extends LitElement {
   @state() private section: Section = "home";
   /** Grid tile size, per device. */
   @state() private density: Density = loadDensity();
-  /** The sidebar width the user chose, or null for the shell's own (see navIsRail). */
-  @state() private navPref: NavWidth | null = loadNavWidth();
-  /** Too narrow for the open sidebar beside a grid. */
-  @state() private narrow = window.matchMedia("(max-width: 1180px)").matches;
-  /** Which of the studio's modes the Create items light; the studio reports its own. */
-  @state() private createMode: CreateMode = loadLayout().mode;
   /** A mode the nav asked the studio for, not yet taken up. See go(). */
   @state() private createRequest: { mode: CreateMode } | null = null;
   /** The phone's More sheet. */
@@ -249,8 +269,6 @@ export class OppaiLibrary extends LitElement {
   /** Where the phone's Library and Create tabs go back to. */
   private lastLibrary: Section = "home";
   private lastCreate: Section = "imagegen";
-  private narrowQuery = window.matchMedia("(max-width: 1180px)");
-  private onNarrow = (e: MediaQueryListEvent) => (this.narrow = e.matches);
   @state() private selectedId: number | null = null;
   /** A library picture handed to the Create screen to be redone. See studioEditable. */
   @state() private editMediaId = 0;
@@ -285,6 +303,7 @@ export class OppaiLibrary extends LitElement {
   static styles = [
     iconStyles,
     motionStyles,
+    dockStyles,
     css`
       :host {
         display: flex;
@@ -295,254 +314,40 @@ export class OppaiLibrary extends LitElement {
         color: var(--oppai-text);
         overflow: hidden;
         position: relative;
-        font-family: "Roboto", system-ui, sans-serif;
-        --side-w: 248px;
+        font-family: var(--oppai-font);
+        --wall-gap: 4px;
       }
       button {
         font-family: inherit;
       }
-      .also-title, .also-sub { display: block; }
       input::placeholder {
         color: var(--oppai-text-muted);
       }
 
-      /* ── The sidebar ────────────────────────────────────────────────────
-         Grouped in the order the app is for: the library first, then the people you
-         talk to, then the studios. Open, it names everything and counts the library;
-         as a rail it is the same list as icons, its group headings drawn as rules so
-         the three groups still read as three. */
-      nav.side {
-        width: var(--side-w);
+      .avatar {
+        width: 34px;
+        height: 34px;
         flex-shrink: 0;
-        height: 100%;
-        box-sizing: border-box;
-        overflow: hidden;
-        background: var(--oppai-nav);
-        border-right: 1px solid var(--oppai-border);
-        display: flex;
-        flex-direction: column;
-        padding: 14px 12px max(12px, env(safe-area-inset-bottom));
-        gap: 12px;
-        transition: width 0.22s var(--oppai-ease-emphasized), padding 0.22s var(--oppai-ease-emphasized);
-      }
-      nav.side.rail {
-        --side-w: 72px;
-        padding-inline: 10px;
-      }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        height: 40px;
-        padding: 0 6px;
-        flex-shrink: 0;
-      }
-      .rail .brand { justify-content: center; padding: 0; }
-      /* The mark, inlined so it takes currentColor and follows the theme. */
-      .logo {
-        width: 32px;
-        height: 32px;
-        padding: 0;
-        border: none;
-        background: none;
-        cursor: pointer;
-        flex-shrink: 0;
-        color: var(--oppai-primary);
-        transition: transform 0.22s var(--oppai-ease-spring), color 0.2s ease;
-      }
-      .logo:hover { transform: scale(1.08); color: var(--oppai-primary-bright); }
-      .logo svg { width: 100%; height: 100%; display: block; }
-      .wordmark {
-        font-size: 17px;
-        font-weight: 700;
-        letter-spacing: -0.01em;
-        white-space: nowrap;
-      }
-      .rail .wordmark { display: none; }
-      .add-btn {
-        height: 44px;
-        flex-shrink: 0;
-        border-radius: 12px;
-        border: none;
+        border-radius: 50%;
         background: var(--oppai-primary);
         color: var(--oppai-on-primary);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        font-size: 14px;
-        font-weight: 600;
-        cursor: pointer;
-        box-shadow: 0 6px 18px color-mix(in srgb, var(--oppai-primary) 20%, transparent);
-        transition: filter 0.15s ease, transform 0.2s var(--oppai-ease-spring);
-      }
-      .add-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
-      .add-btn:active { transform: scale(0.97); }
-      .add-btn .material-symbols-rounded { font-size: 22px; }
-      .rail .add-label { display: none; }
-      .nav-list {
-        flex: 1;
-        min-height: 0;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        scrollbar-width: none;
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-        margin: 2px -4px 0;
-        padding: 0 4px;
-      }
-      .nav-list::-webkit-scrollbar { display: none; }
-      /* None of these may shrink. In a scrolling flex column a child that can shrink
-         does, rather than overflow: the rail crushed Video to a row of dots and lost
-         Sprites off the bottom before anything scrolled. */
-      .nav-group { display: flex; flex-direction: column; gap: 1px; flex-shrink: 0; }
-      .nav-heading {
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: var(--oppai-text-muted);
-        padding: 2px 10px 6px;
-        white-space: nowrap;
-      }
-      .rail .nav-heading {
-        height: 1px;
-        padding: 0;
-        margin: 0 12px 8px;
-        background: var(--oppai-border-strong);
-        color: transparent;
-        overflow: hidden;
-      }
-      .rail .nav-group:first-child .nav-heading { display: none; }
-      .nav-item {
-        position: relative;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        width: 100%;
-        height: 38px;
-        padding: 0 10px;
-        border: none;
-        border-radius: 10px;
-        background: none;
-        color: var(--oppai-text-dim);
-        font-size: 14px;
-        font-weight: 500;
-        text-align: left;
-        cursor: pointer;
-        transition: background 0.15s ease, color 0.15s ease;
-      }
-      .nav-item:hover { background: var(--oppai-nav-hover); color: var(--oppai-text); }
-      .nav-item:active { transform: scale(0.98); }
-      .nav-item.on { background: var(--oppai-selected); color: var(--oppai-text); font-weight: 600; }
-      .nav-item.on::before {
-        content: "";
-        position: absolute;
-        left: -12px;
-        top: 9px;
-        bottom: 9px;
-        width: 3px;
-        border-radius: 0 3px 3px 0;
-        background: var(--oppai-primary);
-      }
-      .rail .nav-item.on::before { left: -10px; }
-      .nav-item .material-symbols-rounded { font-size: 21px; flex-shrink: 0; }
-      .nav-item.on .material-symbols-rounded { color: var(--oppai-primary); }
-      .nav-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .nav-count {
-        font-size: 12px;
-        color: var(--oppai-text-muted);
-        font-variant-numeric: tabular-nums;
-      }
-      .nav-item.on .nav-count { color: inherit; opacity: 0.75; }
-      .nav-avatar {
-        width: 22px;
-        height: 22px;
-        flex-shrink: 0;
-        border-radius: 50%;
-        object-fit: cover;
-        object-position: top;
-        background: var(--oppai-surface-2);
-      }
-      .nav-item.on .nav-avatar { box-shadow: 0 0 0 2px var(--oppai-primary); }
-      .rail .nav-item { justify-content: center; padding: 0; height: 40px; }
-      .rail .nav-label, .rail .nav-count { display: none; }
-
-      .side-foot {
-        flex-shrink: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        padding-top: 10px;
-        border-top: 1px solid var(--oppai-border);
-      }
-      /* What the vault holds, and that it is locked. The lock is the brand promise, so
-         it is said quietly in the one place that is always on screen. */
-      .vault {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 4px 10px;
-        color: var(--oppai-text-muted);
-        font-size: 12px;
-        line-height: 1.35;
-      }
-      .vault .material-symbols-rounded { font-size: 18px; color: var(--oppai-primary); flex-shrink: 0; }
-      .vault strong { display: block; color: var(--oppai-text-dim); font-weight: 600; font-size: 12.5px; }
-      .rail .vault { display: none; }
-      .foot-row { display: flex; align-items: center; gap: 4px; }
-      .rail .foot-row { flex-direction: column; gap: 6px; }
-      .foot-btn {
-        width: 36px;
-        height: 36px;
-        flex-shrink: 0;
-        border-radius: 10px;
-        border: none;
-        background: none;
-        color: var(--oppai-text-dim);
         display: grid;
         place-items: center;
-        cursor: pointer;
-        transition: background 0.15s ease, color 0.15s ease;
-      }
-      .foot-btn:hover { background: var(--oppai-nav-hover); color: var(--oppai-text); }
-      .foot-btn.on { background: var(--oppai-selected); color: var(--oppai-primary-bright); }
-      .foot-btn .material-symbols-rounded { font-size: 20px; }
-      .account {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        height: 40px;
-        padding: 0 6px;
-        border: none;
-        border-radius: 10px;
-        background: none;
-        color: var(--oppai-text);
-        text-align: left;
-        cursor: pointer;
-      }
-      .account:hover { background: var(--oppai-nav-hover); }
-      .avatar {
-        width: 30px;
-        height: 30px;
-        flex-shrink: 0;
-        border-radius: 50%;
-        background: var(--oppai-accent);
-        color: var(--oppai-on-accent);
-        display: grid;
-        place-items: center;
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 700;
       }
       .account-text { min-width: 0; display: grid; }
-      .account-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .account-sub { font-size: 11px; color: var(--oppai-text-muted); }
-      .rail .account { flex: none; width: 40px; padding: 0; justify-content: center; }
-      .rail .account-text { display: none; }
+      .account-name { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .account-sub { font-size: 13px; color: var(--oppai-text-muted); }
+      .search-clear {
+        width: 40px;
+        height: 40px;
+        flex-shrink: 0;
+        border-radius: 10px;
+        background: none;
+        color: var(--oppai-field-dim);
+      }
+      .search-clear:hover { color: var(--oppai-field-ink); }
       .icon-btn {
         border: none;
         display: flex;
@@ -560,118 +365,78 @@ export class OppaiLibrary extends LitElement {
         height: 100%;
         position: relative;
       }
-      /* The top bar is the library's: a title, the search and the grid's tools. The
-         workspaces (Chat, the studios, Settings) bring headers of their own, and a
-         library search box over a conversation was a second header saying nothing. */
+      /* The library's header: the kinds as large words, its other places beside them, and
+         how the wall is ordered. The workspaces (Chat, the studios) bring headers of
+         their own in the same words. */
       header.top {
-        height: 64px;
         flex-shrink: 0;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 14px;
-        padding: 0 28px;
-        border-bottom: 1px solid var(--oppai-border);
+        gap: 4px 16px;
+        padding: 14px 20px 12px;
       }
-      .h-titles { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex-shrink: 1; }
+      header.top .words { flex: 0 1 auto; }
+      .back-word { display: inline-flex; align-items: center; gap: 4px; }
+      .back-word .material-symbols-rounded { font-size: 24px; }
       .h-title {
-        font-size: 20px;
+        font-size: clamp(21px, 1.85vw, 28px);
         font-weight: 600;
-        letter-spacing: -0.01em;
+        letter-spacing: -0.02em;
+        line-height: 44px;
         margin: 0;
+        min-width: 0;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        max-width: 340px;
       }
-      .h-count { font-size: 13px; color: var(--oppai-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-      .back-btn {
-        width: 38px;
-        height: 38px;
-        flex-shrink: 0;
+      header.viewing { flex-wrap: nowrap; }
+      header.viewing .h-title { flex: 1; }
+      .place {
+        height: 40px;
+        padding: 0 8px;
+        border: 0;
         border-radius: 10px;
         background: none;
-        color: var(--oppai-text);
-      }
-      .back-btn:hover { background: var(--oppai-surface); }
-      .searchbox {
-        flex: 1;
-        max-width: 560px;
-        margin: 0 auto;
-        height: 40px;
-        background: var(--oppai-surface);
-        border: 1px solid var(--oppai-border);
-        border-radius: 12px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 0 8px 0 12px;
-        transition: border-color 0.15s ease, background 0.15s ease;
-      }
-      .searchbox:focus-within {
-        border-color: color-mix(in srgb, var(--oppai-primary) 55%, transparent);
-        background: var(--oppai-surface-2);
-      }
-      .searchbox > .material-symbols-rounded { font-size: 20px; color: var(--oppai-text-muted); }
-      .searchbox input {
-        flex: 1;
-        min-width: 0;
-        background: none;
-        border: none;
-        outline: none;
         color: var(--oppai-text);
         font: inherit;
-        font-size: 14px;
+        font-size: 15px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background 0.15s ease;
       }
-      .searchbox input::-webkit-search-cancel-button { display: none; }
-      .searchbox kbd {
-        font: 600 11px ui-monospace, "Cascadia Mono", monospace;
-        color: var(--oppai-text-muted);
-        border: 1px solid var(--oppai-border-strong);
-        border-radius: 5px;
-        padding: 1px 6px;
-      }
-      .searchbox:focus-within kbd { display: none; }
-      .search-clear { background: none; color: var(--oppai-text-dim); width: 28px; height: 28px; border-radius: 8px; }
-      .search-clear:hover { background: var(--oppai-surface); }
+      .place:hover { background: var(--oppai-nav-hover); }
+      .place.on { background: var(--oppai-primary); color: var(--oppai-on-primary); }
+      .place:disabled { opacity: 0.45; cursor: default; background: none; }
+      :is(.place, .tool):focus-visible { outline: 3px solid var(--oppai-primary); outline-offset: 1px; }
+      .places { display: flex; align-items: center; gap: 0; }
       .h-spacer { flex: 1; }
-      .tools { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+      .tools { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
       .tool {
-        height: 36px;
-        padding: 0 12px;
+        height: 40px;
+        padding: 0 8px;
+        border: 0;
         border-radius: 10px;
-        border: 1px solid var(--oppai-border-strong);
         background: none;
         color: var(--oppai-text-dim);
         display: flex;
         align-items: center;
+        justify-content: center;
         gap: 6px;
         font: inherit;
-        font-size: 13px;
+        font-size: 15px;
         font-weight: 500;
+        white-space: nowrap;
         cursor: pointer;
         flex-shrink: 0;
-        transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        transition: background 0.15s ease, color 0.15s ease;
       }
-      .tool:hover { color: var(--oppai-text); background: var(--oppai-surface); }
-      .tool.icon { width: 36px; padding: 0; justify-content: center; }
-      .tool .material-symbols-rounded { font-size: 19px; }
-      .tool.on {
-        background: var(--oppai-selected);
-        color: var(--oppai-primary-bright);
-        border-color: transparent;
-      }
-      .phone-only { display: none !important; }
-      /* The library's places, as a chip row: the phone's answer to the sidebar. */
-      .scope {
-        display: none;
-        gap: 6px;
-        overflow-x: auto;
-        scrollbar-width: none;
-        margin: 0 -14px;
-        padding: 0 14px 2px;
-      }
-      .scope::-webkit-scrollbar { display: none; }
-      .scope .chip { flex-shrink: 0; }
+      .tool:hover { color: var(--oppai-text); background: var(--oppai-nav-hover); }
+      .tool.icon { width: 40px; padding: 0; }
+      .tool .material-symbols-rounded { font-size: 22px; }
+      .tool.on { background: var(--oppai-primary); color: var(--oppai-on-primary); }
+      .tool.who { width: 44px; }
       /* The Filters menu hangs off its button, under the header, so it never pushes
          the grid around while it is open. */
       .filters-wrap { position: relative; flex-shrink: 0; }
@@ -681,10 +446,10 @@ export class OppaiLibrary extends LitElement {
         font-size: 11px; font-weight: 700; display: grid; place-items: center;
       }
       .filters-pop {
-        position: absolute; right: 0; top: 46px; z-index: 30;
-        width: min(340px, calc(100vw - 32px));
+        position: absolute; right: 0; top: 46px; z-index: 40;
+        width: min(360px, calc(100vw - 32px));
         background: var(--oppai-surface-2); color: var(--oppai-text);
-        border: 1px solid var(--oppai-border-strong); border-radius: 16px;
+        border-radius: 16px;
         box-shadow: var(--oppai-shadow-pop);
         padding: 12px 14px 10px;
         animation: fpop .16s var(--oppai-ease-spring, ease-out);
@@ -692,255 +457,191 @@ export class OppaiLibrary extends LitElement {
       @keyframes fpop { from { opacity: 0; transform: translateY(-6px); } }
       @media (prefers-reduced-motion: reduce) { .filters-pop { animation: none; } }
       .frow-label {
-        font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
-        color: var(--oppai-text-muted); margin: 10px 0 6px;
+        font-size: 14px; font-weight: 600;
+        color: var(--oppai-text-muted); margin: 14px 0 6px;
       }
       .frow-label:first-child { margin-top: 0; }
       .frow { display: flex; flex-wrap: wrap; gap: 6px; }
       .fchip {
-        height: 32px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px;
+        height: 36px; padding: 0 12px; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 500;
         display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
-        background: transparent; color: var(--oppai-text-dim);
-        border: 1px solid var(--oppai-border-strong);
+        background: var(--oppai-surface); color: var(--oppai-text-dim);
+        border: 0;
       }
+      .fchip:hover { color: var(--oppai-text); }
       .fchip.on {
-        background: var(--oppai-text); color: var(--oppai-bg); border-color: var(--oppai-text);
+        background: var(--oppai-primary); color: var(--oppai-on-primary);
       }
       .ffoot {
         display: flex; align-items: center; justify-content: space-between;
         margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--oppai-border-strong);
-        font-size: 12px; color: var(--oppai-text-muted);
+        font-size: 14px; color: var(--oppai-text-muted);
       }
       .flink {
         border: none; background: none; color: var(--oppai-primary-bright); font: inherit;
-        font-size: 13px; font-weight: 500; cursor: pointer; padding: 4px 6px;
+        font-size: 14px; font-weight: 600; cursor: pointer; padding: 8px 6px;
       }
       .flink:disabled { color: var(--oppai-text-muted); cursor: default; }
+      /* What is under the header: the screen, and the month rail beside a wall. */
+      .body { flex: 1; min-height: 0; display: flex; }
       main {
         flex: 1;
-        min-height: 0;
+        min-width: 0;
         overflow-y: auto;
-        padding: 24px 28px 64px;
+        padding: 8px 28px var(--oppai-dock-clear);
       }
+      /* A wall runs to the edges; its words keep the header's margin. */
+      main.wall-main { padding: 0 4px var(--oppai-dock-clear); scrollbar-width: thin; }
+      .rail {
+        width: 60px;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        padding: 4px 0 var(--oppai-dock-clear);
+        overflow-y: auto;
+        scrollbar-width: none;
+      }
+      .rail::-webkit-scrollbar { display: none; }
+      .rail button {
+        flex: 0 1 44px;
+        min-height: 28px;
+        padding: 0 9px;
+        border: 0;
+        border-radius: 8px;
+        background: none;
+        color: var(--oppai-text-muted);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .rail button:hover { color: var(--oppai-text); }
+      .rail button.on { flex-basis: 30px; margin: 4px 0; background: var(--oppai-primary); color: var(--oppai-on-primary); font-weight: 700; }
+      .rail button:focus-visible { outline: 3px solid var(--oppai-primary); outline-offset: 1px; }
+      /* The shell's own dock, over the library's screens, Settings and Browse. */
+      .shell-dock {
+        position: absolute;
+        left: 50%;
+        bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px));
+        transform: translateX(-50%);
+        z-index: 25;
+        width: min(920px, calc(100% - 32px));
+      }
+      .shell-dock.short { width: auto; }
       /* Chat and the studios are full-bleed clients, not cards inside the library
          shell: they own their own scrolling regions, so the shell's padding and
          scrollbar would produce a nested-scroller feel and a visible inset frame. */
+      /* An open item owns its foot, so its dock can stick to it. */
+      main.viewing { padding: 0; }
       main.flush {
         padding: 0;
         overflow: hidden;
       }
 
       /* ── Home ───────────────────────────────────────────────────────────
-         The hero is the thing you were in the middle of, shown the way a gallery
-         hangs one picture: the picture itself framed on the right, its own colours
-         blurred out to fill the wall behind it, and what it is on the left. */
-      .hero {
-        position: relative;
-        isolation: isolate;
-        overflow: hidden;
+         One wall. It opens on the thing you were in the middle of, hung large with what
+         comes after it and what she suggests, and then it is everything, newest first,
+         with a row of something else hung between the rows now and then. */
+      .feature { display: flex; flex-wrap: wrap; gap: var(--wall-gap); margin-bottom: var(--wall-gap); }
+      .feature-row { display: flex; gap: var(--wall-gap); flex: 1 0 100%; min-width: 0; }
+      .carry { position: relative; }
+      .carry-over {
+        position: absolute;
+        inset: auto 0 0 0;
+        z-index: 1;
         display: flex;
         align-items: flex-end;
-        justify-content: space-between;
-        gap: 28px;
-        min-height: 300px;
-        padding: 28px 32px;
-        border-radius: var(--oppai-radius-lg);
-        background: var(--oppai-surface);
-        border: 1px solid var(--oppai-border);
-        margin-bottom: 12px;
+        gap: 16px;
+        padding: 90px 24px 22px;
+        color: var(--oppai-on-pic);
+        background: linear-gradient(transparent, var(--oppai-pic-veil));
+        pointer-events: none;
       }
-      .hero-wall {
-        position: absolute;
-        inset: -60px;
-        z-index: -2;
-        width: calc(100% + 120px);
-        height: calc(100% + 120px);
-        object-fit: cover;
-        filter: blur(48px) saturate(1.3);
-        opacity: 0.5;
+      .carry-play {
+        width: 56px;
+        height: 56px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--oppai-on-pic);
+        color: #3D1F17;
       }
-      .hero::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        z-index: -1;
-        background:
-          linear-gradient(90deg, color-mix(in srgb, var(--oppai-bg) 86%, transparent) 0%,
-            color-mix(in srgb, var(--oppai-bg) 50%, transparent) 60%, transparent 100%),
-          linear-gradient(0deg, color-mix(in srgb, var(--oppai-bg) 45%, transparent), transparent 70%);
-      }
-      .hero.veiled .hero-wall { opacity: 0.25; }
-      .hero-body { display: grid; gap: 10px; min-width: 0; max-width: 560px; }
-      .hero-eyebrow {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        color: var(--oppai-primary-bright);
-        font-size: 11.5px;
-        font-weight: 700;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-      }
-      .hero-title {
-        margin: 0;
-        font-size: 34px;
+      .carry-play .material-symbols-rounded { font-size: 30px; }
+      .carry-text { min-width: 0; display: grid; gap: 2px; }
+      .carry-title {
+        font-size: clamp(20px, 1.9vw, 28px);
         font-weight: 700;
         letter-spacing: -0.02em;
-        line-height: 1.1;
-        overflow-wrap: anywhere;
+        line-height: 1.15;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
       }
-      .hero-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-      .hero-tags span {
-        padding: 3px 10px;
-        border-radius: 999px;
-        background: color-mix(in srgb, var(--oppai-text) 9%, transparent);
-        color: var(--oppai-text-dim);
-        font-size: 12px;
-      }
-      .hero-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-      .hero-open, .hero-more {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        height: 42px;
-        padding: 0 20px;
-        border: 1px solid color-mix(in srgb, var(--oppai-text) 22%, transparent);
-        border-radius: 12px;
-        background: color-mix(in srgb, var(--oppai-bg) 30%, transparent);
-        color: var(--oppai-text);
+      .carry-sub { font-size: 15px; }
+      .carry-bar { position: absolute; left: 0; bottom: 0; z-index: 2; height: 5px; background: var(--oppai-on-pic); }
+      /* Her tile is the one that is not a picture, so it is the dock's colour. */
+      .ask {
+        position: relative;
+        overflow: hidden;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 20px 22px;
+        border: 0;
+        background: var(--oppai-dock);
+        color: var(--oppai-dock-ink);
+        font: inherit;
+        text-align: left;
         cursor: pointer;
+      }
+      .ask-line {
+        max-width: 320px;
+        font-size: clamp(17px, 1.55vw, 23px);
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        line-height: 1.22;
+      }
+      .ask-why { display: block; margin-top: 6px; font-size: 14px; font-weight: 500; letter-spacing: 0; }
+      .ask-go { font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+      .ask img { position: absolute; right: -6px; bottom: 0; height: 62%; image-rendering: pixelated; pointer-events: none; }
+      .ask:hover .ask-go { text-decoration-thickness: 2px; }
+      .ask:focus-visible { outline: 3px solid var(--oppai-dock-ink); outline-offset: -6px; }
+
+      /* A row hung between the wall's own: its own heading, scrolled sideways. */
+      .strip { margin: 22px 0 26px; }
+      .strip-head { display: flex; align-items: baseline; gap: 12px; padding: 0 16px 10px; }
+      .strip-title { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -0.015em; white-space: nowrap; }
+      .strip-sub {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--oppai-text-muted);
+        font-size: 14px;
+      }
+      .strip-row { display: flex; gap: var(--wall-gap); overflow-x: auto; scrollbar-width: thin; }
+      .strip-row > * { flex-shrink: 0; }
+      .see-all {
+        margin-left: auto;
+        padding: 6px 4px;
+        background: none;
+        border: none;
+        color: var(--oppai-primary-bright);
         font: inherit;
         font-size: 14px;
         font-weight: 600;
-        backdrop-filter: blur(8px);
-      }
-      .hero-open {
-        background: var(--oppai-primary);
-        border-color: var(--oppai-primary);
-        color: var(--oppai-on-primary);
-      }
-      .hero-open:hover { filter: brightness(1.06); }
-      .hero-more:hover { background: color-mix(in srgb, var(--oppai-text) 10%, transparent); }
-      .hero-open .material-symbols-rounded { font-size: 20px; }
-      .hero-art {
-        flex-shrink: 0;
-        display: grid;
-        place-items: center;
-        height: 244px;
-        max-width: 42%;
-        aspect-ratio: var(--ratio, 0.8);
-        padding: 0;
-        border: 0;
-        border-radius: 14px;
-        overflow: hidden;
-        background: var(--oppai-surface-2);
-        box-shadow: var(--oppai-shadow-pop);
         cursor: pointer;
-        transition: transform 0.3s var(--oppai-ease-emphasized);
-      }
-      .hero-art:hover { transform: translateY(-3px) rotate(-0.4deg); }
-      .hero-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-      .hero-icon { font-size: 52px; color: var(--oppai-text-muted); }
-      .hero.veiled .hero-art img { filter: blur(22px) saturate(.6); transform: scale(1.15); }
-      /* The counts, said as a line rather than four cards: they are facts about the
-         library, not places to go — the two that are places are links. */
-      .vault-strip {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px 22px;
-        padding: 6px 4px 0;
-        margin-bottom: 26px;
-        color: var(--oppai-text-muted);
-        font-size: 13px;
-      }
-      .vs-item {
-        display: inline-flex;
-        align-items: baseline;
-        gap: 5px;
-        padding: 0;
-        border: none;
-        background: none;
-        color: inherit;
-        font: inherit;
-      }
-      button.vs-item { cursor: pointer; }
-      button.vs-item:hover strong { color: var(--oppai-primary-bright); }
-      .vs-item strong { color: var(--oppai-text); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
-      .vs-lock { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
-      .vs-lock .material-symbols-rounded { font-size: 16px; color: var(--oppai-primary); }
-      /* The other two things the app is for, one card each and no bigger than that:
-         the library leads, and these are the doors beside it. */
-      .also {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-        gap: 12px;
-        margin-bottom: 34px;
-      }
-      .also-card {
         display: flex;
         align-items: center;
-        gap: 14px;
-        min-width: 0;
-        min-height: 80px;
-        padding: 14px 16px;
-        border-radius: 16px;
-        background: var(--oppai-surface);
-        border: 1px solid var(--oppai-border);
-        color: inherit;
-        font: inherit;
-        text-align: left;
-      }
-      button.also-card { cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; }
-      button.also-card:hover { background: var(--oppai-surface-2); border-color: var(--oppai-border-strong); }
-      .also-face {
-        width: 50px;
-        height: 50px;
+        gap: 2px;
         flex-shrink: 0;
-        border-radius: 50%;
-        object-fit: cover;
-        object-position: top;
-        background: var(--oppai-surface-2);
-        box-shadow: 0 0 0 2px var(--oppai-surface), 0 0 0 4px color-mix(in srgb, var(--oppai-primary) 65%, transparent);
-      }
-      .also-icon {
-        width: 50px;
-        height: 50px;
-        flex-shrink: 0;
-        border-radius: 14px;
-        display: grid;
-        place-items: center;
-        background: var(--oppai-selected);
-        color: var(--oppai-primary-bright);
-      }
-      .also-icon .material-symbols-rounded { font-size: 26px; }
-      .also-copy { min-width: 0; flex: 1; }
-      .also-title { font-size: 15px; font-weight: 600; }
-      .also-sub { font-size: 12.5px; color: var(--oppai-text-muted); margin-top: 2px; }
-      .also-go { color: var(--oppai-text-muted); }
-      .also-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-      .also-btn {
-        height: 34px;
-        padding: 0 12px;
-        border-radius: 10px;
-        border: 1px solid var(--oppai-border-strong);
-        background: none;
-        color: var(--oppai-text-dim);
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font: inherit;
-        font-size: 13px;
-        font-weight: 500;
-        cursor: pointer;
-      }
-      .also-btn:hover { color: var(--oppai-text); background: var(--oppai-surface-2); }
-      .also-btn .material-symbols-rounded { font-size: 18px; }
-      .greeting {
-        font-size: 13px;
-        font-weight: 500;
-        color: var(--oppai-text-muted);
-        margin: 0 0 10px 4px;
       }
       .empty-home {
         display: grid;
@@ -950,82 +651,21 @@ export class OppaiLibrary extends LitElement {
         text-align: center;
         color: var(--oppai-text-muted);
       }
-      .empty-home h2 { margin: 0; color: var(--oppai-text); font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+      .empty-home h2 { margin: 0; color: var(--oppai-text); font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
       .empty-home .material-symbols-rounded { font-size: 44px; color: var(--oppai-primary); }
-      .empty-home .hero-open { margin-top: 8px; }
-      .row-sub {
-        color: var(--oppai-text-muted);
-        font-size: 12.5px;
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      @media (max-width: 900px) {
-        .hero { flex-direction: column-reverse; align-items: stretch; min-height: 0; padding: 18px; gap: 18px; }
-        .hero-art { height: auto; max-width: none; aspect-ratio: 16 / 10; }
-        .hero-art img { object-position: 50% 25%; }
-        .hero-title { font-size: 26px; }
-      }
-      .row {
-        margin-bottom: 34px;
-      }
-      .row-head {
-        display: flex;
-        align-items: baseline;
-        gap: 10px;
-        margin-bottom: 12px;
-      }
-      .row-title {
-        font-size: 17px;
-        font-weight: 600;
-        letter-spacing: -0.005em;
-        margin: 0;
-        white-space: nowrap;
-      }
-      .row-face {
-        width: 22px;
-        height: 22px;
-        border-radius: 50%;
-        object-fit: cover;
-        object-position: top;
-        align-self: center;
-      }
-      .see-all {
-        margin-left: auto;
-        background: none;
-        border: none;
-        color: var(--oppai-primary-bright);
-        font: inherit;
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        gap: 2px;
-        flex-shrink: 0;
-      }
-      .row-scroll {
-        display: flex;
-        gap: 14px;
-        overflow-x: auto;
-        padding-bottom: 8px;
-        scroll-snap-type: x proximity;
-        scrollbar-width: thin;
-      }
-      .row-scroll > * { scroll-snap-align: start; }
+      .empty-home .btn-filled { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; }
+      .empty-home .btn-filled .material-symbols-rounded { font-size: 20px; color: inherit; }
 
-      /* ── The grid ────────────────────────────────────────────────────── */
-      .grid-bar {
-        display: flex;
-        align-items: flex-start;
-        gap: 12px;
-        margin-bottom: 18px;
-      }
-      .grid-bar .chips { flex: 1; min-width: 0; margin: 0; }
-      .grid-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
-      .grid-tools .sort { margin-left: 0; }
+      /* ── The wall ────────────────────────────────────────────────────── */
+      .wall { display: flex; flex-direction: column; gap: var(--wall-gap); }
+      .wall-row { display: flex; gap: var(--wall-gap); }
+      /* Above a wall: its tag chips, or how many a search found. */
+      .wall-bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 0 16px 12px; }
+      .wall-bar .chips { margin: 0; }
+      .wall-note { font-size: 15px; color: var(--oppai-text-dim); }
+      .wall-note strong { color: var(--oppai-text); font-weight: 600; }
+
+      /* ── The grid, which collections still are: covers of one shape ───── */
       .grid-head {
         display: flex;
         align-items: center;
@@ -1042,29 +682,6 @@ export class OppaiLibrary extends LitElement {
         font-size: 13px;
         color: var(--oppai-text-muted);
       }
-      /* The sort control sits at the far end of the chip row, so the row reads "narrow
-         it down, then order it". */
-      .sort {
-        margin-left: auto;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 13px;
-        flex-shrink: 0;
-      }
-      .sort-label {
-        color: var(--oppai-text-muted);
-      }
-      .sort select {
-        height: 34px;
-        padding: 0 8px;
-        border-radius: 10px;
-        border: 1px solid var(--oppai-border-strong);
-        background: var(--oppai-surface);
-        color: var(--oppai-text);
-        font-family: inherit;
-        font-size: 13px;
-      }
       /* The end of what has loaded. The sentinel is what the observer watches; the
          button behind it is for anyone the observer does not reach. */
       .more-sentinel,
@@ -1079,16 +696,16 @@ export class OppaiLibrary extends LitElement {
         height: 40px;
         padding: 0 20px;
         border-radius: 12px;
-        border: 1px solid var(--oppai-border-strong);
-        background: var(--oppai-surface);
+        border: 0;
+        background: var(--oppai-surface-2);
         color: var(--oppai-text);
         font-family: inherit;
-        font-size: 14px;
+        font-size: 15px;
         font-weight: 600;
         cursor: pointer;
       }
       .more-btn:hover {
-        background: var(--oppai-surface-2);
+        background: var(--oppai-nav-hover);
       }
       .chips {
         display: flex;
@@ -1101,30 +718,29 @@ export class OppaiLibrary extends LitElement {
         margin: 0 0 14px;
       }
       .chip {
-        height: 32px;
+        height: 36px;
         padding: 0 13px;
-        border-radius: 999px;
-        border: 1px solid var(--oppai-border-strong);
-        background: none;
+        border-radius: 10px;
+        border: 0;
+        background: var(--oppai-surface);
         color: var(--oppai-text-dim);
         font: inherit;
-        font-size: 13px;
-        font-weight: 500;
+        font-size: 14px;
+        font-weight: 600;
         cursor: pointer;
         display: flex;
         align-items: center;
         gap: 6px;
         white-space: nowrap;
-        transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        transition: background 0.15s ease, color 0.15s ease;
       }
-      .chip:hover { color: var(--oppai-text); border-color: var(--oppai-text-muted); }
+      .chip:hover { color: var(--oppai-text); background: var(--oppai-nav-hover); }
       .chip .material-symbols-rounded { font-size: 17px; }
       /* A picked chip is inverted rather than tinted: on a wall of thumbnails, a tint is
          one more colour among many, and the inverse is the one thing that stands out. */
       .chip[aria-pressed="true"] {
-        background: var(--oppai-text);
-        color: var(--oppai-bg);
-        border-color: var(--oppai-text);
+        background: var(--oppai-primary);
+        color: var(--oppai-on-primary);
       }
       .grid {
         display: grid;
@@ -1147,7 +763,6 @@ export class OppaiLibrary extends LitElement {
         user-select: none;
         min-width: 0;
       }
-      .row-scroll .tile { flex-shrink: 0; width: 184px; }
       /* A focused tile has to be visible as such, now that one can be reached by
          keyboard. focus-visible rather than focus, so a mouse click does not leave a
          ring behind it. */
@@ -1155,37 +770,35 @@ export class OppaiLibrary extends LitElement {
         outline: none;
       }
       .tile:focus-visible .tile-media {
-        outline: 2px solid var(--oppai-primary);
+        outline: 3px solid var(--oppai-primary);
         outline-offset: 3px;
       }
+      /* On a wall the pictures touch, so the ring goes inside: outside, its neighbours
+         would cover two sides of it. */
+      :is(.wall, .strip, .feature) .tile:focus-visible .tile-media::after {
+        opacity: 1;
+        box-shadow: inset 0 0 0 4px var(--oppai-on-pic), inset 0 0 0 7px #3D1F17;
+      }
+      :is(.wall, .strip, .feature) .tile:focus-visible .tile-media { outline: none; }
       .tile-media {
         position: relative;
         width: 100%;
-        border-radius: var(--oppai-radius-md);
         overflow: hidden;
-        transition: transform 0.28s var(--oppai-ease-emphasized),
-          box-shadow 0.28s var(--oppai-ease-emphasized);
-        will-change: transform;
       }
-      /* A shade along the bottom edge, so the badge reads over a white picture and the
-         heart over a bright one, without darkening the picture at rest. */
+      .grid .tile-media { border-radius: 4px; }
+      :is(.wall, .strip, .feature) .tile-media { height: 100%; }
+      /* A shade along the foot, for the title and the badge to be read on. It comes with
+         the title: at rest the wall is only pictures. */
       .tile-media::after {
         content: "";
         position: absolute;
         inset: 0;
-        background: linear-gradient(180deg, rgba(0, 0, 0, 0.32) 0%, transparent 28%, transparent 70%, rgba(0, 0, 0, 0.38) 100%);
+        background: linear-gradient(180deg, rgba(44, 20, 14, 0.4) 0%, transparent 30%, transparent 55%, var(--oppai-pic-veil) 100%);
         opacity: 0;
         transition: opacity 0.2s ease;
         pointer-events: none;
       }
-      .tile:hover .tile-media::after { opacity: 1; }
-      .tile:hover .tile-media {
-        transform: translateY(-3px);
-        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
-      }
-      .tile:active .tile-media {
-        transform: translateY(-1px) scale(0.99);
-      }
+      .tile:hover .tile-media::after, .tile.named .tile-media::after { opacity: 1; }
       .tile-media img {
         position: absolute;
         inset: 0;
@@ -1194,16 +807,32 @@ export class OppaiLibrary extends LitElement {
         object-fit: cover;
         transition: transform 0.5s var(--oppai-ease-emphasized);
       }
-      .tile:hover .tile-media img {
-        transform: scale(1.04);
+      .tile:hover .tile-media img { transform: scale(1.03); }
+      .tile-name {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        bottom: 9px;
+        z-index: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--oppai-on-pic);
+        font-size: 14px;
+        font-weight: 600;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        pointer-events: none;
       }
+      /* The badge has the corner; a title stops short of it. */
+      .tile-name.badged { right: 84px; }
+      .tile:hover .tile-name, .tile:focus-visible .tile-name, .tile.named .tile-name { opacity: 1; }
       .moment-tile {
         position: relative;
         flex: 0 0 auto;
         width: 232px;
         padding: 0;
         border: 0;
-        border-radius: var(--oppai-radius-md);
         overflow: hidden;
         background: var(--oppai-surface);
         color: inherit;
@@ -1214,7 +843,7 @@ export class OppaiLibrary extends LitElement {
       .moment-tile img { display: block; width: 232px; height: 130px; object-fit: cover; background: #000; }
       .moment-tile.veiled img { filter: blur(22px) saturate(.6); }
       .moment-caption { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; }
-      .moment-caption strong { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--oppai-primary-bright); }
+      .moment-caption strong { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--oppai-primary-bright); }
       .moment-caption span {
         font-size: 12px; color: var(--oppai-text-muted);
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -1249,7 +878,7 @@ export class OppaiLibrary extends LitElement {
         width: 32px;
         height: 32px;
         border-radius: 10px;
-        background: rgba(0, 0, 0, 0.42);
+        background: rgba(44, 20, 14, 0.7);
         border: none;
         display: flex;
         align-items: center;
@@ -1259,7 +888,6 @@ export class OppaiLibrary extends LitElement {
         transform: scale(0.85);
         transition: opacity 0.2s ease, transform 0.2s var(--oppai-ease-spring),
           background 0.2s ease;
-        backdrop-filter: blur(6px);
       }
       .tile:hover .fav-btn,
       .tile:focus-visible .fav-btn,
@@ -1268,7 +896,7 @@ export class OppaiLibrary extends LitElement {
         transform: scale(1);
       }
       .fav-btn:hover {
-        background: rgba(0, 0, 0, 0.62);
+        background: rgba(44, 20, 14, 0.92);
       }
       .fav-btn:active .material-symbols-rounded {
         animation: oppai-pop 0.35s var(--oppai-ease-spring);
@@ -1276,30 +904,29 @@ export class OppaiLibrary extends LitElement {
       .tile-stat {
         position: absolute;
         z-index: 1;
-        bottom: 7px;
-        right: 7px;
-        font-size: 11px;
+        bottom: 8px;
+        right: 8px;
+        font-size: 13px;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
-        color: #fff;
-        background: rgba(0, 0, 0, 0.52);
-        padding: 2px 7px;
+        color: var(--oppai-on-pic);
+        background: var(--oppai-pic-veil);
+        padding: 3px 8px;
         border-radius: 6px;
-        backdrop-filter: blur(6px);
       }
       .tile-meta {
         padding: 8px 2px 0;
       }
       .tile-title {
-        font-size: 13px;
-        font-weight: 500;
+        font-size: 15px;
+        font-weight: 600;
         color: var(--oppai-text);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
       .tile-tag {
-        font-size: 12px;
+        font-size: 13px;
         color: var(--oppai-text-muted);
         margin-top: 1px;
         white-space: nowrap;
@@ -1307,63 +934,7 @@ export class OppaiLibrary extends LitElement {
         text-overflow: ellipsis;
       }
 
-      /* ── The phone's bottom bar and its More sheet ──────────────────────
-         In the column's flow rather than fixed over it, so every screen above it —
-         the chat's composer, the studio's dock — ends where the bar begins without
-         each one having to know how tall it is. */
-      .phone-bar {
-        display: none;
-        flex-shrink: 0;
-        align-items: center;
-        justify-content: space-around;
-        height: calc(64px + env(safe-area-inset-bottom));
-        padding: 0 max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left));
-        background: var(--oppai-nav);
-        border-top: 1px solid var(--oppai-border);
-      }
-      .pb-item {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 3px;
-        padding: 6px 0;
-        border: none;
-        background: none;
-        color: var(--oppai-text-muted);
-        font: inherit;
-        font-size: 11px;
-        font-weight: 500;
-        cursor: pointer;
-      }
-      .pb-pill {
-        width: 54px;
-        height: 30px;
-        border-radius: 15px;
-        display: grid;
-        place-items: center;
-        transition: background 0.2s var(--oppai-ease-emphasized);
-      }
-      .pb-pill .material-symbols-rounded { font-size: 22px; }
-      .pb-pill img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; object-position: top; }
-      .pb-item.on { color: var(--oppai-text); }
-      .pb-item.on .pb-pill { background: var(--oppai-selected); color: var(--oppai-primary-bright); }
-      .pb-add {
-        flex: none;
-        width: 50px;
-        height: 50px;
-        margin: 0 4px;
-        border-radius: 16px;
-        border: none;
-        background: var(--oppai-primary);
-        color: var(--oppai-on-primary);
-        display: grid;
-        place-items: center;
-        cursor: pointer;
-        box-shadow: 0 6px 18px color-mix(in srgb, var(--oppai-primary) 28%, transparent);
-      }
-      .pb-add .material-symbols-rounded { font-size: 28px; }
+      /* ── The phone's More sheet ─────────────────────────────────────── */
       /* Above Libby's drawer (60), whose tab otherwise sat over the sheet's rows, and
          below the upload manager (150) and the menu (400). */
       .sheet-scrim {
@@ -1419,7 +990,7 @@ export class OppaiLibrary extends LitElement {
       .sheet-item:hover { background: var(--oppai-surface-2); }
       .sheet-item .material-symbols-rounded { font-size: 22px; color: var(--oppai-text-dim); }
       .sheet-item.on .material-symbols-rounded { color: var(--oppai-primary-bright); }
-      .sheet-item .sheet-note { margin-left: auto; font-size: 12px; color: var(--oppai-text-muted); }
+      .sheet-item .sheet-note { margin-left: auto; font-size: 14px; color: var(--oppai-text-muted); }
       .sheet-item.danger, .sheet-item.danger .material-symbols-rounded { color: var(--oppai-error); }
 
       /* Upload dialog */
@@ -1430,7 +1001,7 @@ export class OppaiLibrary extends LitElement {
         display: flex;
         align-items: center;
         justify-content: center;
-        z-index: 20;
+        z-index: 80;
         animation: oppai-fade-in 0.2s var(--oppai-ease-standard) both;
       }
       .dialog {
@@ -1480,7 +1051,7 @@ export class OppaiLibrary extends LitElement {
       .btn-filled {
         height: 40px;
         padding: 0 20px;
-        border-radius: 20px;
+        border-radius: 12px;
         background: var(--oppai-primary);
         border: none;
         color: var(--oppai-on-primary);
@@ -1502,12 +1073,9 @@ export class OppaiLibrary extends LitElement {
       }
 
       /* Selection mode */
-      .tile.selecting .tile-media {
-        transform: none;
-      }
-      .tile.selected .tile-media {
-        outline: 3px solid var(--oppai-primary);
-        outline-offset: 2px;
+      .tile.selected .tile-media::after {
+        opacity: 1;
+        box-shadow: inset 0 0 0 5px var(--oppai-on-pic);
       }
       .select-check {
         position: absolute;
@@ -1516,79 +1084,35 @@ export class OppaiLibrary extends LitElement {
         width: 26px;
         height: 26px;
         border-radius: 50%;
-        background: rgba(0, 0, 0, 0.5);
-        border: 2px solid #fff;
+        background: rgba(44, 20, 14, 0.6);
+        border: 2px solid var(--oppai-on-pic);
         display: flex;
         align-items: center;
         justify-content: center;
         z-index: 2;
-        backdrop-filter: blur(2px);
       }
-      .select-check.on {
-        background: var(--oppai-primary);
-        border-color: var(--oppai-primary);
-      }
+      .select-check.on { background: var(--oppai-on-pic); }
       .select-check .material-symbols-rounded {
         font-size: 18px;
-        color: #fff;
+        color: #3D1F17;
       }
+      /* With something selected, the dock is what to do with it: there is one bar, and it
+         is for whatever you are doing. */
       .bulk-bar {
         position: absolute;
         left: 50%;
-        bottom: 24px;
+        bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px));
         transform: translateX(-50%);
         z-index: 25;
-        display: flex;
-        align-items: center;
-        gap: 8px;
         max-width: calc(100% - 32px);
         overflow-x: auto;
         scrollbar-width: none;
-        padding: 8px 10px 8px 18px;
-        border-radius: 16px;
-        border: 1px solid var(--oppai-border-strong);
-        background: var(--oppai-surface-2);
-        box-shadow: var(--oppai-shadow-pop);
-        animation: oppai-scale-in 0.28s var(--oppai-ease-spring) both;
       }
-      .bulk-count {
-        font-size: 14px;
-        font-weight: 600;
-        margin-right: 6px;
-        white-space: nowrap;
-      }
-      .bulk-btn {
-        white-space: nowrap;
-        flex-shrink: 0;
-        height: 40px;
-        padding: 0 14px;
-        border-radius: 20px;
-        background: none;
-        border: none;
-        color: var(--oppai-text);
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .bulk-btn:hover {
-        background: var(--oppai-surface);
-      }
-      .bulk-btn.danger {
-        color: var(--oppai-error, #f2b8b5);
-      }
-      .bulk-btn[disabled] {
-        opacity: 0.5;
-        cursor: default;
-      }
+      .bulk-count { padding: 0 8px 0 12px; font-size: 16px; font-weight: 600; white-space: nowrap; }
       .download-area {
-        position: absolute; right: 22px; bottom: 86px; z-index: 24;
+        position: absolute; right: 22px; bottom: var(--oppai-dock-clear); z-index: 24;
         width: min(360px, calc(100vw - 44px)); padding: 12px;
-        border: 1px solid var(--oppai-border); border-radius: 18px;
-        background: color-mix(in srgb, var(--oppai-surface-2) 94%, transparent);
-        box-shadow: 0 14px 44px rgba(0, 0, 0, .48); backdrop-filter: blur(16px);
+        border-radius: 18px; background: var(--oppai-surface-2); box-shadow: var(--oppai-shadow-pop);
         animation: oppai-scale-in .24s var(--oppai-ease-spring) both;
       }
       .download-heading { font-size: 12px; font-weight: 700; opacity: .72; padding: 0 4px 7px; }
@@ -1606,66 +1130,65 @@ export class OppaiLibrary extends LitElement {
       .download-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .download-status { font-size: 11px; opacity: .68; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .download-dismiss { border: 0; background: none; color: inherit; opacity: .66; cursor: pointer; padding: 5px; }
-      .header-toggle.on {
-        background: var(--oppai-primary-container);
-        color: var(--oppai-primary-bright);
-        border-color: var(--oppai-primary);
-      }
 
-      /* Phone navigation is a real bottom bar, not the desktop sidebar squeezed into a
-         short viewport. It was one: eleven destinations in a sideways scroll, of which a
-         phone showed Home, Photos and GIFs — Chat, the second thing the app is for, was
-         off the edge. Now the bar holds the four places and Add, and the library's own
-         places are the chip row under its search. Dynamic viewport units follow
-         collapsing browser chrome; safe-area padding keeps the bar above home
-         indicators, notches, and rounded landscape corners. */
+      /* A phone: the header is the words alone, on one line that scrolls, and everything
+         else is in the dock's two rows — the search with the wall's own menu in it, and
+         under it the way around, Add, and More. Dynamic viewport units follow collapsing
+         browser chrome; safe-area padding keeps the dock above home indicators. */
+      .phone-only { display: none !important; }
+      @media (max-width: 1240px) {
+        header.top .words { flex: 1 1 auto; }
+        /* The order's name is on the button and in its menu; spelled out in the header it
+           pushed the tools onto a second row. */
+        .tools .sort-name { display: none; }
+      }
+      @media (max-width: 1120px) {
+        header.top { column-gap: 8px; }
+        header.top .word { font-size: 19px; }
+        header.top .word sup { display: none; }
+      }
+      /* Two rows on purpose, rather than wherever the words happened to run out: the kinds,
+         and under them the other places with the tools at the far end. */
+      @media (min-width: 701px) and (max-width: 960px) {
+        header.top:not(.viewing) .words { flex: 1 0 calc(100% - 60px); }
+        header.top:not(.viewing) .h-spacer { display: none; }
+        header.top:not(.viewing) .tools { margin-left: auto; }
+      }
       @media (max-width: 700px) {
         :host {
-          flex-direction: column;
           height: 100dvh;
           min-height: -webkit-fill-available;
+          --oppai-dock-clear: calc(156px + env(safe-area-inset-bottom));
         }
-        nav.side { display: none; }
-        .phone-bar { display: flex; }
         .phone-only { display: flex !important; }
         .desk-only { display: none !important; }
-        .main-col { min-height: 0; height: auto; flex: 1; }
         header.top {
-          height: auto;
-          flex-wrap: wrap;
-          gap: 10px 8px;
-          padding: calc(env(safe-area-inset-top) + 10px) max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
+          flex-wrap: nowrap;
+          gap: 12px;
+          padding: calc(env(safe-area-inset-top) + 8px) 0 8px 14px;
         }
-        header.top.viewing { flex-wrap: nowrap; }
-        /* The chip row says where you are, so the title would only say it again. */
-        header.top:not(.viewing) .h-titles { display: none; }
-        .h-title { font-size: 17px; max-width: 60vw; }
-        .searchbox { margin: 0; max-width: none; height: 42px; min-width: 0; }
-        .tools { gap: 4px; }
-        .searchbox kbd { display: none; }
-        .tool-label { display: none; }
-        .tool { width: 42px; height: 42px; padding: 0; justify-content: center; }
-        .tool .fbadge { position: absolute; top: -4px; right: -4px; }
-        .filters-wrap .tool { position: relative; }
-        .scope { display: flex; flex-basis: 100%; }
-        main {
-          padding: 14px max(14px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
-        }
+        header.top .words { padding-right: 14px; }
+        header.viewing { padding-right: 8px; }
+        .places { display: contents; }
+        .places .place { padding: 0; font-size: 24px; letter-spacing: -0.02em; line-height: 44px; color: var(--oppai-word-off); }
+        .places .place.on { background: none; color: var(--oppai-text); }
+        main { padding: 4px 14px var(--oppai-dock-clear); }
+        main.wall-main { padding: 0 0 var(--oppai-dock-clear); }
         main.flush { padding: 0; }
+        .rail { display: none; }
+        .shell-dock, .shell-dock.short { width: calc(100% - 20px); bottom: calc(env(safe-area-inset-bottom) + 10px); }
+        .dock-field { height: 48px; }
+        .shell-dock .filters-wrap { margin-right: -8px; position: static; }
+        .shell-dock .filters-pop { left: 0; right: 0; top: auto; bottom: calc(100% + 8px); width: auto; max-height: 62dvh; overflow-y: auto; }
+        .shell-dock .tool { color: var(--oppai-field-ink); }
+        .shell-dock .tool.on { background: var(--oppai-go); color: var(--oppai-go-ink); }
         .grid { grid-template-columns: repeat(var(--tile-cols, 2), minmax(0, 1fr)); gap: 14px 8px; }
-        .grid.cols-3 .tile-meta { display: none; }
-        .row-scroll .tile { width: 150px; }
-        .hero-title { font-size: 23px; }
-        .vs-lock { margin-left: 0; flex-basis: 100%; }
-        .also { grid-template-columns: minmax(0, 1fr); }
-        .also-card.create { flex-wrap: wrap; }
-        .also-card.create .also-acts { flex-basis: 100%; justify-content: flex-start; }
-        .grid-bar { flex-direction: column-reverse; align-items: stretch; gap: 10px; }
-        .grid-bar .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; }
-        .grid-tools { margin-left: 0; justify-content: space-between; }
-        .grid-tools .sort-label { display: none; }
-        .download-area { right: max(10px, env(safe-area-inset-right)); bottom: calc(76px + env(safe-area-inset-bottom)); }
-        .bulk-bar { bottom: calc(76px + env(safe-area-inset-bottom)); max-width: calc(100vw - 20px); overflow-x: auto; }
+        .carry-over { padding: 60px 16px 16px; }
+        .ask { padding: 14px 16px; }
+        .wall-bar { padding: 0 12px 10px; }
+        .wall-bar .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+        .bulk-bar { width: calc(100% - 20px); max-width: none; flex-wrap: wrap; justify-content: center; }
+        .download-area { right: 10px; }
       }
     `,
   ];
@@ -1708,7 +1231,7 @@ export class OppaiLibrary extends LitElement {
     // few shell labels that describe its public identity.
     window.addEventListener("oppai-incognito", this.onIncognito);
     window.addEventListener("popstate", this.onPopState);
-    this.narrowQuery.addEventListener("change", this.onNarrow);
+    this.addEventListener(DOCK_GO, this.onDockGo);
     this.openFromLink();
   }
 
@@ -1743,7 +1266,8 @@ export class OppaiLibrary extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("popstate", this.onPopState);
-    this.narrowQuery.removeEventListener("change", this.onNarrow);
+    this.removeEventListener(DOCK_GO, this.onDockGo);
+    this.wallObserver?.disconnect();
     this.removeEventListener("contextmenu", this.onContextMenu);
     this.detachLongPress?.();
     this.removeEventListener(OPEN_MEDIA_EVENT, this.onOpenMedia);
@@ -1771,6 +1295,18 @@ export class OppaiLibrary extends LitElement {
    */
   protected updated(changed: Map<string, unknown>) {
     super.updated?.(changed as never);
+    if (!this.wallObserver) {
+      const main = this.renderRoot.querySelector("main");
+      if (main) {
+        // The content box, so a scrollbar that takes width is already out of it. Rounded
+        // down: a fraction over would be a row a pixel too wide, and a sideways scroll.
+        this.wallObserver = new ResizeObserver(([entry]) => {
+          const width = Math.floor(entry.contentRect.width);
+          if (width > 0 && width !== this.wallWidth) this.wallWidth = width;
+        });
+        this.wallObserver.observe(main);
+      }
+    }
     if (changed.has("filtersOpen")) {
       if (this.filtersOpen) document.addEventListener("pointerdown", this.onFiltersOutside, true);
       else document.removeEventListener("pointerdown", this.onFiltersOutside, true);
@@ -1952,7 +1488,7 @@ export class OppaiLibrary extends LitElement {
       { label: "Refresh library", icon: "refresh", run: () => void this.refresh() },
       menuDivider,
       { label: "Home", icon: "home", run: () => this.selectSection("home") },
-      { label: "Favorites", icon: "favorite", run: () => this.selectSection("favorites") },
+      { label: "Favourites", icon: "favorite", run: () => this.selectSection("favorites") },
       { label: "Chat", icon: "chat_bubble", run: () => this.selectSection("chat") },
       { label: "Create", icon: "auto_awesome", run: () => this.selectSection("imagegen") },
       { label: "Sprite studio", icon: "face_retouching_natural", run: () => this.selectSection("studio") },
@@ -2010,12 +1546,20 @@ export class OppaiLibrary extends LitElement {
     }
     if (e.key === "/" && this.selectedId == null && isLibrarySection(this.section) && this.section !== "browse"
       && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      const box = this.renderRoot.querySelector<HTMLInputElement>(".searchbox input");
+      const box = this.renderRoot.querySelector<HTMLInputElement>(".dock-field input");
       if (box) {
         e.preventDefault();
         box.focus();
         return;
       }
+    }
+    if (e.key === "Escape" && this.uploadOpen) {
+      this.toggleUpload();
+      return;
+    }
+    if (e.key === "Escape" && this.filtersOpen) {
+      this.filtersOpen = false;
+      return;
     }
     if (this.selectedId == null || this.uploadOpen) return;
     const reading = this.knownItem(this.selectedId)?.kind === "comic";
@@ -2076,15 +1620,17 @@ export class OppaiLibrary extends LitElement {
    * the search box raced its own requests and the grid could settle on the results for
    * a prefix of what had been typed.
    */
-  private async reload() {
+  private async reload(startAt = 0) {
     const q = this.query;
     const key = this.queryKey(q);
+    this.startAt = startAt;
+    void this.loadMonths(q, key);
     this.pageAbort?.abort();
     const abort = new AbortController();
     this.pageAbort = abort;
     this.loading = true;
     try {
-      const page = await api.listMedia({ ...q, limit: MEDIA_PAGE_SIZE, offset: 0, signal: abort.signal });
+      const page = await api.listMedia({ ...q, limit: MEDIA_PAGE_SIZE, offset: startAt, signal: abort.signal });
       if (this.queryKey(this.query) !== key) return;
       this.items = page.items ?? [];
       this.total = page.total ?? this.items.length;
@@ -2097,17 +1643,103 @@ export class OppaiLibrary extends LitElement {
     }
   }
 
+  /** Whether the last page is in. */
+  private get atEnd(): boolean {
+    return this.startAt + this.items.length >= this.total;
+  }
+
+  /** Whether the order on screen is by date, which is what the month rail is a rail of. */
+  private get dated(): boolean {
+    return !this.search.trim() && (this.sort === "newest" || this.sort === "oldest");
+  }
+
+  /** The rail's counts for a query. Its absence costs the rail and nothing else. */
+  private async loadMonths(q: MediaQuery, key: string) {
+    if (!this.dated) {
+      this.months = [];
+      return;
+    }
+    try {
+      const { months } = await api.mediaMonths(q);
+      if (this.queryKey(this.query) === key) this.months = months ?? [];
+    } catch {
+      this.months = [];
+    }
+  }
+
+  /**
+   * Goes to a month on the wall.
+   *
+   * One already loaded is scrolled to. One further on is not reached by loading
+   * everything between: the server's counts say how many items come before it, so the
+   * wall starts again from there, and says so (see renderBackToStart).
+   */
+  private async goToStop(stop: RailStop) {
+    this.railOn = stop.key;
+    const loaded = stop.offset >= this.startAt && stop.offset < this.startAt + this.items.length;
+    if (!loaded) {
+      this.items = [];
+      await this.reload(stop.offset);
+      await this.updateComplete;
+    }
+    const main = this.renderRoot.querySelector("main");
+    const row = this.wallRowAt(stop.offset);
+    if (!main) return;
+    const top = row && stop.offset > 0 && loaded
+      ? main.scrollTop + row.getBoundingClientRect().top - main.getBoundingClientRect().top
+      : 0;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    main.scrollTo({ top, behavior: loaded && !still ? "smooth" : "auto" });
+  }
+
+  /** The row on screen that holds an item, by its place in the query's order. */
+  private wallRowAt(offset: number): HTMLElement | null {
+    let found: HTMLElement | null = null;
+    for (const row of this.renderRoot.querySelectorAll<HTMLElement>(".wall-row[data-at]")) {
+      if (Number(row.dataset.at) > offset) break;
+      found = row;
+    }
+    return found;
+  }
+
+  /** Lights the month the top of the wall is in. Once a frame at most, and a halving
+   *  search over the rows rather than a walk: a long session has hundreds. */
+  private railFrame = 0;
+  private onWallScroll = () => {
+    if (this.railFrame || !this.months.length) return;
+    this.railFrame = requestAnimationFrame(() => {
+      this.railFrame = 0;
+      const main = this.renderRoot.querySelector("main");
+      const rows = this.renderRoot.querySelectorAll<HTMLElement>(".wall-row[data-at]");
+      if (!main || !rows.length) return;
+      const line = main.getBoundingClientRect().top + 60;
+      let low = 0;
+      let high = rows.length - 1;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (rows[middle].getBoundingClientRect().bottom < line) low = middle + 1;
+        else high = middle;
+      }
+      this.railOn = stopAt(this.stops, Number(rows[low].dataset.at))?.key ?? "";
+    });
+  };
+
+  private get stops(): RailStop[] {
+    return this.dated ? railStops(this.months, this.sort === "oldest" ? "oldest" : "newest") : [];
+  }
+
   /** Appends the next page. Called by the sentinel at the end of the grid. */
   private async loadMore() {
-    if (this.loading || this.loadingMore || this.items.length >= this.total) return;
+    if (this.loading || this.loadingMore || this.atEnd) return;
     const q = this.query;
     const key = this.queryKey(q);
+    const from = this.startAt;
     this.loadingMore = true;
     try {
-      const page = await api.listMedia({ ...q, limit: MEDIA_PAGE_SIZE, offset: this.items.length });
+      const page = await api.listMedia({ ...q, limit: MEDIA_PAGE_SIZE, offset: from + this.items.length });
       // A page that arrives after the query moved on is discarded rather than mixed
       // into results it does not belong to.
-      if (this.queryKey(this.query) !== key) return;
+      if (this.queryKey(this.query) !== key || this.startAt !== from) return;
       const seen = new Set(this.items.map((m) => m.id));
       this.items = [...this.items, ...(page.items ?? []).filter((m) => !seen.has(m.id))];
       this.total = page.total ?? this.total;
@@ -2122,37 +1754,30 @@ export class OppaiLibrary extends LitElement {
   /**
    * Home's shelves, each a bounded query rather than a slice of the whole library.
    *
-   * Nine small requests in parallel, every one of them indexed and none of them larger
-   * than a row of twelve tiles. The dashboard used to be derived from the entire
-   * collection in memory, which is why it could not draw until all of it had arrived.
+   * A handful of small requests in parallel, every one of them indexed and none of them
+   * larger than a row of tiles. The wall they hang on is the ordinary query (reload).
    */
   private async loadHome() {
     const abort = new AbortController();
     this.homeAbort?.abort();
     this.homeAbort = abort;
-    const row = (q: MediaQuery) =>
-      api.listMedia({ ...q, limit: 12, signal: abort.signal }).then((p) => p.items ?? []).catch(() => []);
     try {
-      const [stats, resume, suggested, rediscover, favorites, newest, moments, ...kinds] = await Promise.all([
+      const [stats, resume, suggested, rediscover, favorites, moments] = await Promise.all([
         api.libraryStats(abort.signal).catch(() => null),
-        api.resumeShelf(abort.signal).then((r) => r.items ?? []).catch(() => []),
+        api.resumeShelf(abort.signal).catch(() => ({ items: [] as Media[], progress: [] as MediaProgress[] })),
         api.suggestedMedia(this.recents.map((r) => r.id), abort.signal)
           .catch(() => ({ items: [] as Media[], because: [] as string[] })),
         api.rediscoverMedia(this.recents.map((r) => r.id), abort.signal).then((r) => r.items ?? []).catch(() => [] as Media[]),
-        row({ favorite: true }),
-        row({}),
+        api.listMedia({ favorite: true, limit: 16, signal: abort.signal }).then((p) => p.items ?? []).catch(() => [] as Media[]),
         api.recentBookmarks(12, abort.signal).then((r) => r.bookmarks ?? []).catch(() => [] as Bookmark[]),
-        ...KIND_ORDER.map((k) => row({ kind: k })),
       ]);
       if (abort.signal.aborted) return;
-      const byKind = {} as Record<Kind, Media[]>;
-      KIND_ORDER.forEach((k, i) => (byKind[k] = kinds[i] ?? []));
       this.stats = stats;
       this.home = {
-        resume, favorites, newest, byKind, moments,
+        resume: resume.items ?? [], progress: resume.progress ?? [], favorites, moments,
         suggested: suggested.items ?? [], because: suggested.because ?? [], rediscover,
       };
-      this.noteServerFavorites([...favorites, ...newest, ...resume, ...this.home.suggested, ...rediscover]);
+      this.noteServerFavorites([...favorites, ...this.home.resume, ...this.home.suggested, ...rediscover]);
     } catch {
       /* Home degrades to whatever shelves did arrive. */
     }
@@ -2210,11 +1835,9 @@ export class OppaiLibrary extends LitElement {
       elements behind one header. */
   private onStudioMode = (e: CustomEvent<{ section: "imagegen" | "studio" }>) => this.selectSection(e.detail.section);
 
-  /** The studio saying which of Image and Video it is showing, so the nav lights the
-      right one whichever switch changed it. Hearing it also means a request from the
-      nav has been taken up, and must not be re-applied to the next studio built. */
-  private onCreateMode = (e: CustomEvent<{ mode: CreateMode }>) => {
-    this.createMode = e.detail.mode;
+  /** The studio saying which of Image and Video it is showing, which means a request for
+      one of them has been taken up and must not be re-applied to the next studio built. */
+  private onCreateMode = () => {
     this.createRequest = null;
   };
 
@@ -2245,13 +1868,16 @@ export class OppaiLibrary extends LitElement {
       // under the next heading while its replacement loads.
       this.items = [];
       this.total = 0;
+      this.startAt = 0;
+      this.railOn = "";
+      this.months = [];
       this.openCollection = null;
       // Inside the callback, and after the assignments above. startViewTransition runs
       // what it is given asynchronously, so a load started outside it reads the section
       // the user is leaving — and then has its results wiped by the reset above. That
       // is what made a kind's grid come up empty while its filter chips worked.
       if (id === "home") void this.loadHome();
-      else if (id === "collections") void this.loadCollections();
+      if (id === "collections") void this.loadCollections();
       else void this.reload();
       if (KIND_ORDER.includes(id as Kind)) void this.loadChips(id as Kind);
     });
@@ -2268,20 +1894,23 @@ export class OppaiLibrary extends LitElement {
   private onOpenMedia = async (event: Event) => {
     const { id, at } = (event as CustomEvent<{ id: number; at?: number }>).detail;
     this.viewerStartAt = at && at > 0 ? at : 0;
-    if (!this.items.some((item) => item.id === id)) {
+    let queue = this.items;
+    if (!queue.some((item) => item.id === id)) {
       // One item, by id. This used to reload the library to find out whether the id
       // existed — which, while the client held all of it, meant a link Libby sent
       // could cost a full re-fetch of the collection.
       try {
         const item = await api.getMedia(id);
-        this.items = [item, ...this.items];
+        // Beside the loaded items rather than among them: those are the wall, and an
+        // item put on it here would hang at the top of a month it does not belong to.
+        queue = [item, ...queue];
         this.noteServerFavorites([item]);
       } catch {
         mascotSay("That one isn't in the library any more.", "error");
         return;
       }
     }
-    this.openItem(id, this.items);
+    this.openItem(id, queue);
   };
 
   /** Opens the Create screen with a library picture's settings loaded. */
@@ -2806,11 +2435,6 @@ export class OppaiLibrary extends LitElement {
   }
 
   // --- Derived view state -------------------------------------------------
-  /** Home's shelf for a kind, from the bounded query loadHome made. */
-  private itemsForKind(kind: Kind): Media[] {
-    return this.home?.byKind[kind] ?? [];
-  }
-
   /**
    * The run of items the viewer is paging through, as records rather than ids — what
    * the arrow keys walk and what the viewer's "up next" carousel is made of.
@@ -2826,12 +2450,10 @@ export class OppaiLibrary extends LitElement {
    * the user in their library — and is what makes "pick something for me" work from
    * anywhere.
    */
-  private onScreenItems(isGrid: boolean, isFavorites: boolean, isSearch: boolean): Media[] {
-    // Every grid screen — a kind, favourites, a search, a collection — is now the same
-    // thing: the page the server returned for this query. No client-side filtering to
-    // repeat, because there is nothing loaded that does not belong on screen.
-    if (isGrid || isFavorites || isSearch) return this.items;
-    return this.home?.newest ?? this.items;
+  private onScreenItems(): Media[] {
+    // Every wall — home, a kind, favourites, a search, a collection — is the same thing:
+    // the page the server returned for this query.
+    return this.items;
   }
 
   private get viewerQueue(): Media[] {
@@ -2847,7 +2469,7 @@ export class OppaiLibrary extends LitElement {
     const found = this.items.find((m) => m.id === id) ?? this.viewerItems.get(id);
     if (found || !this.home) return found ?? null;
     const h = this.home;
-    for (const list of [h.suggested, h.rediscover, h.favorites, h.newest, h.resume, ...Object.values(h.byKind)]) {
+    for (const list of [h.suggested, h.rediscover, h.favorites, h.resume]) {
       const m = list.find((x) => x.id === id);
       if (m) return m;
     }
@@ -2886,48 +2508,20 @@ export class OppaiLibrary extends LitElement {
 
     const activeItem = isViewer && this.selectedId != null ? this.knownItem(this.selectedId) : null;
 
-    let headerTitle = "Library";
-    if (isViewer) headerTitle = activeItem ? activeItem.title : "Library";
-    else if (isSearch) headerTitle = "Search results";
-    else if (isSettings) headerTitle = "Settings";
-    else if (isBrowse) headerTitle = "Browse sources";
-    else if (isImageGen) headerTitle = "Create";
-    else if (isStudio) headerTitle = "Create";
-    // Named after her because she is who you are usually talking to.
-    else if (isChat) headerTitle = "Chat with Libby";
-    else if (isFavorites) headerTitle = "Favorites";
-    else if (isCollections) headerTitle = this.openCollection?.name ?? "Collections";
-    else if (isHome) headerTitle = "Library";
-    else headerTitle = KIND_META[this.section as Kind]?.label ?? "Library";
-
-    // The library's screens and the viewer have the top bar; the workspaces do not.
-    const libraryScreen = !isViewer && !isSettings && !isImageGen && !isStudio && !isChat;
-    const gridScreen = isGrid || isFavorites || isSearch || (isCollections && !!this.openCollection);
-    // The server's count of everything matching, not the length of what has loaded.
-    let count = "";
-    if (gridScreen && !(isGrid && this.section === "game" && this.gameFace !== "library")) {
-      const n = isCollections && this.openCollection ? this.openCollection.count : this.total;
-      count = this.loading && !this.items.length
-        ? ""
-        : n === this.items.length || isCollections
-          ? `${n.toLocaleString()} ${n === 1 ? "item" : "items"}`
-          : `${this.items.length.toLocaleString()} of ${n.toLocaleString()}`;
-    } else if (isCollections) {
-      count = this.collections.length ? this.collections.length.toLocaleString() : "";
-    }
+    // The library's screens and the viewer have the shell's header, and the library's have
+    // its dock. The workspaces bring both; Settings and Browse bring neither, being pages
+    // of their own, and get the header's words and a short dock to leave by.
+    const libraryScreen = !isViewer && !isImageGen && !isStudio && !isChat;
+    const isWall = isHome || isGrid || isFavorites || isSearch;
+    const gameSite = isGrid && this.section === "game" && this.gameFace !== "library";
+    const rail = isWall && !gameSite && (isHome ? (this.stats?.total ?? 0) > 0 : true) ? this.stops : [];
 
     return html`
-      ${this.renderNav()}
       <div class="main-col">
-        ${isViewer || libraryScreen
-          ? this.renderHeader(headerTitle, isViewer ? "" : count, {
-              isViewer,
-              search: !isBrowse,
-              grid: gridScreen,
-              select: gridScreen || isHome,
-            })
-          : nothing}
-        <main class=${isChat || isImageGen || isStudio ? "flush" : ""}>
+        ${isViewer ? this.renderViewerHeader(activeItem) : libraryScreen ? this.renderHeader(isWall && !gameSite) : nothing}
+        <div class="body">
+        <main class=${isChat || isImageGen || isStudio ? "flush" : isWall && !gameSite ? "wall-main" : isViewer ? "viewing" : ""}
+          @scroll=${isWall ? this.onWallScroll : nothing}>
           ${isHome ? this.renderHome() : nothing}
           ${isSettings
             ? this.ready("settings")
@@ -2985,6 +2579,9 @@ export class OppaiLibrary extends LitElement {
                 @navigate=${(e: CustomEvent<{ dir: number }>) => this.stepItem(e.detail.dir)}
                 @jump=${(e: CustomEvent<{ id: number }>) => (this.selectedId = e.detail.id)}
                 @open-similar=${this.onOpenSimilar}
+                .place=${dockPlaceFor(this.section)}
+                @add-to-collection=${(e: CustomEvent<{ id: number; x: number; y: number }>) =>
+                  this.openCollectionMenu([e.detail.id], e.detail.x, e.detail.y)}
                 @changed=${() => { this.refresh(); void this.refetchViewerItem(activeItem.id); }}
                 @deleted=${() => {
                   this.closeItem();
@@ -2997,10 +2594,10 @@ export class OppaiLibrary extends LitElement {
             ? html`<div class="empty">Item not found.</div>`
             : nothing}
         </main>
-        <!-- In the main column, not the shell: centred on the whole window it ran under
-             the sidebar's half and off the right edge. -->
+        ${this.renderRail(rail)}
+        </div>
         ${this.renderBulkBar()}
-        ${this.renderPhoneBar()}
+        ${libraryScreen ? this.renderDock(!isBrowse && !isSettings) : nothing}
       </div>
       ${this.renderMoreSheet()}
       <!-- Libby, available from anywhere rather than only on the screen named after
@@ -3012,14 +2609,17 @@ export class OppaiLibrary extends LitElement {
         .items=${isBrowse
           ? []
           : activeItem
-            ? [activeItem, ...this.onScreenItems(isGrid, isFavorites, isSearch)]
-            : this.onScreenItems(isGrid, isFavorites, isSearch)}
+            ? [activeItem, ...this.onScreenItems()]
+            : this.onScreenItems()}
         .focused=${activeItem}
         .playback=${this.viewerPlayback}
         .externalItems=${isBrowse ? this.browseFrame.items : []}
         .externalFocused=${isBrowse ? this.browseFrame.focused : null}
         .where=${isBrowse ? this.browseFrame.where : libbyWhere(isSearch ? "search" : this.section)}
         ?suppressed=${isChat}
+        ?studio=${isStudio || isImageGen}
+        ?covered=${this.filtersOpen}
+        ?player=${isViewer && activeItem?.kind === "video"}
       ></oppai-libby-drawer>
       ${this.renderUpload()}
       ${this.renderDownloads()}
@@ -3059,31 +2659,31 @@ export class OppaiLibrary extends LitElement {
     if (!this.selectMode || this.selected.size === 0) return nothing;
     const n = this.selected.size;
     return html`
-      <div class="bulk-bar">
+      <div class="dock bulk-bar" role="toolbar" aria-label="Selected items">
         <span class="bulk-count">${n} selected</span>
-        <button class="bulk-btn" ?disabled=${this.busy} @click=${() => this.bulkTags("add")}>
+        <button class="dock-chip" ?disabled=${this.busy} @click=${() => this.bulkTags("add")}>
           <span aria-hidden="true" class="material-symbols-rounded" style="font-size:18px;">sell</span>Add tags
         </button>
-        <button class="bulk-btn" ?disabled=${this.busy} @click=${() => this.bulkTags("remove")}>
+        <button class="dock-chip" ?disabled=${this.busy} @click=${() => this.bulkTags("remove")}>
           <span aria-hidden="true" class="material-symbols-rounded" style="font-size:18px;">label_off</span>Remove tags
         </button>
-        <button class="bulk-btn" ?disabled=${this.busy} @click=${this.bulkChangeKind}>
+        <button class="dock-chip" ?disabled=${this.busy} @click=${this.bulkChangeKind}>
           <span aria-hidden="true" class="material-symbols-rounded" style="font-size:18px;">category</span>Type
         </button>
-        <button class="bulk-btn" ?disabled=${this.busy} @click=${this.bulkFavorite}>
+        <button class="dock-chip" ?disabled=${this.busy} @click=${this.bulkFavorite}>
           <span aria-hidden="true" class="material-symbols-rounded" style="font-size:18px;">favorite</span>Favorite
         </button>
         <button
-          class="bulk-btn"
+          class="dock-chip"
           ?disabled=${this.busy}
           @click=${(e: MouseEvent) => this.openCollectionMenu([...this.selected], e.clientX, e.clientY)}
         >
           <span aria-hidden="true" class="material-symbols-rounded" style="font-size:18px;">playlist_add</span>Collection
         </button>
-        <button class="bulk-btn danger" ?disabled=${this.busy} @click=${this.bulkDelete}>
+        <button class="dock-chip" ?disabled=${this.busy} @click=${this.bulkDelete}>
           <span aria-hidden="true" class="material-symbols-rounded" style="font-size:18px;">delete</span>Delete
         </button>
-        <button class="bulk-btn" @click=${() => this.exitSelect()}>
+        <button class="dock-chip" title="Stop selecting" aria-label="Stop selecting" @click=${() => this.exitSelect()}>
           <span aria-hidden="true" class="material-symbols-rounded" style="font-size:18px;">close</span>
         </button>
       </div>
@@ -3097,23 +2697,17 @@ export class OppaiLibrary extends LitElement {
     return !libbyHidden() && !this.safe;
   }
 
-  /** Whether the sidebar is folded to a rail right now. See navIsRail. */
-  private get navRail(): boolean {
-    return navIsRail(this.navPref, this.section, this.narrow);
-  }
-
   /**
    * Goes somewhere from the navigation.
    *
    * The one entrance every nav control uses, so they all agree on two things the bare
-   * selectSection does not do: a studio mode named by the item (Image and Video are one
-   * element), and a viewer open over the section you are already in, which the item
-   * for that section should close rather than do nothing about.
+   * selectSection does not do: a studio mode named by the control (Image and Video are
+   * one element), and a viewer open over the section you are already in, which going to
+   * that section should close rather than do nothing about.
    */
   private go(id: Section, mode?: CreateMode) {
     this.moreOpen = false;
     if (mode) {
-      this.createMode = mode;
       // A new object per request, so asking for Image again after the studio's own
       // switch went to Video still lands: the property changes even when the mode
       // asked for is the one last asked for.
@@ -3126,22 +2720,31 @@ export class OppaiLibrary extends LitElement {
     this.selectSection(id);
   }
 
-  private toggleNavWidth = () => {
-    this.navPref = this.navRail ? "full" : "rail";
-    saveNavWidth(this.navPref);
+  /** The dock's navigation, from whichever screen's dock it was pressed in. */
+  private onDockGo = (e: Event) => {
+    const { to } = (e as CustomEvent<{ to: DockPlace }>).detail;
+    switch (to) {
+      case "home": return this.go("home");
+      // From the library, Library is home; from anywhere else it is where you left off.
+      case "library": return this.go(this.selectedId == null && isLibrarySection(this.section) ? "home" : this.lastLibrary);
+      case "chat": return this.go("chat");
+      case "create": return this.go(this.lastCreate);
+      case "add": return this.toggleUpload();
+      case "more": this.moreOpen = true;
+    }
   };
 
-  private cycleDensity = () => {
-    this.density = nextDensity(this.density);
-    saveDensity(this.density);
-  };
+  private setDensity(d: Density) {
+    this.density = d;
+    saveDensity(d);
+  }
 
   /** The account button's menu: who is signed in, and the ways out. */
   private openAccountMenu = (e: MouseEvent) => {
     openMenu({
       x: e.clientX,
       y: e.clientY,
-      title: this.user?.username ?? "",
+      title: [this.user?.username ?? "", this.vaultLine].filter(Boolean).join(" · "),
       items: [
         { label: "Settings", icon: "settings", run: () => this.go("settings") },
         {
@@ -3150,131 +2753,77 @@ export class OppaiLibrary extends LitElement {
           hint: "`",
           run: () => this.toggleSafe(),
         },
+        {
+          label: loadTheme() === "light" ? "Dark theme" : "Light theme",
+          icon: loadTheme() === "light" ? "dark_mode" : "light_mode",
+          run: () => this.flipTheme(),
+        },
         menuDivider,
         { label: "Sign out", icon: "logout", hint: "~", run: () => this.logout() },
       ],
     });
   };
 
-  private renderNav() {
-    const rail = this.navRail;
-    const viewing = this.selectedId != null;
-    const byKind = this.stats?.byKind ?? {};
-    const item = (id: Section, label: string, icon: string, opts: { count?: number; mode?: CreateMode; face?: boolean } = {}) => {
-      const active = !viewing && this.section === id && (!opts.mode || this.createMode === opts.mode);
-      return html`<button
-        class="nav-item ${active ? "on" : ""}"
-        aria-current=${active ? "page" : nothing}
-        title=${rail ? label : nothing}
-        @click=${() => this.go(id, opts.mode)}
-      >
-        ${opts.face && this.libbyShown
-          ? html`<img class="nav-avatar" src=${DEFAULT_LIBBY_PFP} alt="" />`
-          : html`<span aria-hidden="true" class="material-symbols-rounded ${active ? "fill-icon" : ""}">${icon}</span>`}
-        <span class="nav-label">${label}</span>
-        ${opts.count ? html`<span class="nav-count">${compactCount(opts.count)}</span>` : nothing}
-      </button>`;
-    };
-    const name = this.user?.username ?? "?";
-    const settingsActive = this.section === "settings" && !viewing;
-    return html`
-      <nav class="side ${rail ? "rail" : ""}" aria-label="Sections">
-        <div class="brand">
-          <button class="logo" title=${isIncognito() ? "Home" : "OppaiLib"} aria-label="Home"
-            @click=${() => this.go("home")}>${logoSVG}</button>
-          <span class="wordmark">${isIncognito() ? "Library" : "OppaiLib"}</span>
-        </div>
-        <button class="add-btn" title="Add media" aria-label="Add media" @click=${this.toggleUpload}>
-          <span aria-hidden="true" class="material-symbols-rounded">add</span><span class="add-label">Add media</span>
-        </button>
-
-        <div class="nav-list">
-          <div class="nav-group" role="group" aria-label="Library">
-            <div class="nav-heading" aria-hidden="true">Library</div>
-            ${item("home", "Overview", "home")}
-            ${KIND_ORDER.map((k) => item(k, KIND_META[k].label, KIND_META[k].icon, { count: byKind[k] }))}
-            ${item("favorites", "Favorites", "favorite", { count: this.stats?.favorites })}
-            ${item("collections", "Collections", "bookmarks", { count: this.collections.length })}
-            ${item("browse", "Browse sources", "explore")}
-          </div>
-          <div class="nav-group" role="group" aria-label="Chat">
-            <div class="nav-heading" aria-hidden="true">Chat</div>
-            ${item("chat", "Libby & chats", "forum", { face: true })}
-          </div>
-          <div class="nav-group" role="group" aria-label="Create">
-            <div class="nav-heading" aria-hidden="true">Create</div>
-            ${item("imagegen", "Image", "image", { mode: "image" })}
-            ${item("imagegen", "Video", "movie", { mode: "video" })}
-            ${item("studio", "Sprites", "face_retouching_natural")}
-          </div>
-        </div>
-
-        <div class="side-foot">
-          <div class="vault" title="Encrypted at rest with AES-256-GCM. The key lives only in the server's memory.">
-            <span aria-hidden="true" class="material-symbols-rounded fill-icon">lock</span>
-            <span class="vault-text">
-              <strong>Encrypted vault</strong>
-              ${this.stats
-                ? `${formatBytes(this.stats.bytes)} · ${this.stats.total.toLocaleString()} ${this.stats.total === 1 ? "item" : "items"}`
-                : "Unlocked"}
-            </span>
-          </div>
-          <div class="foot-row">
-            <button class="account" title=${`Signed in as ${name}`} @click=${this.openAccountMenu}>
-              <span class="avatar" aria-hidden="true">${name.slice(0, 2).toUpperCase()}</span>
-              <span class="account-text">
-                <span class="account-name">${name}</span>
-                <span class="account-sub">${this.user?.isAdmin ? "Admin" : "Signed in"}</span>
-              </span>
-            </button>
-            <button
-              class="foot-btn ${this.safe ? "on" : ""}"
-              title=${this.safe ? "Safe view is on — press ` to show everything" : "Safe view: veil explicit tiles (`), or ~ to lock"}
-              aria-label="Safe view"
-              aria-pressed=${this.safe ? "true" : "false"}
-              @click=${() => this.toggleSafe()}
-            >
-              <span aria-hidden="true" class="material-symbols-rounded">${this.safe ? "visibility_off" : "visibility"}</span>
-            </button>
-            <button class="foot-btn ${settingsActive ? "on" : ""}" title="Settings" aria-label="Settings"
-              aria-current=${settingsActive ? "page" : nothing} @click=${() => this.go("settings")}>
-              <span aria-hidden="true" class="material-symbols-rounded ${settingsActive ? "fill-icon" : ""}">settings</span>
-            </button>
-            <button class="foot-btn" title=${rail ? "Open the sidebar" : "Fold the sidebar to icons"}
-              aria-label=${rail ? "Open the sidebar" : "Fold the sidebar"} @click=${this.toggleNavWidth}>
-              <span aria-hidden="true" class="material-symbols-rounded">${rail ? "left_panel_open" : "left_panel_close"}</span>
-            </button>
-          </div>
-        </div>
-      </nav>
-    `;
+  /** What the vault holds, in a line, and that it is locked: the brand's one promise. */
+  private get vaultLine(): string {
+    const s = this.stats;
+    return s ? `${s.total.toLocaleString()} ${s.total === 1 ? "item" : "items"}, ${formatBytes(s.bytes)}, encrypted` : "";
   }
 
-  /** The phone's bar: Library, Chat, Add, Create, More. Hidden while an item is open,
-   *  which on a phone is a screen of its own with its own way back. */
-  private renderPhoneBar() {
-    if (this.selectedId != null) return nothing;
-    const tab = phoneTabFor(this.section);
-    const b = (id: PhoneTab, label: string, icon: string, run: () => void, face = false) => html`<button
-      class="pb-item ${tab === id ? "on" : ""}" aria-current=${tab === id ? "page" : nothing} @click=${run}>
-      <span class="pb-pill">${face && this.libbyShown
-        ? html`<img src=${DEFAULT_LIBBY_PFP} alt="" />`
-        : html`<span aria-hidden="true" class="material-symbols-rounded ${tab === id ? "fill-icon" : ""}">${icon}</span>`}</span>
-      ${label}
-    </button>`;
-    return html`<div class="phone-bar" role="navigation" aria-label="Sections">
-      ${b("library", "Library", "photo_library", () => this.go(isLibrarySection(this.section) ? "home" : this.lastLibrary))}
-      ${b("chat", "Chat", "forum", () => this.go("chat"), true)}
-      <button class="pb-add" aria-label="Add media" title="Add media" @click=${this.toggleUpload}>
+  /** The shell's dock. `search` is off on the two pages that have nothing for it to
+   *  search beside them: Browse has a search of its own and Settings is not the library. */
+  private renderDock(search: boolean) {
+    // Selecting has a dock of its own; see renderBulkBar.
+    if (this.selectMode && this.selected.size > 0) return nothing;
+    const active = this.section === "settings" ? "" : dockPlaceFor(this.section);
+    return html`<div class="dock shell-dock ${search ? "" : "short"}">
+      <oppai-dock-nav active=${active}></oppai-dock-nav>
+      ${search
+        ? html`<div class="dock-field">
+            <span aria-hidden="true" class="material-symbols-rounded">search</span>
+            <input
+              type="search"
+              aria-label="Search the library"
+              title="Press / to search"
+              .value=${this.search}
+              @input=${this.onSearchInput}
+              @keydown=${(e: KeyboardEvent) => {
+                // Escape empties it, and from empty lets go, so the wall's own keys work again.
+                if (e.key !== "Escape") return;
+                if (this.search) this.clearSearch();
+                else (e.target as HTMLInputElement).blur();
+              }}
+              placeholder="Search titles, tags and notes"
+            />
+            ${this.search.trim()
+              ? html`<button class="icon-btn search-clear" aria-label="Clear the search" title="Clear the search"
+                  @click=${this.clearSearch}>
+                  <span aria-hidden="true" class="material-symbols-rounded" style="font-size:20px;">close</span>
+                </button>`
+              : nothing}
+            ${filtersApply(this.section, this.search) ? this.renderFilters("phone-only") : nothing}
+          </div>`
+        : nothing}
+      <button class="dock-btn desk-only" aria-label="Add media" title="Add media" @click=${this.toggleUpload}>
         <span aria-hidden="true" class="material-symbols-rounded">add</span>
       </button>
-      ${b("create", "Create", "auto_awesome", () => this.go(this.lastCreate))}
-      ${b("more", "More", "menu", () => (this.moreOpen = true))}
     </div>`;
   }
 
-  /** The phone's More sheet: what the sidebar's footer holds on a desktop, and the
-   *  studios by name, since Sprites would otherwise be two taps behind Create. */
+  /** The month rail: the wall's own scrollbar, in words. */
+  private renderRail(stops: RailStop[]) {
+    // One stop is a rail to where you already are.
+    if (stops.length < 2) return nothing;
+    const on = this.railOn || (stopAt(stops, this.startAt)?.key ?? "");
+    return html`<nav class="rail" aria-label="Jump to when it was added">
+      ${stops.map((s) => html`<button class=${s.key === on ? "on" : ""} aria-current=${s.key === on ? "true" : nothing}
+        title=${`Added ${s.key.length > 4 ? `${s.label} ${s.key.slice(0, 4)}` : s.label}`}
+        @click=${() => void this.goToStop(s)}>${s.label}</button>`)}
+    </nav>`;
+  }
+
+  /** The phone's More sheet: what the header holds on a desktop, and the studios by
+   *  name, since Sprites would otherwise be two taps behind Create. */
   private renderMoreSheet() {
     if (!this.moreOpen) return nothing;
     const close = () => (this.moreOpen = false);
@@ -3291,7 +2840,7 @@ export class OppaiLibrary extends LitElement {
           <span class="avatar" aria-hidden="true">${name.slice(0, 2).toUpperCase()}</span>
           <span class="account-text">
             <span class="account-name">${name}</span>
-            <span class="account-sub">Encrypted vault${this.stats ? ` · ${formatBytes(this.stats.bytes)}` : ""}</span>
+            <span class="account-sub">${this.vaultLine}</span>
           </span>
         </div>
         ${row("image", "Image studio", () => this.go("imagegen", "image"))}
@@ -3305,123 +2854,107 @@ export class OppaiLibrary extends LitElement {
   }
 
   /**
-   * The library's top bar: where you are, the search, and the grid's tools.
-   *
-   * Only the library has one. Chat and the studios open with headers of their own, and
-   * the shell's search box over them searched something that was not on screen.
+   * The library's header: the kinds as large words, its other places, and how the wall
+   * is ordered. On a phone it is the words alone, places included, on one line that
+   * scrolls; the rest is in the dock and its More.
    */
-  /** The tile-size button, beside the sort: both are about how the grid is shown. */
-  private renderDensity() {
-    return html`<button class="tool icon" aria-label="Tile size"
-      title=${`${DENSITY_LABEL[this.density]} — switch to ${DENSITY_LABEL[nextDensity(this.density)].toLowerCase()}`}
-      @click=${this.cycleDensity}>
-      <span aria-hidden="true" class="material-symbols-rounded"
-        >${this.density === "s" ? "apps" : this.density === "m" ? "grid_view" : "photo_size_select_large"}</span>
-    </button>`;
-  }
-
-  private renderHeader(title: string, count: string, opts: { isViewer: boolean; search: boolean; grid: boolean; select: boolean }) {
-    const hasSearch = this.search.trim().length > 0;
+  private renderHeader(wall: boolean) {
+    const byKind = this.stats?.byKind ?? {};
+    const searching = this.search.trim().length > 0;
+    const word = (id: Section, label: string, count?: number) => {
+      const on = !searching && this.section === id;
+      return html`<button class="word ${on ? "on" : ""}" aria-current=${on ? "page" : nothing}
+        aria-label=${count ? `${label}, ${count.toLocaleString()}` : label}
+        @click=${() => this.go(id)}>${label}${count ? html`<sup aria-hidden="true">${compactCount(count)}</sup>` : nothing}</button>`;
+    };
+    const place = (id: Section, label: string) => {
+      const on = !searching && this.section === id;
+      return html`<button class="place ${on ? "on" : ""}" aria-current=${on ? "page" : nothing}
+        @click=${() => this.go(id)}>${label}</button>`;
+    };
+    const places = html`${place("favorites", "Favourites")}${place("collections", "Collections")}${place("browse", "Browse")}`;
+    const name = this.user?.username ?? "?";
     return html`
-      <header class="top ${opts.isViewer ? "viewing" : ""}">
-        ${opts.isViewer
-          ? html`<button class="icon-btn back-btn" title="Back" aria-label="Back" @click=${this.closeItem}>
-              <span aria-hidden="true" class="material-symbols-rounded" style="font-size:24px;">arrow_back</span>
-            </button>`
-          : nothing}
-        <div class="h-titles">
-          <h1 class="h-title">${title}</h1>
-          ${count ? html`<span class="h-count">${count}</span>` : nothing}
+      <header class="top">
+        <span class="desk-only">${homeMark(this)}</span>
+        <nav class="words" aria-label="Library">
+          ${word("home", "Everything", this.stats?.total)}
+          ${KIND_ORDER.map((k) => word(k, KIND_META[k].label, byKind[k]))}
+          <span class="places phone-only">${places}</span>
+        </nav>
+        <span class="h-spacer desk-only"></span>
+        <span class="places desk-only">${places}</span>
+        <div class="tools desk-only">
+          ${filtersApply(this.section, this.search) ? this.renderFilters() : nothing}
+          ${wall || this.openCollection
+            ? html`<button class="tool icon ${this.selectMode ? "on" : ""}" title="Select several" aria-label="Select several"
+                aria-pressed=${this.selectMode ? "true" : "false"} @click=${this.toggleSelectMode}>
+                <span aria-hidden="true" class="material-symbols-rounded">${this.selectMode ? "check_circle" : "check_box_outline_blank"}</span>
+              </button>`
+            : nothing}
+          ${this.renderSafeTool()}
+          <button class="tool icon who" title="Settings, theme and sign out" aria-label="Account" aria-haspopup="menu"
+            @click=${this.openAccountMenu}><span class="avatar" aria-hidden="true">${name.slice(0, 2).toUpperCase()}</span></button>
         </div>
-
-        ${!opts.isViewer && opts.search
-          ? html`<div class="searchbox">
-              <span aria-hidden="true" class="material-symbols-rounded">search</span>
-              <input
-                type="search"
-                aria-label="Search the library"
-                .value=${this.search}
-                @input=${this.onSearchInput}
-                placeholder="Search titles, tags, notes…"
-              />
-              ${hasSearch
-                ? html`<button class="icon-btn search-clear" aria-label="Clear the search" title="Clear the search"
-                    @click=${this.clearSearch}>
-                    <span aria-hidden="true" class="material-symbols-rounded" style="font-size:18px;">close</span>
-                  </button>`
-                : html`<kbd aria-hidden="true" title="Press / to search">/</kbd>`}
-            </div>`
-          : html`<span class="h-spacer"></span>`}
-
-        ${!opts.isViewer
-          ? html`<div class="tools">
-              <button
-                class="tool icon phone-only ${this.safe ? "on" : ""}"
-                aria-label="Safe view"
-                aria-pressed=${this.safe ? "true" : "false"}
-                title="Safe view"
-                @click=${() => this.toggleSafe()}
-              >
-                <span aria-hidden="true" class="material-symbols-rounded">${this.safe ? "visibility_off" : "visibility"}</span>
-              </button>
-              ${opts.select
-                ? html`<button class="tool ${this.selectMode ? "on" : ""}" title="Select multiple"
-                    aria-pressed=${this.selectMode ? "true" : "false"} @click=${this.toggleSelectMode}>
-                    <span aria-hidden="true" class="material-symbols-rounded"
-                      >${this.selectMode ? "check_circle" : "check_box_outline_blank"}</span>
-                    <span class="tool-label">Select</span>
-                  </button>`
-                : nothing}
-              ${filtersApply(this.section, this.search) ? this.renderFilters() : nothing}
-            </div>
-            ${this.renderScope()}`
-          : nothing}
       </header>
     `;
   }
 
-  /** The library's places as chips, for the phone, where there is no sidebar to hold
-   *  them. Drawn on every size and shown only on a phone by the stylesheet. */
-  private renderScope() {
-    const chip = (id: Section, label: string) => {
-      const on = this.section === id;
-      return html`<button class="chip" aria-pressed=${on ? "true" : "false"} @click=${() => this.go(id)}>${label}</button>`;
-    };
-    return html`<div class="scope" role="group" aria-label="Library">
-      ${chip("home", "Overview")}
-      ${KIND_ORDER.map((k) => chip(k, KIND_META[k].label))}
-      ${chip("favorites", "Favorites")}
-      ${chip("collections", "Collections")}
-      ${chip("browse", "Browse")}
-    </div>`;
+  private renderSafeTool() {
+    return html`<button class="tool icon ${this.safe ? "on" : ""}"
+      title=${this.safe ? "Safe view is on. Press ` to show everything" : "Safe view: veil explicit tiles (`), or ~ to lock"}
+      aria-label="Safe view" aria-pressed=${this.safe ? "true" : "false"} @click=${() => this.toggleSafe()}>
+      <span aria-hidden="true" class="material-symbols-rounded">${this.safe ? "visibility_off" : "visibility"}</span>
+    </button>`;
+  }
+
+  /** An open item's header: the screen you came from as the way back, then its title. */
+  private renderViewerHeader(item: Media | null) {
+    const at = this.viewerList.indexOf(this.selectedId ?? -1);
+    const from = this.section === "chat" ? "Chat"
+      : this.search.trim() ? "Search"
+      : this.section === "favorites" ? "Favourites"
+      : this.section === "collections" ? this.openCollection?.name ?? "Collections"
+      : KIND_META[this.section as Kind]?.label ?? "Everything";
+    return html`<header class="top viewing">
+      <span class="desk-only">${homeMark(this)}</span>
+      <button class="word back-word" title="Back" aria-label=${`Back to ${from}`} @click=${this.closeItem}>
+        <span aria-hidden="true" class="material-symbols-rounded">arrow_back</span><span class="desk-only">${from}</span>
+      </button>
+      <h1 class="h-title">${item?.title ?? "Library"}</h1>
+      ${this.viewerList.length > 1
+        ? html`<button class="place" ?disabled=${at <= 0} @click=${() => this.stepItem(-1)}>Previous</button>
+            <button class="place" ?disabled=${at < 0 || at >= this.viewerList.length - 1} @click=${() => this.stepItem(1)}>Next</button>`
+        : nothing}
+      ${this.renderSafeTool()}
+    </header>`;
   }
 
   /**
    * The Filters menu. It offers exactly what the screen cannot already say: the kind
    * on Favorites and in a search, favourites-only on a kind section and in a search,
-   * and a minimum rating everywhere. The sort is repeated here because on a phone the
-   * grid's sort menu is a long scroll away.
+   * and a minimum rating everywhere. The order and the tile size are in it too: it is the
+   * one menu about how the wall is shown, so its button is named for the order.
+   *
+   * Drawn in two places, of which the stylesheet shows one: the header, and on a phone
+   * the dock's field, where it opens upwards.
    */
-  private renderFilters() {
+  private renderFilters(where = "") {
     const scope = filterScope(this.section, this.search);
     const active = activeFilterCount(this.refine, scope);
     const chip = (on: boolean, label: unknown, click: () => void) => html`<button
       class="fchip ${on ? "on" : ""}" aria-pressed=${on ? "true" : "false"} @click=${click}>${label}</button>`;
-    const sorts: { id: MediaSort; label: string }[] = [
-      { id: "newest", label: "Newest" }, { id: "oldest", label: "Oldest" },
-      { id: "rating", label: "Top rated" }, { id: "largest", label: "Largest" },
-      { id: "foryou", label: "For you" }, { id: "shuffle", label: "Shuffle" },
-    ];
-    return html`<div class="filters-wrap">
+    return html`<div class="filters-wrap ${where}">
       <button
         class="tool ${active || this.filtersOpen ? "on" : ""}"
         aria-haspopup="dialog"
         aria-expanded=${this.filtersOpen ? "true" : "false"}
-        title="Filter the grid"
+        aria-label=${`Order and filters: ${SORTS.find((s) => s.id === this.sort)?.label ?? ""}`}
+        title="Order, filters and tile size"
         @click=${this.toggleFilters}
       >
         <span aria-hidden="true" class="material-symbols-rounded">tune</span>
-        <span class="tool-label">Filters</span>
+        <span class="desk-only sort-name">${SORTS.find((s) => s.id === this.sort)?.label}</span>
         ${active ? html`<span class="fbadge">${active}</span>` : nothing}
       </button>
       ${this.filtersOpen
@@ -3450,12 +2983,20 @@ export class OppaiLibrary extends LitElement {
                       style="font-size:16px;">favorite</span>Favourites`, () => this.setRefine({ favorite: !this.refine.favorite }))}
                   </div>`
               : nothing}
-            <div class="frow-label">Sort</div>
+            <div class="frow-label">Order</div>
             <div class="frow">
-              ${sorts.map((s) => chip(this.sort === s.id, s.label, () => this.setSort(s.id)))}
+              ${SORTS.map((s) => chip(this.sort === s.id, s.label, () => this.setSort(s.id)))}
+              ${this.sort === "shuffle" ? html`<button class="fchip" title="Shuffle again" @click=${() => this.reshuffle()}>
+                <span aria-hidden="true" class="material-symbols-rounded" style="font-size:16px;">casino</span>Again</button>` : nothing}
+            </div>
+            <div class="frow-label">Tiles</div>
+            <div class="frow">
+              ${(["s", "m", "l"] as Density[]).map((d) => chip(this.density === d, DENSITY_LABEL[d], () => this.setDensity(d)))}
             </div>
             <div class="ffoot">
               <span>${this.loading ? "Loading…" : `${this.total.toLocaleString()} ${this.total === 1 ? "item" : "items"}`}</span>
+              <button class="flink phone-only" @click=${() => { this.filtersOpen = false; this.toggleSelectMode(); }}>
+                ${this.selectMode ? "Stop selecting" : "Select several"}</button>
               <button class="flink" ?disabled=${!active} @click=${() => this.clearRefine()}>Clear filters</button>
             </div>
           </div>`
@@ -3464,183 +3005,173 @@ export class OppaiLibrary extends LitElement {
   }
 
   /**
-   * Home, as a dashboard rather than a list of lists.
+   * Home: everything, on one wall.
    *
-   * It leads with the one thing you were in the middle of, hung like a picture on a
-   * wall made of its own colours, then a line of what the vault holds, then — one card
-   * each and no larger — the other two things the app is for: her, and the studios.
-   * Only then the rows: what you were partway through, what she suggests, what you have
-   * starred, the moments you marked, what is new, and each kind.
+   * It opens on what you were in the middle of and what she suggests, hung large, and
+   * then it is the whole library in the order chosen, with a row of something else
+   * between the pictures now and then: what else you were part-way through, her picks,
+   * your favourites, the ones worth another look, the moments you marked. Each is drawn
+   * only when it has something in it.
    *
-   * Every section renders only when it has something in it: a new install shows the
-   * hero and Recently added and nothing else, rather than four empty headings.
+   * Asking for an order or a filter is asking a question, so then it is the answer and
+   * nothing hung between it.
    */
   private renderHome() {
-    const hour = new Date().getHours();
-    const greeting = hour < 5 ? "Up late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-
-    if (!this.home) {
+    const total = this.stats?.total ?? this.total;
+    if (!this.home || (this.loading && !this.items.length && !this.startAt)) {
       return html`<div class="empty" aria-busy="true">Opening the vault…</div>`;
     }
-    if ((this.stats?.total ?? this.home.newest.length) === 0) {
+    if (total === 0) {
       return html`<div class="empty-home anim-rise">
         <span aria-hidden="true" class="material-symbols-rounded fill-icon">lock</span>
         <h2>The vault is empty</h2>
         <div>Everything you add is encrypted before it reaches the disk.</div>
-        <button class="hero-open" @click=${this.toggleUpload}>
+        <button class="btn-filled" @click=${this.toggleUpload}>
           <span aria-hidden="true" class="material-symbols-rounded">add</span>Add media
         </button>
         <button class="link-btn" @click=${this.openScrape}>or import from a URL</button>
       </div>`;
     }
 
-    const newest = this.home.newest;
+    const plain = this.sort === "newest" && this.startAt === 0
+      && activeFilterCount(this.refine, filterScope(this.section, this.search)) === 0;
+    if (!plain) return html`${this.renderWallNote()}${this.renderWall(this.items)}${this.renderMore()}`;
+
     // Two "carry on" lists, and they answer different questions. The server's knows
     // where you were in something and is the same on every device; recents.ts knows
     // what this device opened, however briefly. The server's leads, and what it does
     // not cover is filled in from the device's own memory.
-    const resumeRow = this.home.resume;
-    const openedHere = recentlyOpened(newest, this.recents).slice(0, 12);
-    const continueRow = resumeRow.length ? resumeRow : openedHere;
-    // The hero is what you last opened, because the most likely reason you are here is
-    // to carry on with it. Falls back to the newest import on a fresh device, which is
-    // the only other thing we can honestly claim to know you want.
-    const hero = continueRow[0] ?? newest[0];
-    const favorites = this.home.favorites;
+    const carrying = this.home.resume.length ? this.home.resume : recentlyOpened(this.items, this.recents).slice(0, 12);
+    const suggested = this.home.suggested;
+    const feature = carrying.length ? this.renderFeature(carrying, suggested) : nothing;
+    const strips = [
+      this.renderStrip("Keep going", carrying.slice(2)),
+      this.renderStrip(this.libbyShown ? "Libby suggests" : "You might like", suggested,
+        { sub: suggestionLine(this.home.because, this.safe) }),
+      this.renderStrip("Favourites", this.home.favorites, { all: () => this.go("favorites") }),
+      this.renderStrip("Rediscover", this.home.rediscover, { sub: "Loved a while ago, not opened since" }),
+      this.renderMoments(this.home.moments),
+    ].filter((s) => s !== nothing);
+    return html`${feature}${this.renderWall(this.items, strips)}${this.renderMore()}`;
+  }
 
-    const kindRows = KIND_ORDER.map((k) => ({
-      kind: k,
-      label: KIND_META[k].label,
-      items: this.itemsForKind(k),
-    })).filter((r) => r.items.length > 0);
+  /** The top of the wall: the thing to carry on with, the one before it, and her. */
+  private renderFeature(carrying: Media[], suggested: Media[]) {
+    const [hero, next] = carrying;
+    const phone = this.wallWidth < 700;
+    // The hero's own shape, within what leaves room beside it for the other two.
+    const wide = phone ? 1.6 : Math.min(1.9, Math.max(1.35, tileRatio(hero)));
+    const ask = suggested.length > 0;
+    const beside: { ratio: number; draw: (style: string) => unknown }[] = [];
+    if (next) beside.push({ ratio: tileRatio(next), draw: (style) => this.renderTile(next, { style, list: carrying }) });
+    if (ask) beside.push({ ratio: phone ? 1.5 : 1.02, draw: (style) => this.renderAsk(suggested, style) });
 
-    const row = (
-      title: string,
-      items: Media[],
-      seeAll: (() => void) | null,
-      delay: number,
-      sub?: string,
-      face = false,
-    ) => items.length === 0 ? nothing : html`
-      <section class="row anim-rise" style="animation-delay:${delay}ms;">
-        <div class="row-head">
-          ${face && this.libbyShown ? html`<img class="row-face" src=${DEFAULT_LIBBY_PFP} alt="" />` : nothing}
-          <h3 class="row-title">${title}</h3>
-          ${sub ? html`<span class="row-sub">${sub}</span>` : nothing}
-          ${seeAll ? html`<button class="see-all" @click=${seeAll}>
-            See all<span aria-hidden="true" class="material-symbols-rounded" style="font-size:16px;">chevron_right</span>
-          </button>` : nothing}
-        </div>
-        <div class="row-scroll">${items.map((m) => this.renderTile(m, undefined, items))}</div>
-      </section>`;
+    const first = { ratio: wide, draw: (style: string) => this.renderTile(hero, { style, list: carrying, carry: true }) };
+    const rows = phone ? [[first], beside] : [[first, ...beside]];
+    // Never taller than reads as a row: with nothing beside it, one video would be the
+    // whole screen.
+    const cap = phone ? 320 : Math.min(460, window.innerHeight * 0.52);
+    return html`<div class="feature">${rows.filter((r) => r.length).map((row) => {
+      const sum = row.reduce((n, tile) => n + tile.ratio, 0);
+      const height = Math.min(cap, (this.wallWidth - WALL_GAP * (row.length - 1)) / sum);
+      return html`<div class="feature-row" style=${`height:${height.toFixed(1)}px`}>
+        ${row.map((tile) => tile.draw(`flex:${tile.ratio.toFixed(3)} 1 0;`))}
+      </div>`;
+    })}</div>`;
+  }
 
-    return html`
-      <div>
-        <p class="greeting anim-rise">${greeting}${continueRow.length ? " — pick up where you left off" : " — here's what's new"}</p>
-        ${hero ? this.renderHero(hero, continueRow.length ? continueRow : newest, continueRow.length > 0) : nothing}
-        ${this.renderVaultStrip()}
-        ${this.renderAlso()}
+  /** Her tile: how many she has found, why, and the way in. */
+  private renderAsk(suggested: Media[], style: string) {
+    const n = suggested.length;
+    const why = suggestionLine(this.home?.because ?? [], this.safe);
+    const line = this.libbyShown
+      ? `I found ${n === 1 ? "one" : n} you haven’t opened yet.`
+      : `${n === 1 ? "One" : n} you haven’t opened yet.`;
+    return html`<button class="ask" style=${style} @click=${() => this.openItem(suggested[0].id, suggested)}>
+      <span class="ask-line">${line}<span class="ask-why">${why}</span></span>
+      <span class="ask-go">Show me</span>
+      ${this.libbyShown ? html`<img src=${DEFAULT_LIBBY_PFP} alt="" />` : nothing}
+    </button>`;
+  }
 
-        ${row("Keep going", continueRow.slice(1), null, 110)}
-        ${row("Libby suggests", this.home.suggested, null, 130, suggestionLine(this.home.because, this.safe), true)}
-        ${row("Favourites", favorites, () => this.go("favorites"), 170)}
-        ${row("Rediscover", this.home.rediscover, null, 195, "Loved a while ago, not opened since")}
-        ${this.renderMoments(this.home.moments)}
-        ${row("Recently added", newest.slice(0, 12), null, 220)}
-
-        ${kindRows.map((r, i) => row(r.label, r.items, () => this.go(r.kind), 270 + i * 60))}
+  /** A row hung between the wall's own, scrolled sideways. */
+  private renderStrip(title: string, items: Media[], opts: { sub?: string; all?: () => void } = {}) {
+    if (!items.length) return nothing;
+    const height = rowTarget(this.density, this.wallWidth);
+    return html`<section class="strip" aria-label=${title}>
+      <div class="strip-head">
+        <h2 class="strip-title">${title}</h2>
+        ${opts.sub ? html`<span class="strip-sub">${opts.sub}</span>` : nothing}
+        ${opts.all ? html`<button class="see-all" @click=${opts.all}>See all</button>` : nothing}
       </div>
-    `;
+      <div class="strip-row" style=${`height:${height}px`}>
+        ${items.map((m) => this.renderTile(m, { style: `width:${Math.round(height * tileRatio(m))}px;`, list: items }))}
+      </div>
+    </section>`;
   }
 
-  /** The hero: the picture framed on the right, its own colours as the wall. */
-  private renderHero(hero: Media, list: Media[], continuing: boolean) {
-    const veiled = this.safe && isExplicit(hero.tags);
-    // hasThumbnail, not hasThumb: a photo is its own thumbnail and the server never
-    // sets hasThumb for one, so the hero showed a placeholder icon for every picture.
-    const thumb = hasThumbnail(hero) ? api.thumbURL(hero.id) : "";
-    const ratio = hero.width && hero.height
-      ? Math.min(1.78, Math.max(0.66, hero.width / hero.height))
-      : hero.kind === "video" ? 16 / 9 : 4 / 5;
-    const kind = KIND_META[hero.kind];
-    return html`
-      <section class="hero anim-rise ${veiled ? "veiled" : ""}" style="animation-delay:40ms;">
-        ${thumb ? html`<img class="hero-wall" src=${thumb} alt="" aria-hidden="true" />` : nothing}
-        <div class="hero-body">
-          <span class="hero-eyebrow">${continuing ? "Continue" : "Latest addition"} · ${kind.label}</span>
-          <h2 class="hero-title">${hero.title}</h2>
-          ${hero.tags?.length
-            ? html`<div class="hero-tags">${hero.tags.slice(0, 6).map((t) => html`<span>${t.name}</span>`)}</div>`
-            : nothing}
-          <div class="hero-acts">
-            <button class="hero-open" @click=${() => this.openItem(hero.id, list)}>
-              <span aria-hidden="true" class="material-symbols-rounded">${hero.kind === "video" || hero.kind === "gif" ? "play_arrow" : "open_in_full"}</span>
-              ${continuing ? "Carry on" : "Open"}
-            </button>
-            <button class="hero-more" @click=${() => this.go(hero.kind)}>
-              More ${kind.label.toLowerCase()}
-            </button>
-          </div>
-        </div>
-        <button class="hero-art" style=${`--ratio:${ratio.toFixed(3)};`} @click=${() => this.openItem(hero.id, list)}
-          aria-label=${`Open ${hero.title}`}>
-          ${thumb
-            ? html`<img src=${thumb} alt="" />`
-            : html`<span aria-hidden="true" class="material-symbols-rounded hero-icon">${kind.icon}</span>`}
-        </button>
-      </section>`;
+  /**
+   * The wall: the loaded pictures in rows, with `strips` hung between them.
+   *
+   * A strip only ever goes after a complete row. Between two halves of one it would
+   * leave a hole in the wall, and the last row is not complete until the library is.
+   */
+  private renderWall(items: Media[], strips: unknown[] = []) {
+    const rows = layoutWall(items.map(tileRatio), this.wallWidth, rowTarget(this.density, this.wallWidth));
+    const waiting = [...strips];
+    const out: unknown[] = [];
+    let run: WallRow[] = [];
+    let since = 0;
+    const flush = () => {
+      if (!run.length) return;
+      const batch = run;
+      run = [];
+      out.push(html`<div class="wall" role="list">${batch.map((row) => this.renderWallRow(items, row))}</div>`);
+    };
+    for (const row of rows) {
+      run.push(row);
+      since += row.end - row.start;
+      if (row.full && waiting.length && since >= STRIP_EVERY) {
+        flush();
+        out.push(waiting.shift());
+        since = 0;
+      }
+    }
+    flush();
+    // A library too small to space them out still gets every one, at the end.
+    if (this.atEnd) out.push(...waiting);
+    return out;
   }
 
-  /** What the vault holds, as one line. Every figure is the server's
-   *  (GET /api/media/stats); they used to be counted from the library in browser
-   *  memory, which is why the dashboard could not draw until all of it had arrived. */
-  private renderVaultStrip() {
-    const s = this.stats;
-    if (!s) return nothing;
-    return html`<div class="vault-strip anim-rise" style="animation-delay:70ms;">
-      <span class="vs-item"><strong>${s.total.toLocaleString()}</strong>${s.total === 1 ? "item" : "items"}</span>
-      <button class="vs-item" @click=${() => this.go("favorites")}>
-        <strong>${s.favorites.toLocaleString()}</strong>${s.favorites === 1 ? "favourite" : "favourites"}</button>
-      <span class="vs-item"><strong>${formatBytes(s.bytes)}</strong>stored</span>
-      <span class="vs-item"><strong>${s.thisWeek.toLocaleString()}</strong>added this week</span>
-      <span class="vs-lock" title="The key lives only in the server's memory; the disk holds ciphertext.">
-        <span aria-hidden="true" class="material-symbols-rounded fill-icon">lock</span>Encrypted at rest · AES-256-GCM
-      </span>
+  private renderWallRow(items: Media[], row: WallRow) {
+    return html`<div class="wall-row" role="presentation" data-at=${this.startAt + row.start} style=${`height:${row.height.toFixed(2)}px`}>
+      ${items.slice(row.start, row.end).map((m) => {
+        const ratio = tileRatio(m);
+        return this.renderTile(m, {
+          style: row.full ? `flex:${ratio.toFixed(4)} 1 0;` : `width:${(ratio * row.height).toFixed(1)}px;`,
+          list: items,
+          role: "listitem",
+        });
+      })}
     </div>`;
   }
 
-  /** The doors to the other two things the app is for. */
-  private renderAlso() {
-    const shown = this.libbyShown;
-    return html`<div class="also anim-rise" style="animation-delay:90ms;">
-      <button class="also-card" @click=${() => this.go("chat")}>
-        ${shown
-          ? html`<img class="also-face" src=${DEFAULT_LIBBY_PFP} alt="" />`
-          : html`<span class="also-icon"><span aria-hidden="true" class="material-symbols-rounded">forum</span></span>`}
-        <span class="also-copy">
-          <span class="also-title">${shown ? "Talk to Libby" : "Chat"}</span>
-          <span class="also-sub">${shown
-            ? "She can search the library, open things for you and send pictures back"
-            : "Your conversations and characters"}</span>
-        </span>
-        <span aria-hidden="true" class="material-symbols-rounded also-go">chevron_right</span>
-      </button>
-      <div class="also-card create">
-        <span class="also-icon"><span aria-hidden="true" class="material-symbols-rounded">auto_awesome</span></span>
-        <span class="also-copy">
-          <span class="also-title">Create</span>
-          <span class="also-sub">Pictures, clips and her sprites</span>
-        </span>
-        <span class="also-acts">
-          <button class="also-btn" @click=${() => this.go("imagegen", "image")}>
-            <span aria-hidden="true" class="material-symbols-rounded">image</span>Image</button>
-          <button class="also-btn" @click=${() => this.go("imagegen", "video")}>
-            <span aria-hidden="true" class="material-symbols-rounded">movie</span>Video</button>
-          <button class="also-btn" @click=${() => this.go("studio")}>
-            <span aria-hidden="true" class="material-symbols-rounded">face_retouching_natural</span>Sprites</button>
-        </span>
-      </div>
-    </div>`;
+  /** Above a wall that is an answer rather than a place: what was asked, how many there
+   *  are, and the way back to the start when the rail has jumped past it. */
+  private renderWallNote() {
+    const term = this.search.trim();
+    const n = this.total;
+    const narrowed = activeFilterCount(this.refine, filterScope(this.section, this.search)) > 0;
+    const count = this.loading && !this.items.length ? "" : `${n.toLocaleString()} ${n === 1 ? "item" : "items"}`;
+    const note = term
+      ? html`<span class="wall-note" role="status"><strong>“${term}”</strong> ${count}</span>`
+      : narrowed ? html`<span class="wall-note" role="status">${count} with these filters</span>` : nothing;
+    const back = this.startAt > 0
+      ? html`<button class="chip" @click=${() => { this.railOn = ""; void this.reload(); }}>
+          <span aria-hidden="true" class="material-symbols-rounded">arrow_upward</span>Back to the ${this.sort === "oldest" ? "oldest" : "newest"}</button>`
+      : nothing;
+    if (note === nothing && back === nothing) return nothing;
+    return html`<div class="wall-bar">${back}${note}</div>`;
   }
 
   /**
@@ -3651,12 +3182,12 @@ export class OppaiLibrary extends LitElement {
   private renderMoments(moments: Bookmark[]) {
     if (!moments.length) return nothing;
     return html`
-      <section class="row anim-rise" style="animation-delay:200ms;">
-        <div class="row-head">
-          <h3 class="row-title">Moments</h3>
-          <span class="row-sub">The parts you marked · press B in a video to add one</span>
+      <section class="strip" aria-label="Moments">
+        <div class="strip-head">
+          <h2 class="strip-title">Moments</h2>
+          <span class="strip-sub">The parts you marked. Press B in a video to add one</span>
         </div>
-        <div class="row-scroll">
+        <div class="strip-row">
           ${moments.map((mark) => html`
             <button class="moment-tile ${this.safe ? "veiled" : ""}" title=${`${mark.title ?? ""} at ${formatMoment(mark.position)}`}
               @click=${() => { this.viewerStartAt = mark.position; void this.onOpenMedia(new CustomEvent(OPEN_MEDIA_EVENT, { detail: { id: mark.mediaId, at: mark.position } })); }}>
@@ -3681,13 +3212,6 @@ export class OppaiLibrary extends LitElement {
    */
   private renderGrid(isGrid: boolean, isFavorites: boolean, isSearch: boolean) {
     const kind = isGrid ? (this.section as Kind) : null;
-    const title = isFavorites
-      ? "Favorites"
-      : isSearch
-        ? "Search results"
-        : (KIND_META[kind as Kind]?.label ?? "");
-    const gridItems = this.items;
-
     const activeChip = kind ? (this.filters[kind] ?? "All") : "All";
     const chips = kind
       ? ["All", ...this.chipTags.map((t) => t.name)].map((label) => ({
@@ -3700,7 +3224,7 @@ export class OppaiLibrary extends LitElement {
     if (kind === "game" && this.gameFace !== "library") {
       return html`
         <div>
-          ${faces}
+          <div class="wall-bar" style="padding-inline:0">${faces}</div>
           ${this.ready("gamebrowse")
             ? html`<oppai-game-browse .site=${this.gameFace} @imported=${() => this.refresh()}></oppai-game-browse>`
             : this.renderViewLoading()}
@@ -3708,46 +3232,27 @@ export class OppaiLibrary extends LitElement {
       `;
     }
 
+    const tags = chips.length > 1
+      ? html`<div class="chips" role="group" aria-label="Filter by tag">
+          ${chips.map((c) => html`<button class="chip" aria-pressed=${c.active ? "true" : "false"}
+            @click=${() => this.setFilter(this.section, c.label)}>${c.label}</button>`)}
+        </div>`
+      : nothing;
     return html`
-      <div>
-        ${faces}
-        <div class="grid-bar">
-          ${chips.length > 1
-            ? html`<div class="chips" role="group" aria-label="Filter by tag">
-                ${chips.map((c) => html`<button class="chip" aria-pressed=${c.active ? "true" : "false"}
-                  @click=${() => this.setFilter(this.section, c.label)}>
-                  ${c.active ? html`<span aria-hidden="true" class="material-symbols-rounded">check</span>` : nothing}
-                  ${c.label}
-                </button>`)}
-              </div>`
-            : html`<span class="h-spacer"></span>`}
-          <div class="grid-tools">${this.renderSort()}${this.renderDensity()}</div>
-        </div>
-
-        ${gridItems.length === 0
-          ? this.loading
-            ? html`<div class="empty" aria-busy="true">Loading…</div>`
-            : html`<div class="empty">
-                <span aria-hidden="true" class="material-symbols-rounded" style="font-size:40px; display:block; margin-bottom:12px;"
-                  >${isFavorites ? "favorite_border" : "search_off"}</span
-                >
-                <div style="font-size:14px;">
-                  ${isFavorites
-                    ? "No favorites yet. Tap the heart on any item."
-                    : "No items match your search or filter."}
-                </div>
-              </div>`
-          : html`<div
-                class="grid cols-${DENSITY_PHONE_COLUMNS[this.density]}"
-                style=${this.gridStyle}
-                role="list"
-                aria-label=${title}
-                aria-busy=${this.loading ? "true" : "false"}
-              >
-                ${gridItems.map((m, i) => this.renderTile(m, i, gridItems))}
-              </div>
-              ${this.renderMore()}`}
-      </div>
+      ${kind === "game" ? html`<div class="wall-bar">${faces}</div>` : nothing}
+      ${tags === nothing ? nothing : html`<div class="wall-bar">${tags}</div>`}
+      ${this.renderWallNote()}
+      ${this.items.length === 0
+        ? this.loading
+          ? html`<div class="empty" aria-busy="true">Loading…</div>`
+          : html`<div class="empty">
+              <span aria-hidden="true" class="material-symbols-rounded" style="font-size:40px; display:block; margin-bottom:12px;"
+                >${isFavorites ? "favorite_border" : "search_off"}</span>
+              ${isFavorites
+                ? "No favourites yet. Tap the heart on any item."
+                : isSearch ? "Nothing matches that search." : "Nothing here yet."}
+            </div>`
+        : html`<div aria-busy=${this.loading ? "true" : "false"}>${this.renderWall(this.items)}</div>${this.renderMore()}`}
     `;
   }
 
@@ -3780,31 +3285,6 @@ export class OppaiLibrary extends LitElement {
     </div>`;
   }
 
-  /** How the grid is ordered. None by title: titles are encrypted, so the server
-   *  cannot sort by one. For you and Shuffle are the two that are not facts about the
-   *  files — see media_feed.go. */
-  private renderSort() {
-    const options: { id: MediaSort; label: string }[] = [
-      { id: "newest", label: "Newest first" },
-      { id: "oldest", label: "Oldest first" },
-      { id: "rating", label: "Highest rated" },
-      { id: "largest", label: "Largest first" },
-      { id: "foryou", label: "For you" },
-      { id: "shuffle", label: "Shuffle" },
-    ];
-    const again = this.sort === "shuffle" ? html`<button class="tool icon" title="Shuffle again" aria-label="Shuffle again"
-      @click=${() => this.reshuffle()}><span aria-hidden="true" class="material-symbols-rounded">casino</span></button>` : nothing;
-    return html`${again}<label class="sort">
-      <span class="sort-label">Sort</span>
-      <select
-        aria-label="Sort order"
-        @change=${(e: Event) => this.setSort((e.target as HTMLSelectElement).value as MediaSort)}
-      >
-        ${options.map((o) => html`<option value=${o.id} ?selected=${o.id === this.sort}>${o.label}</option>`)}
-      </select>
-    </label>`;
-  }
-
   /**
    * The end of the loaded pages.
    *
@@ -3814,9 +3294,9 @@ export class OppaiLibrary extends LitElement {
    * a grid that had quietly stopped at its first 50 rows could not.
    */
   private renderMore() {
-    if (this.items.length >= this.total) {
+    if (this.atEnd) {
       return this.total > MEDIA_PAGE_SIZE
-        ? html`<div class="more-end" role="status">That is everything — ${this.total.toLocaleString()} items.</div>`
+        ? html`<div class="more-end" role="status">That is everything: ${this.total.toLocaleString()} items.</div>`
         : nothing;
     }
     return html`<div class="more-sentinel" role="status" aria-live="polite">
@@ -3839,6 +3319,8 @@ export class OppaiLibrary extends LitElement {
       return html`
         <div>
           <div class="grid-head">
+            <h1 class="grid-title">${open.name}</h1>
+            <span class="grid-count">${open.count} ${open.count === 1 ? "item" : "items"}</span>
             <button
               class="see-all"
               @click=${() => {
@@ -3859,9 +3341,7 @@ export class OppaiLibrary extends LitElement {
                   ? "Loading…"
                   : "Nothing on this collection yet — add items from a tile's menu."}
               </div>`
-            : html`<div class="grid cols-${DENSITY_PHONE_COLUMNS[this.density]}" style=${this.gridStyle} role="list" aria-label=${open.name}>
-                ${this.items.map((m, i) => this.renderTile(m, i, this.items))}
-              </div>`}
+            : html`<div class="collection-wall">${this.renderWall(this.items)}</div>`}
         </div>
       `;
     }
@@ -3884,7 +3364,7 @@ export class OppaiLibrary extends LitElement {
                 read through, a set to work along.
               </div>
             </div>`
-          : html`<div class="grid cols-${DENSITY_PHONE_COLUMNS[this.density]}" style=${this.gridStyle} role="list" aria-label="Collections">
+          : html`<div class="grid" style=${this.gridStyle} role="list" aria-label="Collections">
               ${this.collections.map(
                 (c) => html`<div
                   class="tile"
@@ -3940,47 +3420,51 @@ export class OppaiLibrary extends LitElement {
     return `--tile-min:${DENSITY_MIN[this.density]}px; --tile-cols:${DENSITY_PHONE_COLUMNS[this.density]};`;
   }
 
-  private renderTile(m: Media, index?: number, list?: Media[]) {
+  /**
+   * One picture on a wall.
+   *
+   * `style` is its share of the row, worked out by whoever hung it, and `list` is what
+   * the viewer pages through from it. The title is there on hover and focus, and always
+   * on a game or a tile with no picture: those are found by name.
+   */
+  private renderTile(m: Media, opts: { style: string; list: Media[]; role?: "listitem"; carry?: boolean }) {
     const meta = KIND_META[m.kind];
     const fav = this.favorites.has(m.id);
     const stat = statFor(m);
-    // Grid tiles (index provided) fade+rise in with a capped stagger; home-row
-    // tiles inherit their section's entrance instead.
-    const anim = index != null ? "anim-rise" : "";
-    const delay = index != null ? `animation-delay:${Math.min(index, 12) * 45}ms;` : "";
     const isSel = this.selected.has(m.id);
     const veiled = this.safe && isExplicit(m.tags);
-    const cls = `tile ${anim} ${this.selectMode ? "selecting" : ""} ${isSel ? "selected" : ""} ${veiled ? "veiled" : ""}`;
+    const pictured = hasThumbnail(m);
+    // A photo's badge was its size in kilobytes, on every tile, which is noise in a photo
+    // library. Time and page counts are what a badge is for, and a GIF says it is one.
+    const badge = m.kind === "image" ? "" : m.kind === "gif" ? "GIF" : stat;
+    const cls = `tile ${opts.carry ? "carry" : ""} ${this.selectMode ? "selecting" : ""} ${isSel ? "selected" : ""} ${veiled ? "veiled" : ""} ${
+      !opts.carry && (m.kind === "game" || !pictured) ? "named" : ""}`;
     return html`
       <div
         class=${cls}
         data-id=${m.id}
-        role=${index != null ? "listitem" : "button"}
+        role=${opts.role ?? "button"}
         tabindex="0"
-        aria-label=${`${m.title}${stat ? `, ${stat}` : ""}, ${meta.typeLabel}`}
+        aria-label=${`${opts.carry ? "Carry on with " : ""}${m.title}${stat ? `, ${stat}` : ""}, ${meta.typeLabel}`}
         aria-pressed=${this.selectMode ? (isSel ? "true" : "false") : nothing}
-        @click=${(e: MouseEvent) => this.clickTile(e, m.id, list)}
+        @click=${(e: MouseEvent) => this.clickTile(e, m.id, opts.list)}
         @keydown=${(e: KeyboardEvent) => {
           // Enter and Space open, the same as a click. A grid of items you can see but
           // cannot reach without a mouse is not a grid a keyboard user can use at all.
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();
           if (this.selectMode) this.toggleSelected(m.id);
-          else this.openItem(m.id, list);
+          else this.openItem(m.id, opts.list);
         }}
-        style=${delay}
+        style=${opts.style}
       >
-        <div
-          class="tile-media"
-          style="width:100%; aspect-ratio:${meta.aspect}; background:${swatchFor(m)};"
-        >
-          ${hasThumbnail(m)
-            ? html`<img loading="lazy" src=${api.thumbURL(m.id)} alt=${m.title} />`
+        <div class="tile-media" style="background:${swatchFor(m)};">
+          ${pictured
+            ? html`<img loading="lazy" src=${api.thumbURL(m.id)} alt="" />`
             : html`<div class="tile-overlay">
                 <span aria-hidden="true" class="material-symbols-rounded" style="font-size:30px; color:#fff;"
                   >${meta.icon}</span
                 >
-                <span class="type-label">${meta.typeLabel}</span>
               </div>`}
           ${this.selectMode
             ? html`<div class="select-check ${isSel ? "on" : ""}">
@@ -3997,20 +3481,32 @@ export class OppaiLibrary extends LitElement {
               >
                 <span
                   aria-hidden="true" class="material-symbols-rounded fill-icon"
-                  style="font-size:18px; color:${fav ? "var(--oppai-fav)" : "rgba(255,255,255,0.9)"};"
+                  style="font-size:18px; color:${fav ? "#FF9DAE" : "var(--oppai-on-pic)"};"
                   >${fav ? "favorite" : "favorite_border"}</span
                 >
               </button>`}
-          ${/* A photo's badge was its size in kilobytes, on every tile, which is noise in
-               a photo library. Time and page counts are what a badge is for. */
-            stat && m.kind !== "image" ? html`<span class="tile-stat">${stat}</span>` : nothing}
-        </div>
-        <div class="tile-meta">
-          <div class="tile-title">${m.title}</div>
-          <div class="tile-tag">${primaryTag(m)}</div>
+          ${opts.carry
+            ? this.renderCarry(m)
+            : html`<span class="tile-name ${badge ? "badged" : ""}" aria-hidden="true">${m.title}</span>
+              ${badge ? html`<span class="tile-stat">${badge}</span>` : nothing}`}
         </div>
       </div>
     `;
+  }
+
+  /** What the first tile says over its picture: what it is, and where you were in it. */
+  private renderCarry(m: Media) {
+    const at = this.home?.progress.find((p) => p.mediaId === m.id);
+    const plays = m.kind === "video" || m.kind === "gif";
+    const where = !at || at.position <= 0 ? "Open it again"
+      : m.kind === "comic" ? `Carry on from page ${Math.max(1, Math.round(at.position))}`
+      : `Carry on from ${formatMoment(at.position)}`;
+    const share = at && at.duration > 0 ? Math.min(100, (at.position / at.duration) * 100) : 0;
+    return html`<span class="carry-over" aria-hidden="true">
+        <span class="carry-play"><span class="material-symbols-rounded fill-icon">${plays ? "play_arrow" : "open_in_full"}</span></span>
+        <span class="carry-text"><span class="carry-title">${m.title}</span><span class="carry-sub">${where}</span></span>
+      </span>
+      ${share ? html`<span class="carry-bar" style=${`width:${share.toFixed(1)}%`}></span>` : nothing}`;
   }
 
   private renderUpload() {

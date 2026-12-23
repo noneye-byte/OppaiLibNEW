@@ -1,13 +1,13 @@
 import { css } from "lit";
 
-// Design tokens for the OppaiLib UI: the "espresso" palette, shared with Launchy and
-// Koko and built from the house pair #653025 (brown) and #E7CEB4 (cream).
+// Design tokens for the OppaiLib UI: "One dock", built from the house pair #653025
+// (brown) and #E7CEB4 (tan), which Launchy and Koko share.
 //
-// A photo library is judged by its pictures, so the chrome stays dark and quiet: very
-// dark browns on #653025's hue, warm off-white text, and the cream as the one accent,
-// used for where you are and what to press. #653025 itself fills containers (selected
-// and filled areas, brown ink on cream buttons). The light scheme flips the pair:
-// cream surfaces, brown for what to press.
+// Two rooms in the same two colours. Dark is the brown one: walls a shade under #653025,
+// warm cream text, and the tan kept for the dock, the one bar that holds everything you
+// press. Light is the tan one: #E7CEB4 itself is the wall and the dock is #653025. The
+// dock is deliberately the strongest thing on any screen, because there is only ever one
+// of it; the chrome round the pictures stays flat and takes no colour of its own.
 //
 // @material/web components read the --md-sys-color-* custom properties; the
 // hand-authored views read the parallel --oppai-* tokens. Both are defined for a full
@@ -25,57 +25,71 @@ import { css } from "lit";
 export const globalStyles = `
   :root {
     color-scheme: dark;
+    /* Material's own buttons are pills; everything beside them here has a 12px corner. */
+    --md-filled-button-container-shape: 12px;
+    --md-filled-tonal-button-container-shape: 12px;
+    --md-outlined-button-container-shape: 12px;
+    --md-text-button-container-shape: 12px;
 
     /* ── M3 tokens · dark ────────────────────────────────────────── */
     --md-sys-color-primary: #E7CEB4;
-    --md-sys-color-on-primary: #653025;
-    --md-sys-color-primary-container: #653025;
-    --md-sys-color-on-primary-container: #F3E6D9;
-    --md-sys-color-secondary: #D9C2AE;
-    --md-sys-color-on-secondary: #3A2520;
-    --md-sys-color-secondary-container: #3A2520;
-    --md-sys-color-on-secondary-container: #F3E6D9;
+    --md-sys-color-on-primary: #3D1F17;
+    --md-sys-color-primary-container: #713C2D;
+    --md-sys-color-on-primary-container: #F8ECDF;
+    --md-sys-color-secondary: #D8BBA5;
+    --md-sys-color-on-secondary: #3D1F17;
+    --md-sys-color-secondary-container: #653025;
+    --md-sys-color-on-secondary-container: #F8ECDF;
     --md-sys-color-tertiary: #E3C58C;
     --md-sys-color-on-tertiary: #3F2E04;
 
-    --md-sys-color-surface: #140D0B;
-    --md-sys-color-surface-dim: #140D0B;
-    --md-sys-color-surface-bright: #45302A;
-    --md-sys-color-surface-container-lowest: #0E0907;
-    --md-sys-color-surface-container-low: #1B110F;
-    --md-sys-color-surface-container: #221613;
-    --md-sys-color-surface-container-high: #2C1E1B;
-    --md-sys-color-surface-container-highest: #392823;
+    --md-sys-color-surface: #3D1F17;
+    --md-sys-color-surface-dim: #351A12;
+    --md-sys-color-surface-bright: #713C2D;
+    --md-sys-color-surface-container-lowest: #2C140E;
+    --md-sys-color-surface-container-low: #44241B;
+    --md-sys-color-surface-container: #4A281E;
+    --md-sys-color-surface-container-high: #573023;
+    --md-sys-color-surface-container-highest: #63382A;
 
-    --md-sys-color-on-surface: #EEE3DC;
-    --md-sys-color-on-surface-variant: #D2C5C1;
-    --md-sys-color-outline: #A29695;
-    --md-sys-color-outline-variant: #4B342E;
+    --md-sys-color-on-surface: #F8ECDF;
+    --md-sys-color-on-surface-variant: #E3CBB8;
+    --md-sys-color-outline: #B9917A;
+    --md-sys-color-outline-variant: #8A5A47;
     --md-sys-color-error: #FFB4AB;
     --md-sys-color-on-error: #690005;
-    --md-sys-color-background: #140D0B;
-    --md-sys-color-on-background: #EEE3DC;
+    --md-sys-color-background: #3D1F17;
+    --md-sys-color-on-background: #F8ECDF;
     --md-icon-font: 'Material Symbols Rounded';
 
     /* ── Raw shell palette (parallel to the M3 tokens above) ─────── */
-    --oppai-bg: #140D0B;
-    --oppai-nav: #1A100E;
-    --oppai-nav-hover: #271915;
-    --oppai-surface: #221613;
-    --oppai-surface-2: #2C1E1B;
-    --oppai-accent: #3A2520;
-    --oppai-on-accent: #F3E6D9;
+    --oppai-bg: #3D1F17;
+    --oppai-nav: #351A12;
+    --oppai-nav-hover: #5C3024;
+    --oppai-surface: #4A281E;
+    --oppai-surface-2: #573023;
+    --oppai-accent: #653025;
+    --oppai-on-accent: #F8ECDF;
     --oppai-primary: #E7CEB4;
-    --oppai-primary-bright: #F3E6D9;
-    --oppai-primary-container: #653025;
-    --oppai-on-primary: #653025;
-    --oppai-text: #EEE3DC;
-    --oppai-text-dim: #D2C5C1;
-    --oppai-text-muted: #A29695;
-    --oppai-border: #2D1F1C;
-    --oppai-border-strong: #4B342E;
-    --oppai-fav: #FF8FA3;
-    --oppai-scrim: rgba(4, 3, 5, 0.66);
+    --oppai-primary-bright: #F8ECDF;
+    --oppai-primary-container: #713C2D;
+    --oppai-on-primary: #3D1F17;
+    --oppai-text: #F8ECDF;
+    --oppai-text-dim: #E3CBB8;
+    --oppai-text-muted: #CDAC95;
+    --oppai-border: #5A3225;
+    --oppai-border-strong: #8A5A47;
+    --oppai-fav: #FF9DAE;
+    --oppai-scrim: rgba(28, 12, 8, 0.66);
+
+    /* The dock's field: near-white in both schemes, so what you type sits on paper
+       rather than on another shade of brown. Mixed from the accent, so it follows a
+       Material You palette with the dock round it. */
+    --oppai-field: color-mix(in srgb, var(--oppai-primary) 40%, #FFFFFF);
+    --oppai-field-ink: var(--oppai-on-primary);
+    /* The one button inside that field (Make, Send): the darker half of the pair. */
+    --oppai-go: var(--oppai-primary-container);
+    --oppai-go-ink: var(--md-sys-color-on-primary-container);
 
     /* Motion — Material 3 easing sets */
     --oppai-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
@@ -83,7 +97,12 @@ export const globalStyles = `
     --oppai-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
     --oppai-radius: 16px;
-    font-family: "Roboto", system-ui, -apple-system, sans-serif;
+    /* One name for the typeface, so the next change of it is this line and the
+       @font-face in index.html rather than a search through every view. */
+    --oppai-font: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+    --md-ref-typeface-plain: var(--oppai-font);
+    --md-ref-typeface-brand: var(--oppai-font);
+    font-family: var(--oppai-font);
   }
 
   :root[data-theme="light"] {
@@ -91,51 +110,56 @@ export const globalStyles = `
 
     /* ── M3 tokens · light ───────────────────────────────────────── */
     --md-sys-color-primary: #653025;
-    --md-sys-color-on-primary: #FBF3EA;
-    --md-sys-color-primary-container: #EBD5C0;
-    --md-sys-color-on-primary-container: #3A140D;
-    --md-sys-color-secondary: #7A5A4C;
-    --md-sys-color-on-secondary: #FFFCF8;
-    --md-sys-color-secondary-container: #F1E2D3;
-    --md-sys-color-on-secondary-container: #2E1710;
-    --md-sys-color-tertiary: #6D5C2F;
+    --md-sys-color-on-primary: #F8ECDF;
+    --md-sys-color-primary-container: #D3A987;
+    --md-sys-color-on-primary-container: #3D1F17;
+    --md-sys-color-secondary: #7A4B3A;
+    --md-sys-color-on-secondary: #F8ECDF;
+    --md-sys-color-secondary-container: #DDBE9F;
+    --md-sys-color-on-secondary-container: #3D1F17;
+    --md-sys-color-tertiary: #5D4A1D;
 
-    --md-sys-color-surface: #FBF5EE;
-    --md-sys-color-surface-dim: #E8D9CA;
-    --md-sys-color-surface-bright: #FBF5EE;
-    --md-sys-color-surface-container-lowest: #FFFCF8;
-    --md-sys-color-surface-container-low: #F6EDE3;
-    --md-sys-color-surface-container: #F1E5D8;
-    --md-sys-color-surface-container-high: #ECDDCE;
-    --md-sys-color-surface-container-highest: #E7D5C4;
+    --md-sys-color-surface: #E7CEB4;
+    --md-sys-color-surface-dim: #D3B391;
+    --md-sys-color-surface-bright: #F8ECDF;
+    --md-sys-color-surface-container-lowest: #FBF4EB;
+    --md-sys-color-surface-container-low: #ECD8C2;
+    --md-sys-color-surface-container: #F1E0CD;
+    --md-sys-color-surface-container-high: #F4E5D4;
+    --md-sys-color-surface-container-highest: #F8ECDF;
 
-    --md-sys-color-on-surface: #2B1712;
-    --md-sys-color-on-surface-variant: #5A3F36;
-    --md-sys-color-outline: #8A7064;
-    --md-sys-color-outline-variant: #D9C5B2;
-    --md-sys-color-error: #BA1A1A;
-    --md-sys-color-background: #FBF5EE;
-    --md-sys-color-on-background: #2B1712;
+    --md-sys-color-on-surface: #3D1F17;
+    --md-sys-color-on-surface-variant: #5A3024;
+    --md-sys-color-outline: #8C5A46;
+    --md-sys-color-outline-variant: #B8906F;
+    --md-sys-color-error: #951010;
+    --md-sys-color-background: #E7CEB4;
+    --md-sys-color-on-background: #3D1F17;
 
     /* ── Raw shell palette · light ───────────────────────────────── */
-    --oppai-bg: #FBF5EE;
-    --oppai-nav: #F5EBE0;
-    --oppai-nav-hover: #ECDDCE;
-    --oppai-surface: #F3E8DC;
-    --oppai-surface-2: #EDDFD1;
-    --oppai-accent: #F1E2D3;
-    --oppai-on-accent: #2E1710;
+    --oppai-bg: #E7CEB4;
+    --oppai-nav: #DDBF9F;
+    --oppai-nav-hover: #D9BA99;
+    --oppai-surface: #F1E0CD;
+    --oppai-surface-2: #F8ECDF;
+    --oppai-accent: #DDBE9F;
+    --oppai-on-accent: #3D1F17;
     --oppai-primary: #653025;
     --oppai-primary-bright: #653025;
-    --oppai-primary-container: #EBD5C0;
-    --oppai-on-primary: #FBF3EA;
-    --oppai-text: #2B1712;
-    --oppai-text-dim: #5A3F36;
-    --oppai-text-muted: #8A7064;
-    --oppai-border: #E6D5C4;
-    --oppai-border-strong: #D9C5B2;
-    --oppai-fav: #C9184A;
-    --oppai-scrim: rgba(43, 23, 18, 0.36);
+    --oppai-primary-container: #D3A987;
+    --oppai-on-primary: #F8ECDF;
+    --oppai-text: #3D1F17;
+    --oppai-text-dim: #5A3024;
+    --oppai-text-muted: #6E3D2E;
+    --oppai-border: #D3B391;
+    --oppai-border-strong: #B08565;
+    --oppai-fav: #9A0F34;
+    --oppai-scrim: rgba(61, 31, 23, 0.44);
+
+    --oppai-field: var(--oppai-on-primary);
+    --oppai-field-ink: var(--oppai-text);
+    --oppai-go: var(--oppai-primary);
+    --oppai-go-ink: var(--oppai-on-primary);
   }
 
   /* ── Derived tokens ─────────────────────────────────────────────────
@@ -159,7 +183,23 @@ export const globalStyles = `
        container fill, so it reads as "lit" on any surface it lands on. */
     --oppai-selected: color-mix(in srgb, var(--oppai-primary) 15%, transparent);
     --oppai-selected-strong: color-mix(in srgb, var(--oppai-primary) 24%, transparent);
-    /* Frosted bars over content: the top bar and the phone's bottom bar. */
+    /* The dock (views/dock.ts): the accent as a solid, with its own ink. Where you are
+       on it is the container tone, which is the opposite end of the pair in both schemes. */
+    --oppai-dock: var(--oppai-primary);
+    --oppai-dock-ink: var(--oppai-on-primary);
+    --oppai-dock-on: var(--oppai-primary-container);
+    --oppai-dock-on-ink: var(--md-sys-color-on-primary-container);
+    --oppai-dock-hover: color-mix(in srgb, var(--oppai-dock) 88%, var(--oppai-dock-ink));
+    --oppai-field-dim: color-mix(in srgb, var(--oppai-field-ink) 74%, var(--oppai-field));
+    /* Words you could switch to: the header's other places, large and quiet. */
+    --oppai-word-off: color-mix(in srgb, var(--oppai-text) 70%, var(--oppai-bg));
+    /* Over a picture nothing follows the scheme: cream on a dark brown veil is the pair
+       that reads on any photograph. */
+    --oppai-on-pic: #F8ECDE;
+    --oppai-pic-veil: rgba(44, 20, 14, 0.88);
+    /* Room for the floating dock at the end of anything that scrolls under it. */
+    --oppai-dock-clear: 112px;
+    /* Frosted bars over content. */
     --oppai-glass: color-mix(in srgb, var(--oppai-bg) 78%, transparent);
     --oppai-shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.2);
     --oppai-radius-sm: 8px;
@@ -172,7 +212,7 @@ export const globalStyles = `
   body {
     background: var(--md-sys-color-background);
     color: var(--md-sys-color-on-surface);
-    font-family: "Roboto", system-ui, -apple-system, sans-serif;
+    font-family: var(--oppai-font);
     transition: background 0.3s var(--oppai-ease-standard), color 0.3s var(--oppai-ease-standard);
   }
   ::-webkit-scrollbar { width: 8px; height: 8px; }

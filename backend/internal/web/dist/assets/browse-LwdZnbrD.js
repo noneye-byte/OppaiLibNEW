@@ -1,4 +1,4 @@
-import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y as C,z as F,q}from"./index-CRP3nUR5.js";import{e as T}from"./query-__j_ZMY6.js";function A(e,t,i,s){const r=t.cursor??"";if(s)return{items:y(t.items),cursor:r,error:""};if(r&&r===i)return{items:e,cursor:"",error:"This source returned the same page cursor twice, so paging was stopped."};const p=new Set(e.map(g=>g.id)),u=y(t.items).filter(g=>!p.has(g.id));return t.items.length>0&&u.length===0?{items:e,cursor:"",error:"This source repeated an earlier page, so paging was stopped."}:{items:[...e,...u],cursor:r,error:""}}function y(e){const t=new Set;return e.filter(i=>t.has(i.id)?!1:(t.add(i.id),!0))}var U=Object.defineProperty,L=Object.getOwnPropertyDescriptor,f=(e,t,i,s)=>{for(var r=s>1?void 0:s?L(t,i):t,p=e.length-1,u;p>=0;p--)(u=e[p])&&(r=(s?u(t,i,r):u(r))||r);return s&&r&&U(t,i,r),r};let m=class extends S{constructor(){super(...arguments),this.existingNames=[],this.url="",this.busy=!1,this.error="",this.proposal=null,this.yaml="",this.showYaml=!1,this.saving=!1,this.analyze=async e=>{e.preventDefault();const t=this.url.trim();if(t){this.busy=!0,this.error="",this.proposal=null;try{const i=await h.analyzeSource(t);this.proposal=i,this.yaml=i.yaml}catch(i){this.error=i.message}finally{this.busy=!1}}},this.save=async()=>{if(this.proposal){this.saving=!0,this.error="";try{const e=await h.saveSource(this.yaml);this.dispatchEvent(new CustomEvent("added",{detail:e,bubbles:!0,composed:!0}))}catch(e){this.error=e.message}finally{this.saving=!1}}},this.close=async()=>{await I(this.sheet),this.dispatchEvent(new CustomEvent("close",{bubbles:!0,composed:!0}))}}render(){return a`
+import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y as C,z as F,q}from"./index-DPLraXur.js";import{e as T}from"./query-__j_ZMY6.js";function A(e,t,i,s){const r=t.cursor??"";if(s)return{items:y(t.items),cursor:r,error:""};if(r&&r===i)return{items:e,cursor:"",error:"This source returned the same page cursor twice, so paging was stopped."};const p=new Set(e.map(g=>g.id)),u=y(t.items).filter(g=>!p.has(g.id));return t.items.length>0&&u.length===0?{items:e,cursor:"",error:"This source repeated an earlier page, so paging was stopped."}:{items:[...e,...u],cursor:r,error:""}}function y(e){const t=new Set;return e.filter(i=>t.has(i.id)?!1:(t.add(i.id),!0))}var U=Object.defineProperty,L=Object.getOwnPropertyDescriptor,f=(e,t,i,s)=>{for(var r=s>1?void 0:s?L(t,i):t,p=e.length-1,u;p>=0;p--)(u=e[p])&&(r=(s?u(t,i,r):u(r))||r);return s&&r&&U(t,i,r),r};let m=class extends S{constructor(){super(...arguments),this.existingNames=[],this.url="",this.busy=!1,this.error="",this.proposal=null,this.yaml="",this.showYaml=!1,this.saving=!1,this.analyze=async e=>{e.preventDefault();const t=this.url.trim();if(t){this.busy=!0,this.error="",this.proposal=null;try{const i=await h.analyzeSource(t);this.proposal=i,this.yaml=i.yaml}catch(i){this.error=i.message}finally{this.busy=!1}}},this.save=async()=>{if(this.proposal){this.saving=!0,this.error="";try{const e=await h.saveSource(this.yaml);this.dispatchEvent(new CustomEvent("added",{detail:e,bubbles:!0,composed:!0}))}catch(e){this.error=e.message}finally{this.saving=!1}}},this.close=async()=>{await I(this.sheet),this.dispatchEvent(new CustomEvent("close",{bubbles:!0,composed:!0}))}}render(){return a`
       <div class="backdrop" @click=${this.backdropClick}>
         <div class="sheet" role="dialog" aria-modal="true" aria-label="Add a site to browse">
           <header>
@@ -662,7 +662,8 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
       }
       .title {
         font-size: 26px;
-        font-weight: 400;
+        font-weight: 600;
+        letter-spacing: -0.02em;
         margin: 0;
         white-space: nowrap;
         overflow: hidden;
@@ -685,8 +686,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         margin: 0 0 18px;
         padding: 12px 14px;
         border-radius: 16px;
-        background: var(--oppai-surface-1);
-        border: 1px solid var(--oppai-border, rgba(255,255,255,.08));
+        background: var(--oppai-surface);
       }
       .feed-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
       .feed-title { margin: 0; font-size: 15px; font-weight: 600; }
@@ -723,27 +723,26 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
       }
       .chip {
         height: 36px;
-        padding: 0 16px;
-        border-radius: 18px;
-        font-size: 13px;
+        padding: 0 14px;
+        border-radius: 10px;
+        font-size: 15px;
         font-weight: 500;
         font-family: inherit;
         cursor: pointer;
         display: flex;
         align-items: center;
         gap: 6px;
-        background: transparent;
-        color: var(--oppai-text-dim);
-        border: 1px solid var(--oppai-border-strong);
+        background: var(--oppai-surface);
+        color: var(--oppai-text);
+        border: 0;
         transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
       }
       .chip:hover {
         background: var(--oppai-nav-hover);
       }
       .chip[aria-pressed="true"] {
-        background: var(--oppai-accent);
-        color: var(--oppai-on-accent);
-        border-color: var(--oppai-accent);
+        background: var(--oppai-primary);
+        color: var(--oppai-on-primary);
       }
       .chip:disabled {
         opacity: 0.5;
@@ -751,7 +750,6 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
       }
       .chip.ghost {
         color: var(--oppai-primary-bright);
-        border-color: var(--oppai-border-strong);
       }
       /* Site strip — one tab per source, identified by its favicon.
          Scrolls rather than wraps: adding a tenth site must not push the grid down
@@ -777,7 +775,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         width: 76px;
         padding: 9px 4px 7px;
         border-radius: 14px;
-        border: 1px solid transparent;
+        border: 0;
         background: transparent;
         color: var(--oppai-text-dim);
         font: inherit;
@@ -789,7 +787,6 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
       }
       .site-tab.on {
         background: var(--oppai-surface-2);
-        border-color: var(--oppai-border-strong);
         color: var(--oppai-text);
       }
       .site-icon,
@@ -808,7 +805,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         color: var(--oppai-text-dim);
       }
       .site-name {
-        font-size: 11px;
+        font-size: 13px;
         line-height: 1.2;
         max-width: 100%;
         overflow: hidden;
@@ -823,7 +820,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         height: 40px;
         padding: 0 38px 0 14px;
         border-radius: 12px;
-        border: 1px solid var(--oppai-border-strong);
+        border: 0;
         background: var(--oppai-surface-2);
         color: var(--oppai-text);
         font: inherit;
@@ -850,8 +847,9 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         flex: 1;
         max-width: 520px;
         height: 44px;
-        background: var(--oppai-surface-2);
-        border-radius: 22px;
+        background: var(--oppai-field);
+        color: var(--oppai-field-ink);
+        border-radius: 12px;
         display: flex;
         align-items: center;
         gap: 10px;
@@ -862,13 +860,15 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         background: none;
         border: none;
         outline: none;
-        color: var(--oppai-text);
+        color: inherit;
         font: inherit;
-        font-size: 14px;
+        font-size: 16px;
       }
       .searchbox input::placeholder {
-        color: var(--oppai-text-muted);
+        color: var(--oppai-field-dim);
+        opacity: 1;
       }
+      .searchbox:focus-within { outline: 3px solid var(--oppai-primary); outline-offset: 2px; }
 
       /* Grid + tiles — the library's tile, with the remote item's badges. */
       .grid {
@@ -889,18 +889,9 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         position: relative;
         width: 100%;
         aspect-ratio: 3 / 4;
-        border-radius: 16px;
+        border-radius: 6px;
         overflow: hidden;
         background: var(--oppai-surface-2);
-        transition: transform 0.28s var(--oppai-ease-emphasized),
-          box-shadow 0.28s var(--oppai-ease-emphasized);
-      }
-      .tile:hover .tile-media {
-        transform: translateY(-4px) scale(1.02);
-        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
-      }
-      .tile:active .tile-media {
-        transform: translateY(-1px) scale(0.99);
       }
       .tile-media img {
         position: absolute;
@@ -911,7 +902,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         transition: transform 0.4s var(--oppai-ease-emphasized);
       }
       .tile:hover .tile-media img {
-        transform: scale(1.06);
+        transform: scale(1.03);
       }
       .tile-blank {
         position: absolute;
@@ -927,7 +918,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         display: flex;
         align-items: center;
         gap: 4px;
-        font-size: 11px;
+        font-size: 13px;
         font-weight: 600;
         color: #fff;
         background: rgba(0, 0, 0, 0.5);
@@ -947,7 +938,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         padding: 10px 2px 0;
       }
       .tile-title {
-        font-size: 13px;
+        font-size: 15px;
         font-weight: 500;
         color: var(--oppai-text);
         white-space: nowrap;
@@ -955,7 +946,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         text-overflow: ellipsis;
       }
       .tile-tag {
-        font-size: 12px;
+        font-size: 14px;
         color: var(--oppai-text-muted);
         margin-top: 2px;
       }
@@ -1070,10 +1061,8 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         color: #fff;
       }
       .upnext-label {
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 600;
-        letter-spacing: 0.4px;
-        text-transform: uppercase;
         color: rgba(255, 255, 255, 0.7);
         margin-bottom: 8px;
       }

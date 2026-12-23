@@ -130,7 +130,8 @@ import {
 } from "../sprite-board.js";
 import { RESOLUTIONS, SCHEDULERS } from "../gen-options.js";
 import { studioStyles } from "./studio-styles.js";
-import { studioDarkroom } from "./studio-darkroom.js";
+import { studioDock } from "./studio-dock.js";
+import { dockStyles, homeMark } from "./dock.js";
 import { aspectLabel, megapixels, previewFrame } from "../size-preview.js";
 import "./civitai.js";
 import type { CivitaiMode } from "./civitai.js";
@@ -275,10 +276,10 @@ const STEP_NAMES: Record<MotionStep, string> = { picture: "Pictures", clip: "Cli
  */
 const spriteTakes = new Map<string, GenClip[]>();
 
-const MODES: { id: StudioMode; label: string; icon: string }[] = [
-  { id: "image", label: "Image", icon: "image" },
-  { id: "video", label: "Video", icon: "movie" },
-  { id: "sprites", label: "Sprites", icon: "face_retouching_natural" },
+const MODES: { id: StudioMode; label: string }[] = [
+  { id: "image", label: "Image" },
+  { id: "video", label: "Video" },
+  { id: "sprites", label: "Sprites" },
 ];
 
 /** A run made ready while another is drawing: its parameters were read off the form
@@ -1491,10 +1492,8 @@ export class OppaiImageGen extends LitElement {
         margin-top: 12px;
       }
       .section-label {
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 600;
-        letter-spacing: 0.4px;
-        text-transform: uppercase;
         color: var(--oppai-text-muted);
         margin: 22px 0 10px;
       }
@@ -1634,10 +1633,8 @@ export class OppaiImageGen extends LitElement {
         gap: 8px;
         margin-bottom: 9px;
         color: var(--oppai-text-dim);
-        font-size: 11px;
+        font-size: 13px;
         font-weight: 700;
-        letter-spacing: 0.7px;
-        text-transform: uppercase;
       }
       .loadout-heading .equipped-count {
         margin-left: auto;
@@ -1702,12 +1699,10 @@ export class OppaiImageGen extends LitElement {
       .gear-slot-name {
         overflow: hidden;
         color: var(--oppai-text-muted);
-        font-size: 10px;
+        font-size: 13px;
         font-weight: 700;
-        letter-spacing: 0.6px;
         line-height: 1.2;
         text-overflow: ellipsis;
-        text-transform: uppercase;
         white-space: nowrap;
       }
       .gear-slot.filled .gear-slot-name { color: var(--oppai-text-dim); }
@@ -1747,10 +1742,8 @@ export class OppaiImageGen extends LitElement {
         display: grid;
         gap: 2px;
         color: var(--oppai-text-muted);
-        font-size: 10px;
+        font-size: 13px;
         font-weight: 700;
-        letter-spacing: 0.5px;
-        text-transform: uppercase;
       }
       .gear-prompt-edit input {
         min-width: 0;
@@ -2086,7 +2079,8 @@ export class OppaiImageGen extends LitElement {
 
     `,
     studioStyles,
-    studioDarkroom,
+    dockStyles,
+    studioDock,
   ];
 
   connectedCallback() {
@@ -5524,28 +5518,43 @@ export class OppaiImageGen extends LitElement {
     `;
   }
 
+  /** The studio with no generator behind it. It still has a dock: the workspaces hide
+      the shell's own, so without one here there would be no way to leave but Back. */
+  private renderClosed(body: unknown) {
+    return html`<div class="studio">
+      <header class="studio-head"><span class="head-home">${homeMark(this)}</span><h1 class="word on">Create</h1></header>
+      <div class="closed">${body}</div>
+      ${this.renderShortDock()}
+    </div>`;
+  }
+
+  /** The dock where there is nothing to make: only the way around. */
+  private renderShortDock() {
+    return html`<div class="sprite-dock"><div class="dock short"><oppai-dock-nav active="create"></oppai-dock-nav></div></div>`;
+  }
+
   private renderBody() {
     const st = this.status;
     if (st === null) {
       return html`<div class="empty"><md-circular-progress indeterminate></md-circular-progress></div>`;
     }
     if (!st.enabled) {
-      return html`<div class="empty">
+      return this.renderClosed(html`<div class="empty">
         <span class="material-symbols-rounded">auto_awesome</span>
         <div style="font-size:15px; margin-bottom:6px;">Image generation isn't set up yet.</div>
         <div style="font-size:13px;">
           Add the URL of your local InvokeAI or Automatic1111 / SD.Next server under
           <strong>Settings → Image generation</strong>, then come back here.
         </div>
-      </div>`;
+      </div>`);
     }
     if (!st.reachable) {
-      return html`<div class="empty">
+      return this.renderClosed(html`<div class="empty">
         <span class="material-symbols-rounded">cloud_off</span>
         <div style="font-size:15px; margin-bottom:6px;">Can't reach the image generator.</div>
         <div style="font-size:13px; margin-bottom:14px;">${st.error ?? "It didn't answer."}</div>
         <button class="chip" @click=${() => this.loadStatus()}>Retry</button>
-      </div>`;
+      </div>`);
     }
 
     const invoke = st.backend === "invokeai";
@@ -5594,14 +5603,15 @@ export class OppaiImageGen extends LitElement {
     const busy = (m: StudioMode) => (m === "video" ? running > 0 : m === "sprites" ? this.studio && this.generating : !this.studio && this.generating);
     const wardrobe = this.wardrobes.find((o) => o.id === this.outfitWardrobeId);
     return html`<header class="studio-head">
-      <div class="mode-switch" role="tablist" aria-label="Studio">
-        ${MODES.map((m, i) => html`<button role="tab" class="mode ${mode === m.id ? "on" : ""}"
+      <span class="head-home">${homeMark(this)}</span>
+      <div class="words" role="tablist" aria-label="Studio">
+        ${MODES.map((m, i) => html`<button role="tab" class="word ${mode === m.id ? "on" : ""}"
           aria-selected=${mode === m.id ? "true" : "false"} title=${`${m.label} studio (Alt+${i + 1})`}
           @click=${() => this.switchMode(m.id)}>
-          <span class="material-symbols-rounded">${m.icon}</span><span class="mode-label">${m.label}</span>
-          ${m.id === "video" && running ? html`<span class="mode-badge" title=${`${running} clip${running === 1 ? "" : "s"} in the works`}>${running}</span>`
+          ${m.label}${m.id === "video" && running ? html`<span class="mode-badge" title=${`${running} clip${running === 1 ? "" : "s"} in the works`}>${running}</span>`
             : busy(m.id) ? html`<span class="mode-dot" title="Working"></span>` : nothing}
         </button>`)}
+        <button class="word" title="Train a LoRA on your own pictures" @click=${() => (this.trainOpen = true)}>Train</button>
       </div>
       ${this.studio ? html`<div class="sub-switch" role="tablist" aria-label="Sprites view">
         <button role="tab" class=${this.studioView === "build" ? "on" : ""} aria-selected=${this.studioView === "build" ? "true" : "false"}
@@ -5637,9 +5647,6 @@ export class OppaiImageGen extends LitElement {
       ${st.civitai ? html`<button class="head-btn" title=${mode === "video" ? "Find Wan models and LoRAs on Civitai" : "Find models and LoRAs on Civitai"}
           @click=${() => { this.civitaiMode = mode === "video" ? "video" : "pictures"; this.civitaiOpen = true; }}>
           <span class="material-symbols-rounded">travel_explore</span><span class="head-label">Civitai</span>
-        </button>` : nothing}
-      ${mode !== "video" ? html`<button class="head-btn" title="Train a LoRA on your own pictures" @click=${() => (this.trainOpen = true)}>
-          <span class="material-symbols-rounded">model_training</span><span class="head-label">Train</span>
         </button>` : nothing}
       <oppai-gpu-switch></oppai-gpu-switch>
       <span class="head-sep"></span>
@@ -5715,7 +5722,6 @@ export class OppaiImageGen extends LitElement {
                   </aside>`
               : nothing}
             <section class="create-stage">
-              ${this.renderRecipeStrip(st)}
               <div class="canvas-wrap">
                 ${this.renderStageAlert()}
                 <div class="canvas-stage viewer-stage ${this.stageDrop ? "drop" : ""}"
@@ -5727,8 +5733,8 @@ export class OppaiImageGen extends LitElement {
                 ${this.loraDrag ? this.renderLoraDrop() : nothing}
               </div>
               ${this.renderSessionStrip()}
-              <div class="prompt-dock">${this.renderPrompt()}</div>
-            </section>`}
+            </section>
+            <div class="prompt-dock">${this.renderPrompt(st)}</div>`}
         ${gallery
           ? html`<aside class="right create-gallery ${galleryOut ? "" : "stowed"}" aria-hidden=${galleryOut ? "false" : "true"}>
               <oppai-invoke-gallery workspace backend=${gallery}
@@ -5790,10 +5796,9 @@ export class OppaiImageGen extends LitElement {
   // ── the Create screen ───────────────────────────────────────────────────────
   //
   // Three things, in the order they are used: what to draw with (the rail down the
-  // left, each tab a drawer beside the canvas), what is being drawn with right now
-  // (the recipe strip over the canvas — the model, the LoRAs that are on, the size,
-  // the seed — each one a button back to where it is changed), and what to draw (the
-  // composer under the canvas). It used to be one long accordion of eight sections,
+  // left, each tab a drawer beside the canvas), what to draw (the prompt in the dock),
+  // and what is being drawn with right now (the recipe under it — the LoRAs that are
+  // on, the size, the seed — each one a button back to where it is changed). It used to be one long accordion of eight sections,
   // which showed the half-cut top of a section while it was closed and on a phone put
   // all of them above the canvas. Only one drawer is open at a time, and shutting it
   // gives the canvas the room.
@@ -5914,8 +5919,7 @@ export class OppaiImageGen extends LitElement {
   private renderRecipeStrip(st: ImageGenStatus) {
     const loras = (st.loras ?? []).filter((l) => l.name in this.selectedLoras);
     const detailer = st.detailerAvailable && this.detailerEnabled && this.detailerHasPasses;
-    return html`<div class="recipe">
-      <div class="recipe-chips">
+    return html`<div class="recipe-chips">
         ${loras.map((l) => html`<span class="recipe-chip lora">
           <button class="recipe-chip-main" title="Change the weight in the LoRAs tab" @click=${() => this.openCreateTab("loras")}>
             <span class="material-symbols-rounded">style</span>${l.alias || l.name}<b>${this.selectedLoras[l.name]}</b>
@@ -5957,8 +5961,7 @@ export class OppaiImageGen extends LitElement {
           @click=${() => this.toggleSeedLock()}>
           <span class="material-symbols-rounded">${this.seed < 0 ? "casino" : "lock"}</span>${this.seed < 0 ? "Random seed" : this.seed}
         </button>
-      </div>
-    </div>`;
+      </div>`;
   }
 
   private loraLabel(name: string): string {
@@ -6187,7 +6190,7 @@ export class OppaiImageGen extends LitElement {
             void this.loadWipBoard(e.detail.outfitId);
           }}
         ></oppai-outfit-wardrobe>
-      </div></div>`;
+      </div>${this.renderShortDock()}</div>`;
     }
     const tab = this.spriteInspector ? this.spriteTab : "";
     return html`<div class="workspace">
@@ -6209,9 +6212,9 @@ export class OppaiImageGen extends LitElement {
             </div>
             ${this.generating ? this.renderSheetProgress() : nothing}
           </div>
-          <div class="sprite-dock">${this.renderBatchBar()}</div>
         </section>
         ${this.sidePanel ? html`<aside class="right studio-focus">${this.renderFocusPanel()}</aside>` : nothing}
+        <div class="sprite-dock">${this.renderBatchBar()}</div>
       </div>
     </div>`;
   }
@@ -6923,6 +6926,7 @@ export class OppaiImageGen extends LitElement {
     const running = this.outfitBatchRunning || this.motionRunning;
     const note = this.motionProgress || this.outfitProgress;
     return html`<div class="batch-bar">
+      <oppai-dock-nav active="create" compact></oppai-dock-nav>
       <div class="batch-ring" title=${`${have} of ${total} made, ${reviewed} reviewed`}>
         <svg viewBox="0 0 40 40"><circle class="r-track" cx="20" cy="20" r="17" />
           <circle class="r-made" cx="20" cy="20" r="17" stroke-dasharray=${c} stroke-dashoffset=${c * (1 - made)} />
@@ -8897,7 +8901,7 @@ export class OppaiImageGen extends LitElement {
     `;
   }
 
-  private renderPrompt() {
+  private renderPrompt(st: ImageGenStatus) {
     const outputCount = this.outfitOn ? 1 : this.count;
     const triggerPhrases = this.activeTriggerPhrases();
     return html`
@@ -8946,6 +8950,22 @@ export class OppaiImageGen extends LitElement {
             ></textarea>
             ${this.completionField === "negative" ? this.renderCompletions() : nothing}
           </div>
+          <div class="composer-go">
+          ${this.generating
+            ? html`<button class="generate cancel" type="button" ?disabled=${this.progress?.cancelled} title="Stop this generation" @click=${() => void this.cancelGeneration()}>
+                <span class="material-symbols-rounded" style="font-size:19px;">close</span>
+                ${this.progress?.cancelled ? "Stopping…" : this.progress?.total ? `Cancel · ${this.progress.step}/${this.progress.total}` : "Cancel"}
+              </button>`
+            : html`<button class="generate" title="Generate (Ctrl+Enter)" ?disabled=${!this.assemblePrompts().prompt.trim()} @click=${() => this.generate()}>
+                <span class="material-symbols-rounded" style="font-size:20px;">auto_awesome</span>
+                ${this.source?.mode === "inpaint" && this.sourceMask ? "Repaint" : this.status?.backend === "invokeai" ? "Invoke" : "Generate"}
+              </button>`}
+          ${this.outfitOn ? nothing : html`<button class="queue-btn ${this.generating ? "hot" : ""}" title="Add to the queue (Ctrl+Shift+Enter) — it keeps these settings"
+            ?disabled=${!this.assemblePrompts().prompt.trim()} @click=${() => void this.enqueue()}>
+            <span class="material-symbols-rounded">playlist_add</span><span class="queue-label">Queue</span>
+            ${this.queue.length ? html`<b>${this.queue.length}</b>` : nothing}
+          </button>`}
+          </div>
         </div>
         ${this.outfitOn ? nothing : this.renderPeopleStrip()}
 
@@ -8954,6 +8974,7 @@ export class OppaiImageGen extends LitElement {
         ${this.promptsOpen ? this.renderRecentPrompts() : nothing}
         ${this.triggersOpen && triggerPhrases.length ? this.renderTriggerPicker() : nothing}
         <div class="composer-bar">
+          <oppai-dock-nav active="create" compact></oppai-dock-nav>
           <button class="mic" title="Start from a picture on this computer" @click=${() => this.sourceFile?.click()}>
             <span class="material-symbols-rounded">add_photo_alternate</span>
           </button>
@@ -8978,22 +8999,8 @@ export class OppaiImageGen extends LitElement {
                 ${[1, 2, 3, 4].map((n) => html`<button class=${outputCount === n ? "on" : ""} ?disabled=${this.outfitOn}
                   aria-pressed=${outputCount === n ? "true" : "false"} @click=${() => (this.count = n)}>${n}</button>`)}
               </div>
-              ${this.status?.backend === "invokeai" || this.outfitOn ? nothing : this.renderPeopleCount()}
-              <span class="prompt-summary">${outputCount} picture${outputCount === 1 ? "" : "s"} · ${this.sizeLabel()}</span>`}
-          ${this.generating
-            ? html`<button class="generate cancel" type="button" ?disabled=${this.progress?.cancelled} title="Stop this generation" @click=${() => void this.cancelGeneration()}>
-                <span class="material-symbols-rounded" style="font-size:19px;">close</span>
-                ${this.progress?.cancelled ? "Stopping…" : this.progress?.total ? `Cancel · ${this.progress.step}/${this.progress.total}` : "Cancel"}
-              </button>`
-            : html`<button class="generate" title="Generate (Ctrl+Enter)" ?disabled=${!this.assemblePrompts().prompt.trim()} @click=${() => this.generate()}>
-                <span class="material-symbols-rounded" style="font-size:20px;">auto_awesome</span>
-                ${this.source?.mode === "inpaint" && this.sourceMask ? "Repaint" : this.status?.backend === "invokeai" ? "Invoke" : "Generate"}
-              </button>`}
-          ${this.outfitOn ? nothing : html`<button class="queue-btn ${this.generating ? "hot" : ""}" title="Add to the queue (Ctrl+Shift+Enter) — it keeps these settings"
-            ?disabled=${!this.assemblePrompts().prompt.trim()} @click=${() => void this.enqueue()}>
-            <span class="material-symbols-rounded">playlist_add</span><span class="queue-label">Queue</span>
-            ${this.queue.length ? html`<b>${this.queue.length}</b>` : nothing}
-          </button>`}
+              ${this.status?.backend === "invokeai" || this.outfitOn ? nothing : this.renderPeopleCount()}`}
+          ${this.renderRecipeStrip(st)}
         </div>
       </div>
     `;

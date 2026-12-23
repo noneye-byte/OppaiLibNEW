@@ -10,16 +10,16 @@ quietly phoning home.
 
 | File | What | Size |
 |------|------|------|
-| `roboto-latin.woff2` | Roboto, variable weight 400–700, latin | 43 kB |
-| `roboto-latin-ext.woff2` | same, latin-ext | 29 kB |
-| `material-symbols-rounded.woff2` | 292 icons, static `wght 400 / FILL 0` | 30 kB |
-| `material-symbols-rounded-fill.woff2` | same 292 icons, static `wght 500 / FILL 1` | 38 kB |
+| `hanken-grotesk-latin.woff2` | Hanken Grotesk, variable weight 400–700, latin | 35 kB |
+| `hanken-grotesk-latin-ext.woff2` | same, latin-ext | 20 kB |
+| `material-symbols-rounded.woff2` | 311 icons, static `wght 400 / FILL 0` | 31 kB |
+| `material-symbols-rounded-fill.woff2` | same 311 icons, static `wght 500 / FILL 1` | 39 kB |
 | `icon-names.txt` | the glyph list both icon files were subset to | — |
 
-Roboto's other seven subsets (cyrillic, greek, vietnamese…) are omitted: Roboto has
-no CJK coverage in any of them, so a Japanese title falls back to a system font
-either way. The icon font is two static instances rather than one variable face
-because the UI only ever draws the outlined and the filled weight — 66 kB against
+Hanken Grotesk's other two subsets (cyrillic-ext, vietnamese) are omitted: it has no
+CJK coverage in any of them, so a Japanese title falls back to a system font either
+way. The icon font is two static instances rather than one variable face
+because the UI only ever draws the outlined and the filled weight — 70 kB against
 315 kB for a variable face carrying axes nothing sweeps.
 
 ## Refreshing them
@@ -47,8 +47,8 @@ curl -sS -A "$UA" -G https://fonts.googleapis.com/css2 \
 ```
 
 The stylesheet that comes back names one `url(...)`; download that to the matching
-`.woff2` above. `@24,500,1,0` is the filled face. Roboto is
-`family=Roboto:wght@400..700`, whose stylesheet holds nine faces — take the two
+`.woff2` above. `@24,500,1,0` is the filled face. The text face is
+`family=Hanken Grotesk:wght@400..700`, whose stylesheet holds four — take the two
 whose `unicode-range` begins `U+0000-00FF` (latin) and `U+0100-02BA` (latin-ext).
 
 If you add an icon whose name no lookup map spells out literally, re-run the

@@ -44,9 +44,9 @@ export class OppaiGpuSwitch extends LitElement {
       button { font: inherit; }
       .material-symbols-rounded { font-size: 18px; }
       .btn {
-        height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px;
-        border: 1px solid var(--oppai-border-strong); border-radius: 10px; background: transparent; color: var(--oppai-text-dim);
-        font-size: 12.5px; font-weight: 600; cursor: pointer;
+        height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px;
+        border: 0; border-radius: 10px; background: transparent; color: var(--oppai-text-dim);
+        font-size: 15px; font-weight: 600; cursor: pointer;
       }
       .btn:hover, .btn.on { background: var(--oppai-surface-2); color: var(--oppai-text); }
       .btn .who { color: var(--oppai-text); }
@@ -55,7 +55,7 @@ export class OppaiGpuSwitch extends LitElement {
       @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
       .pop {
         position: absolute; z-index: 45; top: calc(100% + 6px); right: 0; width: min(380px, calc(100vw - 24px));
-        border: 1px solid var(--oppai-border-strong); border-radius: 16px; background: var(--oppai-surface-2);
+        border: 0; border-radius: 16px; background: var(--oppai-surface-2);
         box-shadow: 0 22px 60px rgba(0,0,0,.5); animation: oppai-scale-in 0.16s var(--oppai-ease-emphasized) both;
         transform-origin: top right; overflow: hidden;
       }
@@ -86,7 +86,7 @@ export class OppaiGpuSwitch extends LitElement {
       .err { color: var(--oppai-error, #f2b8b5); }
       .sect {
         display: flex; align-items: center; gap: 8px; padding: 10px 14px 2px; border-top: 1px solid var(--oppai-border);
-        font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--oppai-text-muted);
+        font-size: 13px; font-weight: 700; color: var(--oppai-text-muted);
       }
       .ok { color: var(--oppai-primary-bright, var(--oppai-primary)); }
       @media (max-width: 760px) {

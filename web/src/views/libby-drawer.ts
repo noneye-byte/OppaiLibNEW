@@ -97,6 +97,12 @@ export class OppaiLibbyDrawer extends LitElement {
   /** Set while a screen owns the conversation itself (the Chat and Together views),
       so she is not running two conversations at the user in parallel. */
   @property({ type: Boolean }) suppressed = false;
+  /** Over a studio, whose dock is taller than the others. */
+  @property({ type: Boolean, reflect: true }) studio = false;
+  /** Over a video, whose dock has the timeline on a row of its own. */
+  @property({ type: Boolean, reflect: true }) player = false;
+  /** Under a menu that opens where the handle is, as the wall's own does on a phone. */
+  @property({ type: Boolean, reflect: true }) covered = false;
 
   @state() private open = localStorage.getItem(OPEN_KEY) === "1";
   @state() private characters: ChatCharacter[] = [];
@@ -125,32 +131,41 @@ export class OppaiLibbyDrawer extends LitElement {
   static styles = [iconStyles, motionStyles, linkChipStyles, attachmentStyles, actionCardStyles, libbyMotion, css`
     :host { position: fixed; inset: 0 0 0 auto; z-index: 60; pointer-events: none; display: block; }
 
-    /* The handle: a tab on the right edge, the drawer's only permanent footprint. It
-       is deliberately small and vertical — this sits over every screen in the app, so
-       anything larger is a thing in the way rather than a thing available. */
+    /* The handle, the drawer's only permanent footprint: a square button in the corner,
+       level with the dock where there is room beside the widest one (the studios'), and
+       just above it where there is not. It was a tab halfway up the right edge, which is
+       where the wall's months and the studio's panels are now. */
     .handle {
       position: absolute;
-      right: 0;
-      top: 50%;
-      transform: translateY(-50%);
+      right: 18px;
+      bottom: calc(26px + env(safe-area-inset-bottom));
       pointer-events: auto;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      writing-mode: vertical-rl;
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      padding: 0;
       border: 0;
-      border-radius: 12px 0 0 12px;
-      padding: 14px 7px;
-      background: var(--oppai-primary-container, #3b2411);
-      color: var(--oppai-primary-bright, #ffb877);
-      font: inherit;
-      font-size: 12px;
-      letter-spacing: .06em;
+      border-radius: 14px;
+      background: var(--oppai-primary-container, #713c2d);
+      color: var(--md-sys-color-on-primary-container, #f8ecdf);
       cursor: pointer;
-      box-shadow: -2px 0 12px rgba(0, 0, 0, .35);
+      box-shadow: 0 8px 24px rgba(20, 8, 5, 0.42);
     }
     .handle:hover { filter: brightness(1.12); }
-    .handle .material-symbols-rounded { font-size: 18px; writing-mode: horizontal-tb; }
+    .handle:focus-visible { outline: 3px solid var(--oppai-primary); outline-offset: 2px; }
+    .handle .material-symbols-rounded { font-size: 24px; }
+    @media (max-width: 1340px) {
+      .handle { right: 12px; bottom: calc(var(--oppai-dock-clear, 112px) + env(safe-area-inset-bottom)); }
+      /* The studios' dock is two rows tall, and as tall again on a phone. There the
+         header has the room: four short words, and the handle at the end of them. */
+      :host([studio]) .handle, :host([player]) .handle { bottom: calc(176px + env(safe-area-inset-bottom)); }
+    }
+    @media (max-width: 900px) {
+      :host([studio]) .handle { top: calc(8px + env(safe-area-inset-top)); bottom: auto; width: 44px; height: 44px; box-shadow: none; }
+    }
+
+    :host([covered]) .handle { display: none; }
 
     .panel {
       position: absolute;
@@ -171,29 +186,24 @@ export class OppaiLibbyDrawer extends LitElement {
     }
     @keyframes drawer-in { from { transform: translateX(16px); opacity: 0; } }
 
-    /* Discord's mobile conversation structure, expressed in OppaiLib's palette: a
-       compact channel bar, a flat avatar-led log, and a composer fixed at the foot. */
+    /* A name, a flat avatar-led log, and a composer fixed at the foot. */
     .head {
-      min-height: 56px; flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
-      padding: max(0px, env(safe-area-inset-top)) 10px 0 14px;
-      border-bottom: 1px solid var(--oppai-surface-2, rgba(255,255,255,.08));
-      box-shadow: 0 1px 6px rgba(0,0,0,.2);
+      min-height: 68px; flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+      padding: max(0px, env(safe-area-inset-top)) 12px 0 16px;
     }
-    .channel-mark { opacity: .55; font-size: 24px; font-weight: 500; }
-    .head .who { font-weight: 750; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .head .who { font-size: 20px; font-weight: 600; letter-spacing: -.015em; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .head select, .head button {
       background: var(--oppai-surface-2, rgba(255,255,255,.06)); color: inherit; border: 0;
-      border-radius: 10px; padding: 6px 8px; font: inherit; font-size: 13px; cursor: pointer;
+      border-radius: 10px; min-height: 40px; padding: 6px 10px; font: inherit; font-size: 14px; cursor: pointer;
     }
     .watching {
-      flex: 0 0 auto; padding: 8px 14px; font-size: 11px; opacity: .66;
+      flex: 0 0 auto; padding: 0 16px 8px; font-size: 14px; color: var(--oppai-text-muted);
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      border-bottom: 1px solid var(--oppai-surface-2, rgba(255,255,255,.06));
     }
     .log { flex: 1; min-height: 0; overflow: auto; padding: 10px 0 18px; }
     .remark {
       display: grid; grid-template-columns: 50px minmax(0,1fr); align-items: start;
-      padding: 7px 12px 7px 8px; font-size: 14px; line-height: 1.42;
+      padding: 7px 16px 7px 12px; font-size: 15px; line-height: 1.42;
     }
     .remark:hover { background: color-mix(in srgb, currentColor 4%, transparent); }
     .remark-avatar {
@@ -204,19 +214,19 @@ export class OppaiLibbyDrawer extends LitElement {
     .remark-avatar img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: top center; }
     .remark-body { min-width: 0; }
     .remark-meta { display: flex; align-items: baseline; gap: 7px; min-width: 0; margin-bottom: 1px; }
-    .remark-author { font-weight: 720; color: var(--oppai-primary-bright, #ffb877); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .remark-author { font-weight: 600; color: var(--oppai-primary-bright, #ffb877); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .remark.from-user .remark-author { color: inherit; }
-    .remark-time { opacity: .45; font-size: 10px; white-space: nowrap; }
+    .remark-time { color: var(--oppai-text-muted); font-size: 13px; white-space: nowrap; }
     .remark .said { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
     .remark-picture { display: block; max-width: 100%; max-height: 280px; border-radius: 10px; margin-top: 6px; object-fit: contain; }
     .thinking { margin: 5px 14px 5px 58px; opacity: .6; font-size: 13px; font-style: italic; }
-    .notice { margin: 4px 12px; font-size: 12px; opacity: .75; }
+    .notice { margin: 4px 16px; font-size: 13px; opacity: .8; }
     .notice.error { color: var(--oppai-danger, #ff6b6b); opacity: 1; }
 
     .actions { display: flex; gap: 7px; flex-wrap: wrap; padding: 7px 12px 0; }
-    .actions button { flex: 1; min-width: 110px; border: 1px solid var(--oppai-surface-2, rgba(255,255,255,.08));
-      background: none; color: inherit; border-radius: 12px; padding: 8px 10px; font: inherit; font-size: 12px; cursor: pointer; }
-    .actions button:hover:not(:disabled) { border-color: var(--oppai-primary, #f97316); color: var(--oppai-primary-bright, #ffb877); }
+    .actions button { flex: 1; min-width: 110px; min-height: 40px; border: 0;
+      background: var(--oppai-surface-2, rgba(255,255,255,.08)); color: inherit; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+    .actions button:hover:not(:disabled) { background: var(--oppai-primary); color: var(--oppai-on-primary); }
     .actions button:disabled { opacity: .4; cursor: default; }
 
     .say {
@@ -224,14 +234,15 @@ export class OppaiLibbyDrawer extends LitElement {
       background: var(--oppai-surface, #17120e);
     }
     .say textarea { flex: 1; resize: none; background: var(--oppai-surface-2, rgba(255,255,255,.06)); color: inherit;
-      border: 0; border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 14px; max-height: 110px; }
+      border: 0; border-radius: 12px; padding: 11px 13px; font: inherit; font-size: 15px; max-height: 110px; }
     .icon-btn { border: 0; background: var(--oppai-surface-2, rgba(255,255,255,.06)); color: inherit; border-radius: 12px;
       padding: 9px; cursor: pointer; display: grid; place-items: center; }
     .icon-btn:hover { background: var(--oppai-primary-container, #3b2411); color: var(--oppai-primary-bright, #ffb877); }
     .icon-btn:disabled { opacity: .4; cursor: default; }
     @media (max-width: 600px) {
       .panel { width: 100vw; }
-      .handle { top: auto; bottom: max(92px, calc(74px + env(safe-area-inset-bottom))); transform: none; }
+      :host(:not([studio])) .handle { width: 46px; height: 46px; bottom: calc(150px + env(safe-area-inset-bottom)); }
+      :host([player]) .handle { bottom: calc(230px + env(safe-area-inset-bottom)); }
     }
   `];
 
@@ -434,8 +445,7 @@ export class OppaiLibbyDrawer extends LitElement {
     const name = this.character?.name ?? "Libby";
     return html`<button class="handle" title=${`Browse with ${name}`} aria-label=${`Open ${name}'s drawer`}
       @click=${() => this.toggle()}>
-      <span class="material-symbols-rounded">interests</span>
-      Together
+      <span aria-hidden="true" class="material-symbols-rounded">interests</span>
     </button>`;
   }
 
@@ -446,7 +456,6 @@ export class OppaiLibbyDrawer extends LitElement {
     const itemCount = this.externalItems.length || this.items.length;
     return html`<aside class="panel" aria-label=${`Browsing with ${name}`}>
       <div class="head">
-        <span class="channel-mark" aria-hidden="true">#</span>
         ${this.characters.length > 1
           ? html`<select aria-label="Who you are browsing with" .value=${this.characterID}
               @change=${(event: Event) => { this.characterID = (event.target as HTMLSelectElement).value; }}>

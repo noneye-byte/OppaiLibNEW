@@ -232,10 +232,8 @@ export class OppaiOutfitWardrobe extends LitElement {
         background: var(--oppai-accent);
         color: var(--oppai-on-accent);
         border-radius: 999px;
-        font-size: 10px;
+        font-size: 13px;
         font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
         padding: 3px 8px;
       }
       .outfit-card .card-edit {
@@ -385,7 +383,7 @@ export class OppaiOutfitWardrobe extends LitElement {
       .slot-act.danger { color: #f2b8b5; }
       .default-badge {
         position: absolute; top: 8px; left: 8px; background: var(--oppai-accent); color: var(--oppai-on-accent);
-        border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 8px;
+        border-radius: 999px; font-size: 13px; font-weight: 700; padding: 3px 8px;
       }
       .outfit-card .card-build {
         position: absolute; top: 6px; right: 52px; border: 0; border-radius: 8px; background: rgba(0, 0, 0, 0.55); color: #fff;
@@ -399,8 +397,6 @@ export class OppaiOutfitWardrobe extends LitElement {
         margin: 22px 0 4px;
         font-size: 13px;
         font-weight: 650;
-        letter-spacing: 0.02em;
-        text-transform: uppercase;
         color: var(--oppai-text-muted);
       }
       .outfit-actions {

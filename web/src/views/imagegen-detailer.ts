@@ -97,8 +97,8 @@ export class OppaiDetailerPanel extends LitElement {
     css`
       :host { display: block; color: var(--oppai-text); }
       .k {
-        display: flex; align-items: center; gap: 8px; margin: 20px 0 9px; font-size: 11px; font-weight: 700;
-        letter-spacing: 0.7px; text-transform: uppercase; color: var(--oppai-text-muted);
+        display: flex; align-items: center; gap: 8px; margin: 20px 0 9px; font-size: 13px; font-weight: 700;
+        color: var(--oppai-text-muted);
       }
       .k .grow { flex: 1; }
       .k small { font-weight: 500; letter-spacing: 0; text-transform: none; }
@@ -118,8 +118,8 @@ export class OppaiDetailerPanel extends LitElement {
       }
       .restart-btn:disabled { opacity: 0.6; cursor: default; }
       .restart-btn .material-symbols-rounded { font-size: 16px; }
-      .kind-k { display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px;
-        text-transform: uppercase; color: var(--oppai-text-muted); border-top: 1px solid var(--oppai-border); background: var(--oppai-surface-2); }
+      .kind-k { display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; font-size: 13px; font-weight: 700;
+        color: var(--oppai-text-muted); border-top: 1px solid var(--oppai-border); background: var(--oppai-surface-2); }
       .kind-k:first-child { border-top: none; }
       .kind-k .material-symbols-rounded { font-size: 14px; }
       .kind-k + .det { border-top: none; }

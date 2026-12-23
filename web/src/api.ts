@@ -295,6 +295,12 @@ export interface LibraryStats {
   bytes: number;
 }
 
+/** How many items were added in one month, "2026-12". */
+export interface MonthCount {
+  month: string;
+  count: number;
+}
+
 export interface TagCount {
   name: string;
   count: number;
@@ -3393,6 +3399,17 @@ export const api = {
 
   /** The library's shape without its rows, for Home's counts. */
   libraryStats: (signal?: AbortSignal) => request<LibraryStats>("/api/media/stats", { signal }),
+
+  /** The same query's items counted by the month they were added, newest first — the
+   *  month rail beside the wall. No search: that has no months to jump between. */
+  mediaMonths: (query: MediaQuery = {}) => {
+    const q = new URLSearchParams({ tz: String(-new Date().getTimezoneOffset()) });
+    if (query.kind) q.set("kind", query.kind);
+    if (query.tag) q.set("tag", query.tag);
+    if (query.favorite) q.set("favorite", "1");
+    if (query.minRating) q.set("minRating", String(query.minRating));
+    return request<{ months: MonthCount[] }>(`/api/media/months?${q}`, { signal: query.signal });
+  },
 
   /** The tags worth offering as filter chips, most-used first. */
   topTags: (kind = "", limit = 12, signal?: AbortSignal) => {

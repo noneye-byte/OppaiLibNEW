@@ -21,6 +21,9 @@ import { iconStyles, motionStyles } from "../theme.js";
 import { profileUpdates } from "../ui-metrics.js";
 import { WATCH_LINE_MS, frameSize, loadWatchPref, saveWatchPref, watchDue } from "../watch-together.js";
 import { LIBBY_MESSAGE_EVENT } from "../libby-turn.js";
+import { dockStyles } from "./dock.js";
+import type { TimelineMark } from "./player-dock.js";
+import "./player-dock.js";
 import {
   KIND_META,
   KIND_ORDER,
@@ -57,6 +60,8 @@ export { studioEditable };
 export class OppaiViewer extends LitElement {
   @property({ attribute: false }) media!: Media;
   @property({ type: Boolean }) favorite = false;
+  /** Which part of the app this was opened from, for the dock to light. */
+  @property({ attribute: false }) place: "library" | "chat" | "create" | "" = "library";
   /**
    * The run of items the viewer was opened from — the same list the arrow keys page
    * through. It's what the "up next" carousel under a video is made of; empty (or
@@ -147,47 +152,72 @@ export class OppaiViewer extends LitElement {
   static styles = [
     iconStyles,
     motionStyles,
+    dockStyles,
     css`
       /* A container, so the details go beside the picture by the width the viewer
-         actually has — which depends on whether the sidebar is open or folded — not
-         by the window's. */
+         actually has rather than by the window's. */
       :host {
-        display: block;
+        display: flex;
+        flex-direction: column;
+        min-height: 100%;
         container-type: inline-size;
-        --stage-h: min(78vh, calc(100dvh - 300px));
-        /* The stage stays dark in the light theme too: a picture is judged against
-           black, and a white wall around it changes how every one of them looks. */
-        --stage-bg: color-mix(in srgb, var(--oppai-bg) 45%, #050406);
+        /* What is left between the header and the dock. The dock says how tall it is. */
+        --dock-h: 60px;
+        --stage-h: calc(100dvh - 72px - var(--dock-h) - 48px);
+        --stage-bg: var(--md-sys-color-surface-container-lowest);
       }
+      :host(.plays) { --dock-h: 106px; }
+      /* The one place the light scheme keeps a dark ground: a picture is judged against
+         what is round it, and a bright wall washes every one of them out. */
+      .stage-fit, .video-stage { --stage-bg: #2C140E; }
       .wrap {
-        max-width: 1560px;
-        margin: 0 auto;
-        animation: oppai-fade-in-up 0.4s var(--oppai-ease-emphasized) both;
+        width: 100%;
+        flex: 1;
+        animation: oppai-fade-in 0.25s var(--oppai-ease-standard) both;
       }
+      .wrap:not(.split) { max-width: 1240px; margin: 0 auto; padding: 0 16px; box-sizing: border-box; }
       @container (min-width: 980px) {
         .wrap.split {
           display: grid;
-          grid-template-columns: minmax(0, 1fr) 340px;
-          column-gap: 24px;
+          grid-template-columns: minmax(0, 1fr) clamp(300px, 24%, 420px);
+          column-gap: 28px;
           align-items: start;
         }
         .wrap.split > * { grid-column: 1; }
-        .wrap.split > .meta {
+        .wrap.split > .side {
           grid-column: 2;
           grid-row: 1 / span 8;
           position: sticky;
           top: 0;
-          margin-top: 0;
-          max-height: calc(100dvh - 116px);
+          max-height: calc(100dvh - 72px - var(--dock-h) - 48px);
           overflow-y: auto;
-          padding: 18px;
-          border-radius: 16px;
-          background: var(--oppai-surface);
-          border: 1px solid var(--oppai-border);
+          scrollbar-width: thin;
+          padding: 2px 20px 12px 0;
         }
-        .wrap.split .meta-head { flex-wrap: wrap; gap: 8px; }
-        .wrap.split .meta-title { flex-basis: 100%; font-size: 21px; margin-bottom: 6px; }
-        .wrap.split .desc { max-width: none; }
+      }
+      /* The viewer's dock: the timeline for a video, the pages of a comic, or only the
+         way round the app. It ends the column and stays at the foot while it scrolls. */
+      .foot {
+        position: sticky;
+        bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px));
+        z-index: 5;
+        width: min(1080px, calc(100% - 32px));
+        margin: 16px auto max(18px, env(safe-area-inset-bottom));
+      }
+      .foot.short { width: fit-content; max-width: calc(100% - 32px); }
+      .foot input[type="range"] { flex: 1; min-width: 90px; accent-color: var(--oppai-dock-on); }
+      .foot .pages { padding: 0 8px; font-size: 16px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .foot .square { width: 44px; padding: 0; }
+      .foot .dwell { display: inline-flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 15px; font-weight: 500; white-space: nowrap; }
+      .foot select {
+        height: 44px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--oppai-field);
+        color: var(--oppai-field-ink);
+        font: inherit;
+        font-weight: 600;
       }
       .round-btn,
       .icon-round,
@@ -211,24 +241,20 @@ export class OppaiViewer extends LitElement {
       .icon-round:active {
         transform: scale(0.96);
       }
-      .stage {
-        border-radius: 20px;
-        overflow: hidden;
-        position: relative;
-      }
+      .stage { overflow: hidden; position: relative; }
       .stage video {
         display: block;
         width: 100%;
         height: 100%;
         object-fit: contain;
-        background: #000;
+        cursor: pointer;
       }
-      .video-stage { margin-inline: auto; max-height: var(--stage-h); position: relative; background: #000; }
+      .video-stage { height: var(--stage-h); min-height: 240px; background: var(--stage-bg); }
       /* What she said while watching, over the bottom of the picture like a caption. */
-      .watch-line { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); max-width: min(80%, 560px);
-        padding: 8px 14px; border-radius: 16px; background: rgba(0,0,0,.72); color: #fff; font-size: 14px; line-height: 1.35;
+      .watch-line { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(80%, 560px);
+        padding: 10px 16px; border-radius: 14px; background: var(--oppai-pic-veil); color: var(--oppai-on-pic); font-size: 16px; line-height: 1.35;
         pointer-events: none; animation: watch-rise .25s ease both; }
-      .watch-line strong { color: var(--md-sys-color-primary); margin-right: 4px; }
+      .watch-line strong { color: #E7CEB4; margin-right: 4px; }
       @keyframes watch-rise { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
       /* Photos and GIFs are laid out around the image rather than inside a fixed
          frame: the picture keeps its own aspect ratio and the container shrinks
@@ -239,8 +265,6 @@ export class OppaiViewer extends LitElement {
         justify-content: center;
         height: var(--stage-h);
         min-height: 280px;
-        padding: 14px;
-        border-radius: 16px;
         background: var(--stage-bg);
       }
       /* Contained, not drawn at its own size: a small picture was a postage stamp in
@@ -288,11 +312,10 @@ export class OppaiViewer extends LitElement {
         display: block;
         width: auto;
         height: auto;
-        border-radius: 12px;
       }
       .page-img.fit-page {
         max-width: 100%;
-        max-height: 74vh;
+        max-height: var(--stage-h);
       }
       .page-img.fit-width {
         width: 100%;
@@ -333,18 +356,6 @@ export class OppaiViewer extends LitElement {
         border-radius: 50%;
         padding: 8px;
         color: #fff;
-        backdrop-filter: blur(2px);
-      }
-      .reader-bar {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        width: 100%;
-        max-width: 640px;
-      }
-      .reader-bar input[type="range"] {
-        flex: 1;
-        accent-color: var(--oppai-primary);
       }
       .reader-fallback {
         width: 340px;
@@ -445,32 +456,50 @@ export class OppaiViewer extends LitElement {
         padding-left: 12px;
         color: var(--oppai-text);
       }
-      .meta {
-        margin-top: 24px;
-      }
       .meta-head {
         display: flex;
         align-items: center;
         gap: 14px;
       }
       .meta-title {
-        font-size: 24px;
-        font-weight: 700;
-        letter-spacing: -0.01em;
+        font-size: 21px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        line-height: 1.25;
         margin: 0;
         flex: 1;
+        overflow-wrap: anywhere;
       }
       .icon-round {
         width: 40px;
         height: 40px;
         border-radius: 12px;
         background: var(--oppai-surface-2);
-        border: 1px solid var(--oppai-border-strong);
+        border: 0;
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
       }
+      .icon-round.lit { background: var(--oppai-primary); color: var(--oppai-on-primary); }
+      .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+      .acts .icon-round { width: 44px; height: 44px; }
+      .acts .wide {
+        flex: 1 1 150px;
+        height: 44px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--oppai-surface-2);
+        color: var(--oppai-text);
+        font: inherit;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        max-width: 280px;
+      }
+      .acts .wide:hover, .icon-round:hover:not(.lit) { background: var(--oppai-nav-hover); }
+      .side { display: grid; gap: 22px; align-content: start; }
+      .side h3 { margin: 0 0 8px; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
       .chips {
         display: flex;
         gap: 8px;
@@ -478,10 +507,10 @@ export class OppaiViewer extends LitElement {
         flex-wrap: wrap;
       }
       .chip {
-        font-size: 12px;
-        font-weight: 500;
-        padding: 6px 14px;
-        border-radius: 14px;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 8px 12px;
+        border-radius: 10px;
       }
       .chip-accent {
         background: var(--oppai-selected);
@@ -503,8 +532,8 @@ export class OppaiViewer extends LitElement {
       button.chip {
         border: none;
         font: inherit;
-        font-size: 12px;
-        font-weight: 500;
+        font-size: 14px;
+        font-weight: 600;
         cursor: pointer;
         display: inline-flex;
         align-items: center;
@@ -515,87 +544,49 @@ export class OppaiViewer extends LitElement {
         transform: translateY(-1px);
       }
       button.chip.on {
-        background: var(--oppai-accent);
-        color: var(--oppai-on-accent);
+        background: var(--oppai-primary);
+        color: var(--oppai-on-primary);
       }
 
-      /* Slideshow controls, under the stage. */
-      .slidebar {
+      /* The moments you marked: a frame, its name and when. */
+      .moments { display: grid; gap: 4px; }
+      .moment { display: flex; align-items: center; gap: 4px; }
+      .moment-open {
+        flex: 1;
+        min-width: 0;
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin-top: 10px;
-        font-size: 12px;
-        color: var(--oppai-text-muted);
-      }
-      .slidebar.on .icon-round:first-child { color: var(--oppai-accent); }
-      .slidebar .icon-round.lit { color: var(--oppai-accent); }
-      .slidebar .dwell { display: inline-flex; align-items: center; gap: 6px; }
-      .slidebar select {
-        background: var(--oppai-surface-2);
-        color: var(--oppai-text);
-        border: 1px solid var(--oppai-outline, rgba(255,255,255,.14));
-        border-radius: 8px;
-        padding: 4px 6px;
-        font: inherit;
-      }
-      .slide-note { opacity: .7; }
-
-      /* Bookmarked moments: a row of frames you can jump to. */
-      .moments {
-        display: flex;
-        gap: 10px;
-        overflow-x: auto;
-        padding-bottom: 6px;
-      }
-      .moment { position: relative; flex: 0 0 auto; }
-      .moment-open {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 4px;
-        width: 150px;
-        padding: 0;
-        border: 1px solid var(--oppai-outline, rgba(255,255,255,.14));
-        border-radius: 12px;
-        overflow: hidden;
-        background: var(--oppai-surface-2);
+        gap: 12px;
+        padding: 0 8px 0 0;
+        border: 0;
+        background: none;
         color: inherit;
         font: inherit;
+        font-size: 15px;
         text-align: left;
         cursor: pointer;
       }
-      .moment-open:hover { border-color: var(--oppai-accent); }
-      .moment-open img { display: block; width: 150px; height: 84px; object-fit: cover; background: #000; }
-      .moment-time { padding: 0 8px; font-size: 12px; font-weight: 600; }
-      .moment-label {
-        padding: 0 8px 8px;
-        font-size: 12px;
-        color: var(--oppai-text-muted);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        max-width: 150px;
-      }
+      .moment-open:hover { background: var(--oppai-nav-hover); }
+      .moment-open img { width: 84px; height: 48px; flex-shrink: 0; object-fit: cover; background: #2C140E; }
+      .moment-label { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .moment-time { color: var(--oppai-text-muted); font-variant-numeric: tabular-nums; }
       .moment-drop {
-        position: absolute;
-        top: 4px;
-        right: 4px;
-        width: 24px;
-        height: 24px;
-        border: none;
-        border-radius: 12px;
-        background: rgba(0,0,0,.6);
-        color: #fff;
+        width: 32px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        border-radius: 8px;
+        background: none;
+        color: var(--oppai-text-muted);
         display: grid;
         place-items: center;
         cursor: pointer;
-        padding: 0;
       }
+      .moment-drop:hover { color: var(--oppai-text); background: var(--oppai-nav-hover); }
 
       /* Timeline of AI detections for the selected tag. */
       .timeline {
-        margin-top: 12px;
+        margin: 12px 12px 0;
         animation: oppai-fade-in 0.3s var(--oppai-ease-standard) both;
       }
       .rail {
@@ -614,7 +605,7 @@ export class OppaiViewer extends LitElement {
         padding: 0;
         border: none;
         border-radius: 4px;
-        background: var(--oppai-accent);
+        background: var(--oppai-primary);
         cursor: pointer;
         transition: transform 0.15s var(--oppai-ease-spring), filter 0.15s ease;
       }
@@ -633,7 +624,7 @@ export class OppaiViewer extends LitElement {
         margin-top: 8px;
       }
       .meta-note {
-        font-size: 12px;
+        font-size: 14px;
         color: var(--oppai-text-muted);
         margin-top: 12px;
       }
@@ -782,27 +773,19 @@ export class OppaiViewer extends LitElement {
         padding: 1px 5px;
         border-radius: 5px;
       }
-      /* "Up next" — the rest of the queue as a scrubbable strip under the player.
-         The gap is deliberately larger than it looks like it needs to be: the
-         player's control bar is drawn *inside* the video, along its bottom edge, so
-         the strip's top edge and the scrubber are only ever this far apart. At 14px
-         reaching for the scrubber meant crossing the tiles — and the tiles lifted on
-         hover, into the very gap you were aiming through. Hence both the clearance
-         and the lift being a scale rather than a translate. */
+      /* "Up next": the rest of the queue as a strip under the stage. */
       .upnext {
-        margin-top: 24px;
+        margin: 16px 12px 0;
       }
       .upnext-label {
-        font-size: 12px;
+        font-size: 15px;
         font-weight: 600;
-        letter-spacing: 0.4px;
-        text-transform: uppercase;
-        color: var(--oppai-text-muted);
+        color: var(--oppai-text-dim);
         margin-bottom: 8px;
       }
       .strip {
         display: flex;
-        gap: 10px;
+        gap: 4px;
         overflow-x: auto;
         scroll-snap-type: x proximity;
         padding-bottom: 6px;
@@ -813,8 +796,7 @@ export class OppaiViewer extends LitElement {
         flex: 0 0 auto;
         height: 84px;
         aspect-ratio: 16 / 10;
-        border: 2px solid transparent;
-        border-radius: 10px;
+        border: 3px solid transparent;
         overflow: hidden;
         padding: 0;
         background: var(--oppai-surface-2);
@@ -822,10 +804,12 @@ export class OppaiViewer extends LitElement {
         scroll-snap-align: start;
         transition: transform 0.18s var(--oppai-ease-spring), border-color 0.18s ease;
       }
-      .strip-item:hover {
-        transform: scale(1.03);
-      }
       .strip-item.portrait { aspect-ratio: 4 / 5; }
+      /* More like this, in the column beside: three across. */
+      .alike { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+      .alike .strip-item { height: auto; width: 100%; aspect-ratio: 4 / 3; border: 0; }
+      .alike .strip-item img { opacity: 1; }
+      .strip-item:focus-visible, .moment-open:focus-visible, .acts button:focus-visible { outline: 3px solid var(--oppai-primary); outline-offset: 2px; }
       .strip-item.on {
         border-color: var(--oppai-primary);
       }
@@ -859,18 +843,36 @@ export class OppaiViewer extends LitElement {
         padding: 1px 6px;
         border-radius: 6px;
       }
-      /* A phone held sideways has room for the film, not a second filmstrip. The
-         queue remains intact for arrow/swipe navigation and returns in portrait;
-         only its visual chrome is suppressed. */
-      /* On a phone the picture is as wide as the screen and as tall as it is, rather
-         than centred in a tall black box that is mostly letterbox. */
-      @media (max-width: 700px) {
-        .stage-fit { height: auto; min-height: 0; padding: 0; background: none; }
-        .stage-fit img { height: auto; max-height: 72vh; border-radius: 12px; }
+      /* The player's controls are one line down to a phone, so their names give way first. */
+      @media (max-width: 960px) { .foot.plays .long { display: none; } }
+      .foot.plays .dock-chip:has(.long) { gap: 0.25em; }
+      /* Above a phone the stage is as tall as the window, and the strip starts a scroll
+         below it: level with the dock, it was half hidden behind it. */
+      @media (min-width: 701px) {
+        .upnext { margin-top: calc(var(--oppai-dock-clear) + 8px); }
+        :host(.plays) .upnext { margin-top: calc(var(--oppai-dock-clear) + 44px); }
       }
-      @media (orientation: landscape) and (max-height: 600px) {
+      /* On a phone the picture is as wide as the screen and as tall as it is, rather
+         than centred in a tall box that is mostly letterbox, and the dock is a few short rows. */
+      @media (max-width: 700px) {
+        :host { --dock-h: 60px; }
+        :host(.plays) { --dock-h: 208px; }
+        /* Its own things on a line under the player's. */
+        .foot.plays [slot="extra"] { order: 5; flex: 1 1 28%; }
+        .stage-fit { height: auto; min-height: 0; background: none; }
+        .stage-fit img { height: auto; max-height: 72vh; }
+        .video-stage { height: auto; min-height: 0; aspect-ratio: var(--shape, 16 / 9); max-height: 66vh; }
+        .side { padding: 14px 14px 0; }
+        .foot, .foot.short { width: calc(100% - 20px); max-width: none; bottom: calc(env(safe-area-inset-bottom) + 10px); }
+        .foot.dock { justify-content: center; }
+      }
+      /* Held sideways there is room for the film and nothing else: the browser's own
+         controls stand in for the dock, which would cover a third of the picture.
+         The strip goes too; the queue is still there to swipe through. */
+      @media (orientation: landscape) and (max-height: 500px) {
         .upnext { display: none; }
-        .video-stage { max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+        .foot.plays { display: none; }
+        .video-stage { height: calc(100dvh - 60px); max-height: none; }
       }
 
       /* Game gallery */
@@ -977,12 +979,14 @@ export class OppaiViewer extends LitElement {
     profileUpdates(this, "viewer");
     this.loadItem();
     window.addEventListener("keydown", this.onKey);
+    this.bareQuery.addEventListener("change", this.onBare);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     window.clearTimeout(this.watchLineTimer);
     window.removeEventListener("keydown", this.onKey);
+    this.bareQuery.removeEventListener("change", this.onBare);
     this.clearMediaSession();
     this.stopSlideshow();
   }
@@ -1000,6 +1004,8 @@ export class OppaiViewer extends LitElement {
 
   // Re-fetch when the shell swaps in a different item without remounting.
   updated(changed: Map<string, unknown>) {
+    this.classList.toggle("plays", (this.full ?? this.media).kind === "video");
+    this.renderRoot.querySelector("oppai-player-dock")?.attach(this.bare ? null : this.videoEl());
     if (changed.has("media")) {
       const prev = changed.get("media") as Media | undefined;
       if (prev && prev.id !== this.media.id) {
@@ -1380,26 +1386,67 @@ export class OppaiViewer extends LitElement {
     this.jumpTo(next);
   }
 
-  private renderSlideshowBar() {
+  /** The slideshow's controls, as pieces of the dock. */
+  private renderSlideshow(slot = "") {
     const m = this.full ?? this.media;
     if (m.kind === "comic" || m.kind === "game" || this.queue.length < 2) return nothing;
+    const at = slot || nothing;
     return html`
-      <div class="slidebar ${this.slideshowOn ? "on" : ""}">
-        <button class="icon-round" title=${this.slideshowOn ? "Stop the slideshow" : "Play through from here"} @click=${() => this.toggleSlideshow()}>
-          <span class="material-symbols-rounded" style="font-size:22px;">${this.slideshowOn ? "pause" : "play_arrow"}</span>
-        </button>
-        <button class="icon-round ${this.slideshow.shuffle ? "lit" : ""}" title=${this.slideshow.shuffle ? "Shuffling — click for in order" : "In order — click to shuffle"}
-          @click=${() => this.setSlideshow({ shuffle: !this.slideshow.shuffle })}>
-          <span class="material-symbols-rounded" style="font-size:22px;">casino</span>
-        </button>
-        <label class="dwell">Stills for
-          <select .value=${String(this.slideshow.dwellSec)} @change=${(e: Event) => this.setSlideshow({ dwellSec: Number((e.target as HTMLSelectElement).value) })}>
-            ${[3, 5, 8, 12, 20, 30].map((s) => html`<option value=${s} ?selected=${s === this.slideshow.dwellSec}>${s}s</option>`)}
-          </select>
-        </label>
-        ${this.slideshowOn ? html`<span class="slide-note">videos play through, then the next one comes on</span>` : nothing}
-      </div>
+      <button slot=${at} class="dock-chip" aria-pressed=${this.slideshowOn ? "true" : "false"}
+        title=${this.slideshowOn ? "Stop the slideshow" : "Play through from here: stills for a few seconds each, videos to their end"}
+        @click=${() => this.toggleSlideshow()}>${this.slideshowOn ? "Stop slideshow" : "Slideshow"}</button>
+      ${this.slideshowOn || m.kind !== "video"
+        ? html`<button slot=${at} class="dock-chip square" aria-pressed=${this.slideshow.shuffle ? "true" : "false"} aria-label="Shuffle the slideshow"
+              title=${this.slideshow.shuffle ? "Shuffling: click for in order" : "In order: click to shuffle"}
+              @click=${() => this.setSlideshow({ shuffle: !this.slideshow.shuffle })}>
+              <span aria-hidden="true" class="material-symbols-rounded">casino</span>
+            </button>
+            <label slot=${at} class="dwell">Stills for
+              <select .value=${String(this.slideshow.dwellSec)} @change=${(e: Event) => this.setSlideshow({ dwellSec: Number((e.target as HTMLSelectElement).value) })}>
+                ${[3, 5, 8, 12, 20, 30].map((s) => html`<option value=${s} ?selected=${s === this.slideshow.dwellSec}>${s}s</option>`)}
+              </select>
+            </label>`
+        : nothing}
     `;
+  }
+
+  /** What the timeline is marked with: your moments, and the open tag's sightings. */
+  private get timelineMarks(): TimelineMark[] {
+    const m = this.full ?? this.media;
+    const tag = (m.tags ?? []).find((t) => t.id === this.activeTag);
+    return [
+      ...(tag?.moments ?? []).map((at) => ({ at, label: tag!.name, soft: true })),
+      ...this.bookmarks.map((b) => ({ at: b.position, label: b.label ?? "" })),
+    ];
+  }
+
+  /** The viewer's dock: what this kind of thing is worked with, and the way round. */
+  private renderDock(m: Media) {
+    const nav = (slot: string) => html`<oppai-dock-nav compact active=${this.place} slot=${slot || nothing}></oppai-dock-nav>`;
+    if (m.kind === "video") {
+      return html`<oppai-player-dock class="foot plays" .marks=${this.timelineMarks} .expected=${m.duration ?? 0}>
+        ${nav("nav")}
+        <button slot="extra" class="dock-chip" aria-pressed=${this.watchWith ? "true" : "false"}
+          title="She sees what is on screen and says something when it gets to her" @click=${() => this.toggleWatchWith()}>Watch<span class="long"> with Libby</span></button>
+        <button slot="extra" class="dock-chip" title="Mark this moment (b)" ?disabled=${this.marking} @click=${() => void this.markMoment()}>Mark<span class="long"> this moment</span></button>
+        ${this.renderSlideshow("extra")}
+      </oppai-player-dock>`;
+    }
+    if (m.kind === "comic" && this.comic?.readable) {
+      const pages = this.comic.pages;
+      return html`<div class="dock foot">
+        ${nav("")}
+        <button class="dock-chip square" title="Previous page" aria-label="Previous page" ?disabled=${this.page <= 1} @click=${() => this.goPage(this.page - 1)}>
+          <span aria-hidden="true" class="material-symbols-rounded">chevron_left</span></button>
+        <input type="range" min="1" max=${pages} .value=${String(this.page)} aria-label="Page"
+          @input=${(e: Event) => this.goPage(Number((e.target as HTMLInputElement).value))} />
+        <span class="pages">${this.page} of ${pages}</span>
+        <button class="dock-chip square" title="Next page" aria-label="Next page" ?disabled=${this.page >= pages} @click=${() => this.goPage(this.page + 1)}>
+          <span aria-hidden="true" class="material-symbols-rounded">chevron_right</span></button>
+        <button class="dock-chip" @click=${() => this.setFit(this.fit === "width" ? "page" : "width")}>${this.fit === "width" ? "Fit the page" : "Fit the width"}</button>
+      </div>`;
+    }
+    return html`<div class="dock foot short">${nav("")}${this.renderSlideshow()}</div>`;
   }
 
   // --- Bookmarks ------------------------------------------------------------
@@ -1435,20 +1482,20 @@ export class OppaiViewer extends LitElement {
   private renderBookmarks(m: Media) {
     if (m.kind !== "video" || this.bookmarks.length === 0) return nothing;
     return html`
-      <div class="section-label">Moments</div>
+      <section><h3>Moments you marked</h3>
       <div class="moments">
         ${this.bookmarks.map((mark) => html`
           <div class="moment">
             <button class="moment-open" title="Jump to ${formatMoment(mark.position)}" @click=${() => this.seekTo(mark.position)}>
               <img src=${api.bookmarkThumbURL(mark.id)} alt="" loading="lazy" @error=${(e: Event) => ((e.target as HTMLImageElement).style.visibility = "hidden")} />
+              <span class="moment-label">${mark.label || "Moment"}</span>
               <span class="moment-time">${formatMoment(mark.position)}</span>
-              ${mark.label ? html`<span class="moment-label">${mark.label}</span>` : nothing}
             </button>
-            <button class="moment-drop" title="Remove this bookmark" @click=${() => void this.dropBookmark(mark)}>
-              <span class="material-symbols-rounded" style="font-size:16px;">close</span>
+            <button class="moment-drop" title="Remove this bookmark" aria-label=${`Remove the mark at ${formatMoment(mark.position)}`} @click=${() => void this.dropBookmark(mark)}>
+              <span class="material-symbols-rounded" style="font-size:18px;">close</span>
             </button>
           </div>`)}
-      </div>
+      </div></section>
     `;
   }
 
@@ -1461,6 +1508,12 @@ export class OppaiViewer extends LitElement {
     }
     void api.setProgress(id, position).catch(() => {});
   }
+
+  /** A phone held sideways: the film alone, with the browser's own controls. The media
+   *  query is the stylesheet's, which hides the dock on the same terms. */
+  private bareQuery = window.matchMedia("(orientation: landscape) and (max-height: 500px)");
+  @state() private bare = this.bareQuery.matches;
+  private onBare = (e: MediaQueryListEvent) => (this.bare = e.matches);
 
   private videoEl(): HTMLVideoElement | null {
     return this.renderRoot?.querySelector("video") ?? null;
@@ -1930,13 +1983,13 @@ export class OppaiViewer extends LitElement {
     return html`
       <div class="wrap ${split ? "split" : ""}">
         ${this.renderStage(m, url)}
-        ${this.renderSlideshowBar()}
-        ${m.kind === "video" || m.kind === "image" ? this.renderUpNext(m) : nothing}
         ${this.renderTimeline(m)}
-        ${this.renderBookmarks(m)}
-        ${this.renderSimilar()}
-        ${m.kind === "game" ? nothing : this.renderMeta(m)}
+        ${m.kind === "video" || m.kind === "image" ? this.renderUpNext(m) : nothing}
+        ${m.kind === "game"
+          ? this.renderSimilar()
+          : html`<div class="side">${this.renderMeta(m)}${this.renderBookmarks(m)}${this.renderSimilar()}</div>`}
       </div>
+      ${this.renderDock(m)}
       ${this.screenshot
         ? html`<button class="shot-lightbox" aria-label="Close screenshot" @click=${() => (this.screenshot = "")}>
             <img src=${this.screenshot} alt="Full-size game screenshot" />
@@ -1960,7 +2013,7 @@ export class OppaiViewer extends LitElement {
     const at = media.findIndex((x) => x.id === current.id);
     return html`
       <div class="upnext">
-        <div class="upnext-label">Videos & images</div>
+        <div class="upnext-label">Next in this list</div>
         <div class="strip">
           ${media.map(
             (x, n) => html`
@@ -1986,21 +2039,22 @@ export class OppaiViewer extends LitElement {
   }
 
   /**
-   * More like this, under the open item: the up-next strip's look, but a way out of the
-   * list you came from rather than along it. Picking one hands the shell the row, so
+   * More like this, beside the open item: a way out of the list you came from, where the
+   * up-next strip is the way along it. Picking one hands the shell the row, so
    * the item it opens is one it knows (library.ts, onOpenSimilar).
    */
   private renderSimilar() {
     if (!this.similar.length) return nothing;
     const from = this.similar;
     return html`
-      <div class="upnext similar">
-        <div class="upnext-label">More like this</div>
-        <div class="strip">
+      <section>
+        <h3>More like this</h3>
+        <div class="alike">
           ${from.map((x) => html`
             <button
-              class="strip-item ${x.kind === "image" || x.kind === "gif" ? "portrait" : ""}"
+              class="strip-item"
               title=${x.title}
+              aria-label=${x.title}
               @click=${() => this.dispatchEvent(new CustomEvent("open-similar", { detail: { id: x.id, from }, bubbles: true, composed: true }))}
             >
               ${hasThumbnail(x)
@@ -2009,7 +2063,7 @@ export class OppaiViewer extends LitElement {
               ${x.kind === "video" ? html`<span class="strip-play material-symbols-rounded">play_circle</span>` : nothing}
             </button>`)}
         </div>
-      </div>
+      </section>
     `;
   }
 
@@ -2063,12 +2117,12 @@ export class OppaiViewer extends LitElement {
         const aspect = m.width && m.height ? m.width / m.height : 16 / 9;
         return html`<div
           class="stage video-stage"
-          style="aspect-ratio:${aspect}; width:100%; max-width:calc(${aspect.toFixed(4)} * var(--stage-h));"
+          style="--shape:${aspect.toFixed(4)};"
         >
           <video
             src=${url}
             poster=${m.hasThumb ? api.thumbURL(m.id) : nothing}
-            controls
+            ?controls=${this.bare}
             autoplay
             playsinline
             preload="metadata"
@@ -2140,32 +2194,6 @@ export class OppaiViewer extends LitElement {
         </button>
       </div>
 
-      <div class="reader-bar">
-        <button class="round-btn" title="Previous page" ?disabled=${first} @click=${() => this.goPage(this.page - 1)}>
-          <span class="material-symbols-rounded" style="font-size:22px;">chevron_left</span>
-        </button>
-        <input
-          type="range"
-          min="1"
-          max=${info.pages}
-          .value=${String(this.page)}
-          @input=${(e: Event) => this.goPage(Number((e.target as HTMLInputElement).value))}
-          aria-label="Page"
-        />
-        <span class="mono">${this.page} / ${info.pages}</span>
-        <button class="round-btn" title="Next page" ?disabled=${last} @click=${() => this.goPage(this.page + 1)}>
-          <span class="material-symbols-rounded" style="font-size:22px;">chevron_right</span>
-        </button>
-        <button
-          class="round-btn"
-          title=${this.fit === "width" ? "Fit whole page" : "Fit to width"}
-          @click=${() => this.setFit(this.fit === "width" ? "page" : "width")}
-        >
-          <span class="material-symbols-rounded" style="font-size:22px;"
-            >${this.fit === "width" ? "fit_screen" : "fit_width"}</span
-          >
-        </button>
-      </div>
     `;
   }
 
@@ -2201,8 +2229,8 @@ export class OppaiViewer extends LitElement {
         <div style="flex:1; min-width:260px; padding-top:8px;">
           <div class="meta-head">
             <h2 class="meta-title">${m.title}</h2>
-            ${this.renderActions(false)}
           </div>
+          <div class="acts" style="margin:10px 0 14px; max-width:420px;">${this.renderActions(false)}</div>
           ${this.editing
             ? this.renderEdit()
             : html`
@@ -2481,6 +2509,10 @@ export class OppaiViewer extends LitElement {
   // generic meta panel and the game detail view.
   private renderActions(showAutotag = true) {
     return html`
+      <button class="icon-round" title=${this.favorite ? "Remove from favourites" : "Add to favourites"}
+        aria-label="Favourite" aria-pressed=${this.favorite ? "true" : "false"} @click=${this.toggleFav}>${this.favIcon()}</button>
+      <button class="wide" @click=${(e: MouseEvent) => this.dispatchEvent(new CustomEvent("add-to-collection", {
+        detail: { id: this.media.id, x: e.clientX, y: e.clientY }, bubbles: true, composed: true }))}>Add to collection</button>
       ${showAutotag
         ? html`<button class="icon-round" title="Auto-tag" @click=${this.retag} ?disabled=${this.tagging}>
             <span class="material-symbols-rounded" style="font-size:22px; color:var(--oppai-text-dim);"
@@ -2502,24 +2534,12 @@ export class OppaiViewer extends LitElement {
             <span class="material-symbols-rounded" style="font-size:22px; color:var(--oppai-text-dim);">brush</span>
           </button>`
         : nothing}
-      ${this.media.kind === "video"
-        ? html`<button class="icon-round ${this.watchWith ? "on" : ""}" title=${this.watchWith ? "Stop watching with Libby" : "Watch with Libby — she sees what's on screen and says something when it gets to her"}
-            aria-pressed=${this.watchWith ? "true" : "false"} @click=${() => this.toggleWatchWith()}>
-            <span class="material-symbols-rounded" style="font-size:22px; color:${this.watchWith ? "var(--md-sys-color-primary)" : "var(--oppai-text-dim)"};">live_tv</span>
-          </button>`
-        : nothing}
-      ${this.media.kind === "video"
-        ? html`<button class="icon-round" title="Bookmark this moment" @click=${() => void this.markMoment()} ?disabled=${this.marking}>
-            <span class="material-symbols-rounded" style="font-size:22px; color:var(--oppai-text-dim);">${this.marking ? "hourglass_empty" : "bookmarks"}</span>
-          </button>`
-        : nothing}
       <button class="icon-round" title="Edit" @click=${() => this.startEdit()}>
         <span class="material-symbols-rounded" style="font-size:22px; color:var(--oppai-text-dim);">edit</span>
       </button>
       <button class="icon-round" title="Delete" @click=${this.doDelete}>
         <span class="material-symbols-rounded" style="font-size:22px; color:var(--oppai-error, #f2b8b5);">delete</span>
       </button>
-      <button class="icon-round" title="Favorite" @click=${this.toggleFav}>${this.favIcon()}</button>
     `;
   }
 
@@ -2527,13 +2547,11 @@ export class OppaiViewer extends LitElement {
     const meta = KIND_META[m.kind];
     return html`
       <div class="meta">
-        <div class="meta-head">
-          <h2 class="meta-title">${m.title}</h2>
-          ${this.renderActions()}
-        </div>
+        <div class="acts">${this.renderActions()}</div>
         ${this.editing
           ? this.renderEdit()
           : html`
+              <h2 class="meta-title" style="margin-top:16px;">${m.title}</h2>
               <div class="chips">
                 <span class="chip chip-accent">${statFor(m) || meta.label}</span>
                 <span class="chip chip-muted">${meta.typeLabel}</span>
@@ -2565,7 +2583,7 @@ export class OppaiViewer extends LitElement {
     const tags = [...(m.tags ?? [])].sort((a, b) => tagShare(b) - tagShare(a));
     if (tags.length === 0) {
       return html`<div class="meta-note" style="margin-top:14px;">
-        No tags yet — use the ✨ auto-tag button.
+        No tags yet. The sparkle button above reads them off the picture.
       </div>`;
     }
     const anyTimeline = tags.some((t) => this.hasTimeline(t));

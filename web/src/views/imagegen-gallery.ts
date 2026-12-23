@@ -186,15 +186,15 @@ export class OppaiInvokeGallery extends LitElement {
         height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: 0; background: transparent;
       }
       .head {
-        position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 4px; min-height: 46px; margin: 0 -10px; padding: 0 6px 0 12px;
-        background: var(--oppai-surface-2); border-bottom: 1px solid var(--oppai-border);
+        position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 4px; min-height: 56px; margin: 0 -10px; padding: 0 6px 0 12px;
+        background: var(--oppai-nav);
       }
-      .head .title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
-      .head .title .material-symbols-rounded { font-size: 19px; color: var(--oppai-primary-bright, var(--oppai-primary)); }
-      .head .count { margin-left: 4px; font-size: 11.5px; color: var(--oppai-text-muted); font-variant-numeric: tabular-nums; }
+      .head .title { font-size: 20px; font-weight: 600; letter-spacing: -0.015em; display: flex; align-items: center; gap: 7px; }
+      .head .title .material-symbols-rounded { display: none; }
+      .head .count { margin-left: 4px; font-size: 14px; color: var(--oppai-text-muted); font-variant-numeric: tabular-nums; }
       .grow { flex: 1; }
       .hbtn {
-        width: 34px; height: 34px; border-radius: 17px; border: none; background: transparent; color: var(--oppai-text-muted);
+        width: 40px; height: 40px; border-radius: 10px; border: none; background: transparent; color: var(--oppai-text-dim);
         display: grid; place-items: center; cursor: pointer; flex: none;
       }
       .hbtn:hover { background: var(--oppai-surface); color: var(--oppai-text); }
@@ -220,8 +220,8 @@ export class OppaiInvokeGallery extends LitElement {
       .folder-cover { display: grid; place-items: center; aspect-ratio: 4 / 3; background: var(--oppai-surface-2); color: var(--oppai-text-muted); overflow: hidden; }
       .folder-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
       .folder-cover .material-symbols-rounded { font-size: 26px; }
-      .folder-name { padding: 0 8px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .folder-count { padding: 0 8px; font-size: 11px; color: var(--oppai-text-muted); font-variant-numeric: tabular-nums; }
+      .folder-name { padding: 0 8px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .folder-count { padding: 0 8px; font-size: 13px; color: var(--oppai-text-muted); font-variant-numeric: tabular-nums; }
       .folder.add { justify-content: center; align-items: center; gap: 4px; padding: 0; border: 1.5px dashed var(--oppai-border-strong); background: none; color: var(--oppai-text-muted); font-size: 11.5px; font-weight: 600; }
       .folder.add .material-symbols-rounded { font-size: 24px; }
       .naming { display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 13px; background: var(--oppai-surface); grid-column: span 2; }
@@ -235,22 +235,22 @@ export class OppaiInvokeGallery extends LitElement {
 
       .bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
       .bar .where { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-      .bar .where b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .bar .where span { font-size: 11px; color: var(--oppai-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .bar .where span b { font-size: 11px; color: var(--oppai-text-dim); }
+      .bar .where b { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .bar .where span { font-size: 13px; color: var(--oppai-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .bar .where span b { font-size: 13px; color: var(--oppai-text-dim); }
       .pill {
-        flex: none; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 15px;
-        border: 1px solid var(--oppai-border-strong); background: transparent; color: var(--oppai-text-dim); font-size: 12px; cursor: pointer;
+        flex: none; display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 10px; border-radius: 10px;
+        border: 0; background: var(--oppai-surface); color: var(--oppai-text); font-size: 14px; cursor: pointer;
       }
-      .pill:hover { color: var(--oppai-text); border-color: var(--oppai-text-muted); }
+      .pill:hover { background: var(--oppai-nav-hover); }
       .pill .material-symbols-rounded { font-size: 17px; }
-      /* Narrowed to one kind: said in the primary colour, so a half-empty grid is not
+      /* Narrowed to one kind: lit, so a half-empty grid is not
          mistaken for a missing picture. */
-      .pill.on { color: var(--oppai-primary); border-color: color-mix(in srgb, var(--oppai-primary) 60%, transparent); }
+      .pill.on { background: var(--oppai-primary); color: var(--oppai-on-primary); }
 
-      .day { display: flex; align-items: baseline; gap: 8px; margin: 6px 2px 6px; font-size: 12px; font-weight: 700; color: var(--oppai-text-dim); }
+      .day { display: flex; align-items: baseline; gap: 8px; margin: 8px 2px 6px; font-size: 14px; font-weight: 600; color: var(--oppai-text-dim); }
       .day small { font-weight: 500; color: var(--oppai-text-muted); font-variant-numeric: tabular-nums; }
-      .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+      .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
       .tile {
         position: relative; border-radius: 8px; overflow: hidden; background: var(--oppai-surface); aspect-ratio: 1; cursor: pointer;
         outline: 2px solid transparent; outline-offset: -2px; transition: outline-color 0.12s ease;
@@ -341,7 +341,7 @@ export class OppaiInvokeGallery extends LitElement {
       .size { display: inline-flex; align-items: center; gap: 6px; color: var(--oppai-text-muted); }
       .size input { width: 90px; accent-color: var(--oppai-primary); }
       .side { overflow-y: auto; padding: 12px 8px; background: var(--oppai-surface); border-right: 1px solid var(--oppai-border); display: flex; flex-direction: column; gap: 2px; }
-      .side .k { margin: 4px 10px 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase; color: var(--oppai-text-muted); }
+      .side .k { margin: 4px 10px 8px; font-size: 13px; font-weight: 700; color: var(--oppai-text-muted); }
       .side-item {
         display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; border: none; background: none; color: var(--oppai-text-dim);
         text-align: left; cursor: pointer; outline: 2px solid transparent; outline-offset: -2px;
@@ -415,7 +415,7 @@ export class OppaiInvokeGallery extends LitElement {
         background: var(--oppai-primary); color: var(--oppai-on-primary); font-size: 14px; font-weight: 700; cursor: pointer;
       }
       .info .big:disabled { opacity: 0.6; cursor: default; }
-      .info .k { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--oppai-text-muted); margin-bottom: 6px; }
+      .info .k { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--oppai-text-muted); margin-bottom: 6px; }
       .uses { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
       .uses button {
         display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 9px; border-radius: 12px; border: none;

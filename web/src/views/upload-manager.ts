@@ -49,9 +49,9 @@ export class OppaiUploadManager extends LitElement {
     .dock {
       position: fixed;
       right: 16px;
-      bottom: 16px;
-      /* Above the mobile bottom bar and clear of the home indicator. */
-      bottom: max(16px, calc(env(safe-area-inset-bottom) + 16px));
+      /* Clear of the dock, which runs along the foot of every screen, and of the home
+         indicator under it. */
+      bottom: calc(env(safe-area-inset-bottom) + var(--oppai-dock-clear, 112px));
       z-index: 150;
       width: min(420px, calc(100vw - 32px));
       background: var(--oppai-surface, #1b1b1f);
@@ -62,7 +62,7 @@ export class OppaiUploadManager extends LitElement {
       font-size: 13px;
     }
     @media (max-width: 600px) {
-      .dock { right: 8px; left: 8px; width: auto; bottom: max(84px, calc(env(safe-area-inset-bottom) + 84px)); }
+      .dock { right: 8px; left: 8px; width: auto; bottom: calc(env(safe-area-inset-bottom) + 156px); }
     }
 
     header {

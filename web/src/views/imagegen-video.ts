@@ -1,7 +1,8 @@
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { iconStyles, motionStyles } from "../theme.js";
-import { studioDarkroom } from "./studio-darkroom.js";
+import { studioDock } from "./studio-dock.js";
+import { dockStyles } from "./dock.js";
 import {
   api, type CivitaiModel, type ClipModels, type ClipParams, type ClipUpscaleParams, type ClipWorkflow, type ComfyDefaults, type ComfyFileKind,
   type ComfyModels, type ComfyNote, type GenClip, type GenerateResult,
@@ -633,8 +634,8 @@ export class OppaiVideoStudio extends LitElement {
       .ins-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 14px 16px 18px; }
       .ins-foot { flex: none; padding: 12px 16px 14px; border-top: 1px solid var(--oppai-border); background: var(--oppai-surface); }
       .k {
-        display: flex; align-items: center; gap: 8px; margin: 20px 0 8px; font-size: 11px; font-weight: 700;
-        letter-spacing: 0.7px; text-transform: uppercase; color: var(--oppai-text-muted);
+        display: flex; align-items: center; gap: 8px; margin: 20px 0 8px; font-size: 13px; font-weight: 700;
+        color: var(--oppai-text-muted);
       }
       .k:first-child { margin-top: 2px; }
       .k small { margin-left: auto; font-weight: 500; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
@@ -677,7 +678,7 @@ export class OppaiVideoStudio extends LitElement {
       .showcase b { font-size: 12.5px; }
       .showcase small { font-size: 11px; line-height: 1.35; opacity: 0.85; }
       .presets .row { gap: 5px; }
-      .preset-group { font-size: 10.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--oppai-text-muted); width: 52px; flex: none; }
+      .preset-group { font-size: 13px; font-weight: 700; color: var(--oppai-text-muted); width: 52px; flex: none; }
       .presets .chip { height: 26px; padding: 0 9px; font-size: 11.5px; }
 
       textarea {
@@ -900,7 +901,7 @@ export class OppaiVideoStudio extends LitElement {
         flex: none; display: flex; gap: 10px; padding: 10px 16px 14px; overflow-x: auto; scrollbar-width: thin;
         border-top: 1px solid var(--oppai-border); background: var(--oppai-surface);
       }
-      .reel-label { flex: none; writing-mode: vertical-rl; transform: rotate(180deg); align-self: center; font-size: 10px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--oppai-text-muted); }
+      .reel-label { flex: none; writing-mode: vertical-rl; transform: rotate(180deg); align-self: center; font-size: 13px; font-weight: 700; color: var(--oppai-text-muted); }
       .take {
         position: relative; flex: none; width: 96px; height: 120px; border-radius: 12px; overflow: hidden; padding: 0; cursor: pointer;
         border: 2px solid transparent; background: var(--oppai-bg); color: #fff;
@@ -921,7 +922,7 @@ export class OppaiVideoStudio extends LitElement {
       .take-n { position: absolute; top: 5px; left: 7px; font-size: 10.5px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
 
       /* ── composer ── */
-      .dock { flex: none; padding: 10px 14px 14px; background: color-mix(in srgb, var(--oppai-surface) 80%, transparent); border-top: 1px solid var(--oppai-border); }
+      .prompt-dock { flex: none; padding: 10px 14px 14px; background: color-mix(in srgb, var(--oppai-surface) 80%, transparent); border-top: 1px solid var(--oppai-border); }
       .composer {
         display: flex; flex-direction: column; gap: 9px; padding: 11px; border: 1px solid var(--oppai-border-strong); border-radius: 20px;
         background: var(--oppai-surface-2); transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -1021,7 +1022,7 @@ export class OppaiVideoStudio extends LitElement {
       @media (max-height: 820px) and (min-width: 901px) {
         .composer textarea.motion { min-height: 62px; }
         .start { width: 62px; height: 78px; }
-        .dock { padding: 8px 12px 10px; }
+        .prompt-dock { padding: 8px 12px 10px; }
       }
       /* A tablet or a phone: one column that scrolls, the rail along the top, a drawer
          as a sheet from the bottom, and the composer in reach under the clip. */
@@ -1046,7 +1047,7 @@ export class OppaiVideoStudio extends LitElement {
         /* flex: 1 is a basis of 0%, which wins over a height in a column of auto height. */
         .stage { flex: none; height: 56vh; padding: 12px; }
         .transport { padding: 8px 10px; }
-        .dock { position: sticky; bottom: 0; z-index: 6; padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
+        .prompt-dock { position: sticky; bottom: 0; z-index: 6; padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
         .composer { padding: 9px; border-radius: 18px; }
         .composer textarea.motion { min-height: 64px; }
         .start { width: 62px; height: 78px; }
@@ -1055,7 +1056,8 @@ export class OppaiVideoStudio extends LitElement {
         .dlg-grid label:first-child { grid-column: 1 / -1; }
       }
     `,
-    studioDarkroom,
+    dockStyles,
+    studioDock,
   ];
 
   connectedCallback() {
@@ -1407,8 +1409,8 @@ export class OppaiVideoStudio extends LitElement {
             @drop=${(e: DragEvent) => { if (session.from === "image") this.onDrop(e); }}>${this.renderStage()}</div>
           ${this.renderTransport()}
           ${session.runs.length ? this.renderReel() : nothing}
-          <div class="dock">${this.renderComposer()}</div>
         </section>
+        <div class="prompt-dock">${this.renderComposer()}</div>
       </div>
       ${this.renderEditor()}`;
   }
@@ -1431,6 +1433,7 @@ export class OppaiVideoStudio extends LitElement {
             <span class="material-symbols-rounded">travel_explore</span>Find Wan models on Civitai</button>
         </div>
       </div></div>
+      <div class="sprite-dock"><div class="dock short"><oppai-dock-nav active="create"></oppai-dock-nav></div></div>
     </div>`;
   }
 
@@ -1528,8 +1531,12 @@ export class OppaiVideoStudio extends LitElement {
             ? "What happens — she turns to the camera, smiles and waves; her hair moves in the breeze"
             : "What it shows — a woman with silver hair in a red dress turns to the camera and waves, soft evening light"}></textarea>`
           : html`<div class="note" style="flex:1;align-self:center">Settings' workflow takes no prompt; it makes the clip it is written to make.</div>`}
+        <button class="make" ?disabled=${(from === "image" && !session.picture) || (!!this.workflow?.needsModel && !this.built)}
+          title="Make the clip (Ctrl+Enter)" @click=${() => void this.make()}>
+          <span class="material-symbols-rounded">movie</span>${session.variations > 1 ? `Make ${session.variations} clips` : "Make the clip"}</button>
       </div>
       <div class="comp-bar">
+        <oppai-dock-nav active="create" compact></oppai-dock-nav>
         <div class="modes small" role="tablist" aria-label="What the clip starts from">
           <button role="tab" class=${from === "image" ? "on" : ""} aria-selected=${from === "image" ? "true" : "false"} ?disabled=${!image}
             title=${image ? "Bring a picture to life" : "No picture-to-video workflow is set up"} @click=${() => this.set("from", "image")}>
@@ -1544,9 +1551,6 @@ export class OppaiVideoStudio extends LitElement {
         <button class="comp-sum" title="Length, size and takes are under Settings" @click=${() => this.openTab("settings")}>${summary}</button>
         <span style="flex:1"></span>
         ${running ? html`<span class="t-meta">${running} in the works</span>` : nothing}
-        <button class="make" ?disabled=${(from === "image" && !session.picture) || (!!this.workflow?.needsModel && !this.built)}
-          title="Make the clip (Ctrl+Enter)" @click=${() => void this.make()}>
-          <span class="material-symbols-rounded">movie</span>${session.variations > 1 ? `Make ${session.variations} clips` : "Make the clip"}</button>
       </div>
       ${this.error ? html`<div class="err">${this.error}</div>` : nothing}
     </div>`;

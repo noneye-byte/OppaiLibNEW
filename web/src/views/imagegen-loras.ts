@@ -140,8 +140,8 @@ export class OppaiLoraPicker extends LitElement {
       .toggle.on { border-color: color-mix(in srgb, var(--oppai-primary) 60%, transparent); color: var(--oppai-text); background: color-mix(in srgb, var(--oppai-primary) 12%, transparent); }
 
       .section-k {
-        display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 11px; font-weight: 700;
-        letter-spacing: 0.7px; text-transform: uppercase; color: var(--oppai-text-muted);
+        display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 13px; font-weight: 700;
+        color: var(--oppai-text-muted);
       }
       .section-k .grow { flex: 1; }
       .drag-hint { display: inline-flex; align-items: center; gap: 2px; font-weight: 500; letter-spacing: 0; text-transform: none; }

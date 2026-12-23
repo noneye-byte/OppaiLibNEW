@@ -1,8 +1,8 @@
-import{F as z,s as $,T,i as _,a as M}from"./shared-styles-D2Pmwkld.js";import{b as o,i as g,_ as w,t as y,a as I,g as k,c as S,n as E,m as f,d as p,A as v,e as F,s as L,l as m,f as P,h as R,j as C,k as j,o as V,p as A,q as O,r as q,u as B,v as a}from"./index-CRP3nUR5.js";import{e as D}from"./query-__j_ZMY6.js";import{l as K,p as N,a as G}from"./passkeys-BSWcM-Ar.js";/**
+import{F as z,s as $,T,i as _,a as I}from"./shared-styles-H7JxXSaM.js";import{b as o,i as g,_ as w,t as y,a as M,g as k,c as S,n as E,m as f,d as p,A as v,e as F,s as L,l as m,f as P,h as C,j as R,k as j,o as V,p as A,q,r as O,u as B,v as a}from"./index-DPLraXur.js";import{e as D}from"./query-__j_ZMY6.js";import{l as K,p as G,a as H}from"./passkeys-ClJ_atCO.js";/**
  * @license
  * Copyright 2021 Google LLC
  * SPDX-License-Identifier: Apache-2.0
- */class H extends z{renderBackground(){return o` <div class="background"></div> `}renderStateLayer(){return o` <div class="state-layer"></div> `}renderIndicator(){return o`<div class="active-indicator"></div>`}}/**
+ */class N extends z{renderBackground(){return o` <div class="background"></div> `}renderStateLayer(){return o` <div class="state-layer"></div> `}renderIndicator(){return o`<div class="active-indicator"></div>`}}/**
  * @license
  * Copyright 2024 Google LLC
  * SPDX-License-Identifier: Apache-2.0
@@ -11,7 +11,7 @@ import{F as z,s as $,T,i as _,a as M}from"./shared-styles-D2Pmwkld.js";import{b 
  * @license
  * Copyright 2021 Google LLC
  * SPDX-License-Identifier: Apache-2.0
- */let h=class extends H{};h.styles=[$,Y];h=w([y("md-filled-field")],h);/**
+ */let h=class extends N{};h.styles=[$,Y];h=w([y("md-filled-field")],h);/**
  * @license
  * Copyright 2024 Google LLC
  * SPDX-License-Identifier: Apache-2.0
@@ -24,7 +24,7 @@ import{F as z,s as $,T,i as _,a as M}from"./shared-styles-D2Pmwkld.js";import{b 
  * @license
  * Copyright 2021 Google LLC
  * SPDX-License-Identifier: Apache-2.0
- */let b=class extends W{constructor(){super(...arguments),this.fieldTag=_`md-filled-field`}};b.styles=[M,U];b=w([y("md-filled-text-field")],b);var X=Object.defineProperty,J=Object.getOwnPropertyDescriptor,l=(e,r,d,c)=>{for(var t=c>1?void 0:c?J(r,d):r,s=e.length-1,n;s>=0;s--)(n=e[s])&&(t=(c?n(r,d,t):n(t))||t);return c&&t&&X(r,d,t),t};const u=A,Q=m("greeting",{intensity:u(k())}),x=["happy","neutral","thinking","mischievous","surprised"];let i=class extends I{constructor(){super(...arguments),this.error="",this.busy=!1,this.libbyMessage=Q.message,this.libbyTone="success",this.libbyEmotion=x[Math.floor(Math.random()*x.length)],this.libbyIntensity=u(k()),this.cloudPasswordVisible=!1,this.passkeyReady=!1,this.onLibby=e=>{this.libbyMessage=e.detail.message,this.libbyTone=e.detail.tone;const r=e.detail.tone==="error"?S(e.detail.message):{emotion:"happy",intensity:1};this.libbyEmotion=E(e.detail.emotion??r.emotion),this.libbyIntensity=u(e.detail.intensity??r.intensity),this.libbyTimer&&clearTimeout(this.libbyTimer),this.libbyTimer=window.setTimeout(()=>{this.libbyMessage=""},5e3)},this.onKeydown=e=>{e.key==="Enter"&&!this.busy&&(e.preventDefault(),this.form.requestSubmit())},this.passkeySignIn=async()=>{if(!this.busy){this.error="",this.busy=!0;try{const e=await K();this.welcome(e.user.username),this.dispatchEvent(new CustomEvent("logged-in",{detail:e.user,bubbles:!0,composed:!0}))}catch(e){const r=N(e);r&&(this.error=r,f(r))}finally{this.busy=!1}}}}connectedCallback(){super.connectedCallback(),this.classList.toggle("cloud",p()),window.addEventListener("oppai-mascot",this.onLibby),this.libbyTimer=window.setTimeout(()=>this.libbyMessage="",5e3),this.passkeyReady=G()&&window.isSecureContext}disconnectedCallback(){super.disconnectedCallback(),window.removeEventListener("oppai-mascot",this.onLibby),this.libbyTimer&&clearTimeout(this.libbyTimer)}renderCloudLogin(){return o`
+ */let b=class extends W{constructor(){super(...arguments),this.fieldTag=_`md-filled-field`}};b.styles=[I,U];b=w([y("md-filled-text-field")],b);var X=Object.defineProperty,J=Object.getOwnPropertyDescriptor,l=(e,r,d,c)=>{for(var t=c>1?void 0:c?J(r,d):r,s=e.length-1,n;s>=0;s--)(n=e[s])&&(t=(c?n(r,d,t):n(t))||t);return c&&t&&X(r,d,t),t};const u=A,Q=m("greeting",{intensity:u(k())}),x=["happy","neutral","thinking","mischievous","surprised"];let i=class extends M{constructor(){super(...arguments),this.error="",this.busy=!1,this.libbyMessage=Q.message,this.libbyTone="success",this.libbyEmotion=x[Math.floor(Math.random()*x.length)],this.libbyIntensity=u(k()),this.cloudPasswordVisible=!1,this.passkeyReady=!1,this.onLibby=e=>{this.libbyMessage=e.detail.message,this.libbyTone=e.detail.tone;const r=e.detail.tone==="error"?S(e.detail.message):{emotion:"happy",intensity:1};this.libbyEmotion=E(e.detail.emotion??r.emotion),this.libbyIntensity=u(e.detail.intensity??r.intensity),this.libbyTimer&&clearTimeout(this.libbyTimer),this.libbyTimer=window.setTimeout(()=>{this.libbyMessage=""},5e3)},this.onKeydown=e=>{e.key==="Enter"&&!this.busy&&(e.preventDefault(),this.form.requestSubmit())},this.passkeySignIn=async()=>{if(!this.busy){this.error="",this.busy=!0;try{const e=await K();this.welcome(e.user.username),this.dispatchEvent(new CustomEvent("logged-in",{detail:e.user,bubbles:!0,composed:!0}))}catch(e){const r=G(e);r&&(this.error=r,f(r))}finally{this.busy=!1}}}}connectedCallback(){super.connectedCallback(),this.classList.toggle("cloud",p()),window.addEventListener("oppai-mascot",this.onLibby),this.libbyTimer=window.setTimeout(()=>this.libbyMessage="",5e3),this.passkeyReady=H()&&window.isSecureContext}disconnectedCallback(){super.disconnectedCallback(),window.removeEventListener("oppai-mascot",this.onLibby),this.libbyTimer&&clearTimeout(this.libbyTimer)}renderCloudLogin(){return o`
       <div class="cloud-login">
         <!-- The familiar three-ring cloud mark from the supplied reference. It is
              vector so it stays crisp on a large monitor and on a phone alike. -->
@@ -74,14 +74,14 @@ import{F as z,s as $,T,i as _,a as M}from"./shared-styles-D2Pmwkld.js";import{b 
         </form>
         <div class="cloud-foot"><strong>Nextcloud</strong> – a safe home for all your data</div>
       </div>
-    `}async submit(e){if(e.preventDefault(),this.busy)return;this.error="",this.busy=!0;const r=e.target,d=r.elements.namedItem("username").value,c=r.elements.namedItem("password").value;try{const t=await F.login(d,c);L(t.token),this.welcome(t.user.username),this.dispatchEvent(new CustomEvent("logged-in",{detail:t.user,bubbles:!0,composed:!0}))}catch(t){const s=t.message||"login failed";if(this.error=s==="unauthorized"?"Wrong account name or password.":s,p())return;if(s==="unauthorized"){const n=m("loginFail");f(n.message,"error",{emotion:n.emotion,intensity:n.intensity})}else f(this.error)}finally{this.busy=!1}}welcome(e){if(p())return;const r=m("login");f(`${r.message.replace(/\.$/,"")}, ${e}.`,"success",{emotion:r.emotion,intensity:r.intensity})}render(){if(p())return this.renderCloudLogin();const e=P(this.libbyEmotion,this.libbyIntensity),r=R()?null:o`<div class="libby ${this.libbyMessage?"talking":""} ${this.libbyTone}">
+    `}async submit(e){if(e.preventDefault(),this.busy)return;this.error="",this.busy=!0;const r=e.target,d=r.elements.namedItem("username").value,c=r.elements.namedItem("password").value;try{const t=await F.login(d,c);L(t.token),this.welcome(t.user.username),this.dispatchEvent(new CustomEvent("logged-in",{detail:t.user,bubbles:!0,composed:!0}))}catch(t){const s=t.message||"login failed";if(this.error=s==="unauthorized"?"Wrong account name or password.":s,p())return;if(s==="unauthorized"){const n=m("loginFail");f(n.message,"error",{emotion:n.emotion,intensity:n.intensity})}else f(this.error)}finally{this.busy=!1}}welcome(e){if(p())return;const r=m("login");f(`${r.message.replace(/\.$/,"")}, ${e}.`,"success",{emotion:r.emotion,intensity:r.intensity})}render(){if(p())return this.renderCloudLogin();const e=P(this.libbyEmotion,this.libbyIntensity),r=C()?null:o`<div class="libby ${this.libbyMessage?"talking":""} ${this.libbyTone}">
           ${this.libbyMessage?o`<div class="libby-speech libby-enter" role=${this.libbyTone==="error"?"alert":"status"}>
             <span class="libby-name">LIBBY</span>${this.libbyMessage}
           </div>`:null}
           <!-- Keyed on the pose and on the line she is saying, so she rocks into a
                new one and a mood change replaces the element — which is what
                restarts the artwork fallback chain for the new pose. -->
-          <span class="libby-figure libby-breathe">${C(`${this.libbyEmotion}-${this.libbyIntensity}-${this.libbyMessage}`,o`<img
+          <span class="libby-figure libby-breathe">${R(`${this.libbyEmotion}-${this.libbyIntensity}-${this.libbyMessage}`,o`<img
             class=${this.libbyTone==="error"?"libby-startle":"libby-speak"}
             src=${e[0]} data-fallback-index="0" alt=${`Libby feeling ${this.libbyEmotion}`}
             @error=${d=>j(d.target,e)} />`)}</span>
@@ -108,7 +108,7 @@ import{F as z,s as $,T,i as _,a as M}from"./shared-styles-D2Pmwkld.js";import{b 
               </md-text-button>
             `:v}
       </form>
-    `}};i.styles=[O,q,B,g`
+    `}};i.styles=[q,O,B,g`
       :host {
         display: grid;
         place-items: center;
@@ -172,7 +172,7 @@ import{F as z,s as $,T,i as _,a as M}from"./shared-styles-D2Pmwkld.js";import{b 
         color: var(--md-sys-color-on-surface);
         border: 1px solid var(--md-sys-color-primary);
         box-shadow: 0 8px 28px rgba(0,0,0,.3);
-        font: 500 14px/1.4 Roboto, system-ui, sans-serif;
+        font: 500 14px/1.4 var(--oppai-font);
       }
       .libby.error .libby-speech { border-color: var(--md-sys-color-error); }
       .libby-name { display: block; color: var(--md-sys-color-primary); font-size: 11px; font-weight: 700; }
@@ -193,7 +193,9 @@ import{F as z,s as $,T,i as _,a as M}from"./shared-styles-D2Pmwkld.js";import{b 
         border: 1px solid var(--md-sys-color-outline-variant);
         border-radius: 28px;
         padding: 2.25rem 2rem;
-        width: min(380px, 100%);
+        /* Its padding counted, or the card is wider than a phone. */
+        box-sizing: border-box;
+        width: min(446px, 100%);
         display: flex;
         flex-direction: column;
         gap: 1rem;
@@ -245,8 +247,6 @@ import{F as z,s as $,T,i as _,a as M}from"./shared-styles-D2Pmwkld.js";import{b 
         align-items: center;
         gap: 10px;
         font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
         color: var(--md-sys-color-on-surface-variant);
       }
       .or::before,
@@ -274,7 +274,7 @@ import{F as z,s as $,T,i as _,a as M}from"./shared-styles-D2Pmwkld.js";import{b 
         padding: clamp(20px, 4vh, 44px) 18px;
         background: linear-gradient(180deg, #0788c9 0%, #0a8dcc 56%, #25a8e5 100%);
         color: #222;
-        font-family: "Noto Sans", "Open Sans", Roboto, system-ui, sans-serif;
+        font-family: var(--oppai-font);
       }
       /* Soft, layered cloud banks built from gradients keep the disguise self-contained
          and responsive while matching the supplied sky reference. */

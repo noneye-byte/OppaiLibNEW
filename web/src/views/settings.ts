@@ -183,7 +183,7 @@ export class OppaiSettings extends LitElement {
          than floated as cards — with only one panel visible, card edges are noise. */
       .shell {
         display: grid;
-        grid-template-columns: 218px minmax(0, 1fr);
+        grid-template-columns: 252px minmax(0, 1fr);
         gap: 8px;
         align-items: start;
       }
@@ -197,10 +197,8 @@ export class OppaiSettings extends LitElement {
       }
       .cat-head {
         padding: 14px 10px 4px;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
+        font-size: 14px;
+        font-weight: 600;
         color: var(--oppai-text-muted);
       }
       .cat-row {
@@ -209,18 +207,18 @@ export class OppaiSettings extends LitElement {
         gap: 10px;
         padding: 8px 10px;
         border: 0;
-        border-radius: 6px;
+        border-radius: 10px;
         background: transparent;
-        color: var(--oppai-text-muted);
+        color: var(--oppai-text-dim);
         font: inherit;
-        font-size: 14px;
+        font-size: 16px;
         font-weight: 500;
         text-align: left;
         cursor: pointer;
         transition: background 0.12s ease, color 0.12s ease;
       }
       .cat-row .material-symbols-rounded {
-        font-size: 19px;
+        font-size: 21px;
       }
       .cat-label {
         min-width: 0;
@@ -228,10 +226,14 @@ export class OppaiSettings extends LitElement {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .cat-row:hover,
-      .cat-row.on {
+      .cat-row:hover {
         background: var(--oppai-nav-hover);
         color: var(--oppai-text);
+      }
+      .cat-row.on {
+        background: var(--oppai-primary);
+        color: var(--oppai-on-primary);
+        font-weight: 600;
       }
       .cat-row.danger {
         color: var(--oppai-fav);
@@ -248,8 +250,9 @@ export class OppaiSettings extends LitElement {
       }
       .panel-title {
         margin: 0 0 18px;
-        font-size: 20px;
+        font-size: 28px;
         font-weight: 600;
+        letter-spacing: -0.02em;
       }
       .card {
         background: transparent;
@@ -270,19 +273,18 @@ export class OppaiSettings extends LitElement {
         display: flex;
         align-items: center;
         gap: 10px;
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: var(--oppai-text-dim);
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: var(--oppai-text);
         margin: 0 0 4px;
       }
       .card h3 .material-symbols-rounded {
-        font-size: 17px;
+        font-size: 20px;
         color: var(--oppai-primary-bright);
       }
       @media (max-width: 860px) {
-        /* The rail becomes a scrolling strip above the panel; a 218px column and a
+        /* The rail becomes a scrolling strip above the panel; a 252px column and a
            readable panel do not both fit. */
         .shell {
           grid-template-columns: minmax(0, 1fr);
@@ -301,12 +303,11 @@ export class OppaiSettings extends LitElement {
         }
         .cat-row {
           flex: 0 0 auto;
-          border-radius: 999px;
-          padding: 7px 12px;
+          padding: 9px 13px;
         }
       }
       .card-sub {
-        font-size: 13px;
+        font-size: 15px;
         color: var(--oppai-text-muted);
         margin: 0 0 18px;
       }
@@ -324,12 +325,17 @@ export class OppaiSettings extends LitElement {
         flex: 1;
         min-width: 0;
       }
+      @media (max-width: 600px) {
+        /* The words need a line's worth of room or the control goes under them. */
+        .field { flex-wrap: wrap; gap: 10px 16px; }
+        .field-text { flex: 1 1 200px; }
+      }
       .field-label {
-        font-size: 14px;
+        font-size: 16px;
         font-weight: 500;
       }
       .field-help {
-        font-size: 12px;
+        font-size: 14px;
         color: var(--oppai-text-muted);
         margin-top: 2px;
       }
@@ -495,14 +501,14 @@ export class OppaiSettings extends LitElement {
         gap: 6px;
       }
       .seg button {
-        height: 36px;
+        height: 40px;
         padding: 0 14px;
-        border-radius: 18px;
-        border: 1px solid var(--oppai-border-strong);
-        background: none;
-        color: var(--oppai-text-dim);
+        border-radius: 10px;
+        border: 0;
+        background: var(--oppai-surface-2);
+        color: var(--oppai-text);
         font: inherit;
-        font-size: 13px;
+        font-size: 15px;
         font-weight: 500;
         cursor: pointer;
         display: flex;
@@ -510,9 +516,8 @@ export class OppaiSettings extends LitElement {
         gap: 6px;
       }
       .seg button.on {
-        background: var(--oppai-accent);
-        border-color: var(--oppai-accent);
-        color: var(--oppai-on-accent);
+        background: var(--oppai-primary);
+        color: var(--oppai-on-primary);
       }
 
       .value {
@@ -728,9 +733,7 @@ export class OppaiSettings extends LitElement {
         white-space: nowrap;
       }
       .diag-table th {
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+        font-size: 13px;
         color: var(--oppai-text-muted);
         font-weight: 600;
       }

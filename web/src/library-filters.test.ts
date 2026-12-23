@@ -2,13 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { activeFilterCount, buildQuery, filterScope, filtersApply, NO_FILTERS } from "./library-filters.ts";
 
-test("the menu belongs on the grid screens and nowhere else", () => {
+test("the menu belongs on the walls and nowhere else", () => {
   assert.equal(filtersApply("video", ""), true);
   assert.equal(filtersApply("favorites", ""), true);
   assert.equal(filtersApply("home", "blue hair"), true);
-  assert.equal(filtersApply("home", ""), false);
+  assert.equal(filtersApply("home", ""), true);
   assert.equal(filtersApply("chat", ""), false);
   assert.equal(filtersApply("browse", "  "), false);
+});
+
+test("Home leaves the kind to the words above it", () => {
+  assert.deepEqual(filterScope("home", ""), { kind: false, favorite: true });
+  assert.deepEqual(filterScope("home", "blue"), { kind: true, favorite: true });
 });
 
 test("a kind section fixes the kind and Favorites fixes the favourite", () => {

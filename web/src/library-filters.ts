@@ -34,21 +34,21 @@ export const NO_FILTERS: LibraryFilters = { kind: "", favorite: false, minRating
 
 /** Which of the filters a screen leaves to the menu. A kind section fixes the kind,
  *  Favorites fixes the favourite, so offering either there would be a control that
- *  could only agree with the sidebar. */
+ *  could only agree with the header, and on Home the header's words are the kinds. */
 export interface FilterScope {
   kind: boolean;
   favorite: boolean;
 }
 
-/** Whether a section shows the grid at all — the screens the button belongs on.
- *  Home, Browse, Chat, the studio and Settings have nothing to filter. */
+/** Whether a section is a wall at all — the screens the menu belongs on.
+ *  Browse, Chat, the studio and Settings have nothing to order or filter. */
 export function filtersApply(section: string, search: string): boolean {
-  return search.trim() !== "" || section === "favorites" || isKind(section);
+  return search.trim() !== "" || section === "home" || section === "favorites" || isKind(section);
 }
 
 export function filterScope(section: string, search: string): FilterScope {
   const searching = search.trim() !== "";
-  const inKind = !searching && isKind(section);
+  const inKind = !searching && (section === "home" || isKind(section));
   const inFavorites = !searching && section === "favorites";
   return { kind: !inKind, favorite: !inFavorites };
 }

@@ -24,8 +24,9 @@ import {
 } from "../api.js";
 import { expressionSlots, expressionSprites, expressionTitle, packCoverage, type ExpressionFiles } from "../expression-sprites.js";
 import { iconStyles, motionStyles } from "../theme.js";
-// Chat drawn in the darkroom: its token layer pointed at the shell's, last so it wins.
-import { chatDarkroom } from "./chat-darkroom.js";
+// Chat under the dock: its colour names pointed at the shell's, last so it wins.
+import { chatDock } from "./chat-dock.js";
+import { dockStyles, homeMark } from "./dock.js";
 import { formatBytes } from "../media-meta.js";
 import { markArrival } from "../motion.js";
 import { isSpeaking, loadSpeakPref, saveSpeakPref, speak, stopSpeaking } from "../speech.js";
@@ -251,7 +252,7 @@ function listTimeOf(ms: number): string {
 const defaultOptions = (): ChatOptions => ({});
 
 /** localStorage key for the portrait column's width, per device. */
-const STAGE_WIDTH_KEY = "oppai_stage_width";
+const STAGE_WIDTH_KEY = "oppai_stage_width.left";
 
 /**
  * One loader argument as the panel asks for it. `keys` are the backend's own argument
@@ -712,7 +713,7 @@ export class OppaiChat extends LitElement {
 
   static styles = [iconStyles, motionStyles, linkChipStyles, attachmentStyles, actionCardStyles, libbyMotion, css`
     :host { display:block; height:100%; color:var(--md-sys-color-on-surface);
-      font:400 15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",system-ui,sans-serif;
+      font:400 15px/1.4 var(--oppai-font);
       --side:var(--md-sys-color-surface-container-low); --main:var(--md-sys-color-surface);
       --hover:var(--md-sys-color-surface-container-high); --input:var(--md-sys-color-surface-container-highest);
       --bubble:var(--md-sys-color-surface-container-high); --muted:var(--md-sys-color-on-surface-variant);
@@ -815,7 +816,7 @@ export class OppaiChat extends LitElement {
     .pick-name { font-weight:650; }
     .pick-sub { font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .pick.add .pick-avatar { background:color-mix(in srgb,var(--accent) 18%,transparent); color:var(--accent); }
-    .pick-cat { padding:14px 12px 6px; color:var(--muted); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; }
+    .pick-cat { padding:14px 12px 6px; color:var(--muted); font-size: 13px; font-weight:700; }
 
     /* ── the open chat ───────────────────────────────────────────────────── */
     .main { display:flex; min-width:0; min-height:0; flex-direction:column; background:var(--main); position:relative; }
@@ -1044,8 +1045,6 @@ export class OppaiChat extends LitElement {
       transition:transform .12s var(--oppai-ease-spring,cubic-bezier(.34,1.4,.64,1)),opacity .12s ease; }
     .send:disabled { opacity:.35; cursor:default; }
     .send:not(:disabled):active { transform:scale(.9); }
-    .format-help { color:var(--muted); font-size:10px; padding:5px 6px 0; display:flex; justify-content:space-between; }
-    .send-help::after { content:"Enter to send · Shift+Enter for a new line"; }
     /* Attached photo, held in the composer until the message is sent. */
     .attachment { display:flex; align-items:center; gap:10px; margin:0 0 8px; padding:8px; border:1px solid var(--line);
       border-radius:14px; background:var(--input); }
@@ -1168,7 +1167,7 @@ export class OppaiChat extends LitElement {
     .stage-chip .material-symbols-rounded { font-size:14px; color:var(--accent); }
     .stage-chip.doing { background:color-mix(in srgb,var(--accent) 18%,var(--input)); }
     /* The heat run: five segments, filled to the meter, warming in colour as it climbs. */
-    .stage-heat { display:flex; align-items:center; gap:6px; font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+    .stage-heat { display:flex; align-items:center; gap:6px; font-size: 13px; color:var(--muted); }
     .stage-heat .segs { display:flex; gap:3px; flex:1; }
     .stage-heat i { flex:1; height:4px; border-radius:2px; background:var(--line); transition:background .3s ease; }
     .stage-heat i.on { background:var(--accent); }
@@ -1226,7 +1225,7 @@ export class OppaiChat extends LitElement {
       overflow:hidden; background:var(--main); box-shadow:0 10px 28px rgba(0,0,0,.28);
       animation:chat-fade .16s ease both; }
     .settings-nav { display:flex; flex-direction:column; gap:2px; padding:14px 8px; overflow-y:auto; background:var(--side); }
-    .nav-cat { padding:12px 10px 4px; color:var(--muted); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; }
+    .nav-cat { padding:12px 10px 4px; color:var(--muted); font-size: 13px; font-weight:700; }
     .nav-row { display:flex; align-items:center; gap:10px; border:0; border-radius:5px; padding:8px 10px; background:transparent;
       color:var(--muted); font-size:14px; font-weight:550; text-align:left; cursor:pointer; transition:background .12s ease,color .12s ease; }
     .nav-row span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -1242,11 +1241,11 @@ export class OppaiChat extends LitElement {
     .panel { padding:14px 16px 22px; display:grid; gap:16px; max-width:760px; }
     .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
     .group { display:grid; gap:11px; padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--main); }
-    .group h3 { margin:0; font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); display:grid; gap:3px; }
+    .group h3 { margin:0; font-size:13px; font-weight:700; color:var(--muted); display:grid; gap:3px; }
     .group h3 span { font-size:11px; font-weight:400; text-transform:none; letter-spacing:0; }
     details summary { cursor:pointer; color:var(--muted); font-size:12px; padding:2px 0; }
     details[open] summary { margin-bottom:6px; }
-    label { display:grid; gap:4px; color:var(--muted); font-size:11px; font-weight:650; text-transform:uppercase; }.field,select { box-sizing:border-box; width:100%; color:var(--md-sys-color-on-surface);
+    label { display:grid; gap:4px; color:var(--muted); font-size: 13px; font-weight:650; }.field,select { box-sizing:border-box; width:100%; color:var(--md-sys-color-on-surface);
       background:var(--input); border:1px solid var(--line); border-radius:5px; padding:8px; outline:0; text-transform:none; font-weight:400; }
     textarea.field { min-height:66px; resize:vertical; }.range { display:grid; grid-template-columns:1fr 48px; gap:8px; align-items:center; }.range input { accent-color:var(--accent); }.range output { text-align:right; color:inherit; }
     /* "auto" beside a slider the server is still choosing for. Inline so it sits on the
@@ -1296,7 +1295,7 @@ export class OppaiChat extends LitElement {
     /* A pinned memory shows it at rest, not only on hover: it is a state, not an action. */
     .mem-forget.pinned { color:var(--accent); }
     .mem-tags { display:inline-flex; flex-wrap:wrap; gap:4px; margin-left:6px; vertical-align:middle; }
-    .mem-kind { font-style:normal; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em;
+    .mem-kind { font-style:normal; font-size: 13px; font-weight:700;
       border-radius:4px; padding:1px 5px; background:var(--main); color:var(--muted); }
     .mem-kind.boundary { color:var(--md-sys-color-error); }
     .mem-kind.unsure { color:var(--muted); font-style:italic; }
@@ -1351,7 +1350,7 @@ export class OppaiChat extends LitElement {
     .model-delete > strong { font-size:13px; }
     .model-delete-facts { display:flex; flex-direction:column; gap:5px; font-size:12px; }
     .model-delete-facts > div { display:flex; gap:8px; align-items:baseline; }
-    .model-delete-facts span { min-width:46px; color:var(--oppai-text-muted); text-transform:uppercase; font-size:10px; letter-spacing:.05em; }
+    .model-delete-facts span { min-width:46px; color:var(--oppai-text-muted); font-size: 13px; }
     /* A model path can be long and there is no useful way to shorten one, so it wraps
        rather than making the panel scroll sideways. */
     .model-delete code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; word-break:break-all; }
@@ -1364,7 +1363,7 @@ export class OppaiChat extends LitElement {
     .empty.error { color:var(--md-sys-color-error); }
     .send.stop { background:var(--md-sys-color-error); color:var(--md-sys-color-on-error); }
     .loader,.samplers { border:1px solid var(--line); border-radius:12px; padding:8px 12px; display:grid; gap:10px; }
-    .loader summary,.samplers summary { cursor:pointer; font-size:12px; font-weight:650; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); display:flex; gap:8px; align-items:center; }
+    .loader summary,.samplers summary { cursor:pointer; font-size: 13px; font-weight:650; color:var(--muted); display:flex; gap:8px; align-items:center; }
     .loader summary .hint,.samplers summary .hint { margin-left:auto; text-transform:none; letter-spacing:normal; font-weight:500; }
     .loader details { display:grid; gap:10px; }
     .loader details summary { font-weight:600; }
@@ -1381,7 +1380,7 @@ export class OppaiChat extends LitElement {
       .client.nav-open .side{display:flex}
       .mobile-nav{display:grid!important}.top{padding-left:6px;gap:8px}.quick-mode{max-width:96px;padding-left:8px}.grid{grid-template-columns:1fr}
       .msg{grid-template-columns:28px minmax(0,84%)}.msg.mine{grid-template-columns:minmax(0,84%)}.msg .avatar{width:28px;height:28px}
-      .log{padding:10px 10px 8px}.destructive-action{display:none}.format-help{display:none}
+      .log{padding:10px 10px 8px}.destructive-action{display:none}
       /* Long-press opens the message menu on a phone; a row of buttons under every bubble is noise. */
       .msg-actions{display:none}
       .intro{margin-bottom:16px}.panel{padding-left:12px;padding-right:12px}
@@ -1451,8 +1450,8 @@ export class OppaiChat extends LitElement {
     .call-caption { max-width:min(680px,92%); margin:0; padding:9px 14px; border-radius:14px; background:rgba(0,0,0,.56); backdrop-filter:blur(6px);
       font-size:15px; line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere; animation:chat-rise .25s var(--oppai-ease-standard,cubic-bezier(.2,0,0,1)) both; }
     .call-caption.older { opacity:.62; font-size:13px; }
-    .call-caption.mine { background:color-mix(in srgb,var(--accent) 62%,rgba(0,0,0,.6)); }
-    .call-caption .speech { color:color-mix(in srgb,var(--accent) 70%,#fff); }
+    .call-caption.mine { background:color-mix(in srgb,var(--accent) 24%,rgba(0,0,0,.72)); }
+    .call-caption .speech { color:color-mix(in srgb,var(--accent) 24%,#fff); }
     .call-caption.mine .speech { color:#fff; }
     .call-caption .action { color:rgba(255,255,255,.82); }
     .call-caption.typing { padding:11px 16px; }
@@ -1461,7 +1460,7 @@ export class OppaiChat extends LitElement {
        stage, plus letting her choose. */
     .call-tray { position:absolute; right:12px; bottom:76px; z-index:3; width:min(420px,calc(100% - 24px)); padding:12px; border-radius:16px; background:rgba(14,14,18,.94); backdrop-filter:blur(10px);
       box-shadow:0 14px 40px rgba(0,0,0,.5); animation:chat-rise .18s var(--oppai-ease-standard,cubic-bezier(.2,0,0,1)) both; }
-    .call-tray h4 { margin:0 0 8px; font-size:12px; font-weight:650; color:rgba(255,255,255,.7); text-transform:uppercase; letter-spacing:.06em; }
+    .call-tray h4 { margin:0 0 8px; font-size: 13px; font-weight:650; color:rgba(255,255,255,.7); }
     .call-scenes { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; max-height:240px; overflow:auto; }
     .call-scene-btn { position:relative; aspect-ratio:16/10; border:2px solid transparent; border-radius:10px; overflow:hidden; background:#26242c; padding:0; cursor:pointer; color:#fff; display:grid; }
     .call-scene-btn img { width:100%; height:100%; object-fit:cover; grid-area:1/1; }
@@ -1508,7 +1507,7 @@ export class OppaiChat extends LitElement {
       .client.in-call .msg.mine { grid-template-columns:minmax(0,88%); }
       .client.in-call .msg .avatar { width:28px; height:28px; }
       .client.in-call .log { padding:10px 12px 8px; }
-      .client.in-call .format-help,.client.in-call .destructive-action { display:none; }
+      .client.in-call .destructive-action { display:none; }
       /* Settings opened from the sidebar get the phone treatment: no room for a rail. */
       .client.in-call .settings { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
       .client.in-call .settings-nav { flex-direction:row; align-items:center; gap:4px; padding:8px; overflow-x:auto; overflow-y:hidden; border-bottom:1px solid var(--line); }
@@ -1521,7 +1520,7 @@ export class OppaiChat extends LitElement {
     .inline-link:hover { text-decoration-style:solid; }
     .msg.mine .inline-link,.call-caption .inline-link { color:inherit; }
     @media (prefers-reduced-motion:reduce) { .call,.call-sprite { animation:none; } }
-  `, chatDarkroom];
+  `, dockStyles, chatDock];
 
   connectedCallback() {
     super.connectedCallback();
@@ -3641,6 +3640,7 @@ export class OppaiChat extends LitElement {
     const online = !!this.status?.enabled;
     const live2d = this.live2dFor(character);
     return html`<aside class="stage" aria-label="${character.name} portrait">
+      <div class="stage-home">${homeMark(this)}</div>
       <div class="stage-grip ${this.stageDragging ? "dragging" : ""}" title="Drag to resize" @pointerdown=${this.stageDragStart}></div>
       <div class="stage-scene" @click=${() => { if (this.scenePickerOpen) this.scenePickerOpen = false; }}>
         <div class="stage-bg ${place ? "room" : "plain"}" style=${place ? `background-image:url("${api.libbyBackgroundURL(place.id)}")` : ""}></div>
@@ -3696,7 +3696,7 @@ export class OppaiChat extends LitElement {
     const startW = this.stageWidth || (this.shadowRoot?.querySelector(".stage") as HTMLElement | null)?.offsetWidth || 300;
     this.stageDragging = true;
     const move = (e: PointerEvent) => {
-      const next = Math.round(Math.max(220, Math.min(window.innerWidth * 0.5, startW + (startX - e.clientX))));
+      const next = Math.round(Math.max(260, Math.min(window.innerWidth * 0.6, startW + (e.clientX - startX))));
       this.stageWidth = next;
     };
     const up = () => {
@@ -3735,15 +3735,44 @@ export class OppaiChat extends LitElement {
    * the last line, not for a folder. A character with more than one open conversation
    * shows its title after the name so the rows are still told apart.
    */
+  /**
+   * Who you are talking to, as the header's large words, with the others you talk to
+   * beside them: a tap goes to your latest conversation with that one. The whole list,
+   * searches and older conversations included, is a panel over the portrait (Chats).
+   *
+   * In the workspace's own order rather than by who spoke last: words that changed
+   * places every time a message arrived could not be aimed at.
+   */
+  private renderWho(active: ChatCharacter) {
+    const latest = new Map<string, ChatConversation>();
+    for (const conversation of this.workspace.conversations) {
+      const seen = latest.get(conversation.characterId);
+      if (!seen || conversation.updatedAt > seen.updatedAt) latest.set(conversation.characterId, conversation);
+    }
+    const others = this.visibleCharacters
+      .filter((c) => c.id !== active.id && latest.has(c.id))
+      .sort((a, b) => latest.get(b.id)!.updatedAt - latest.get(a.id)!.updatedAt)
+      .slice(0, 3)
+      .map((c) => c.id);
+    const shown = this.visibleCharacters.filter((c) => c.id === active.id || others.includes(c.id));
+    return html`<nav class="words" aria-label="Characters">${shown.map((c) => html`<button
+      class="word ${c.id === active.id ? "on" : ""}" aria-current=${c.id === active.id ? "page" : nothing}
+      @click=${() => { if (c.id !== active.id) this.activateConversation(latest.get(c.id)!.id); }}>${c.name}</button>`)}
+      <button class="word add" title="New chat" aria-label="New chat" @click=${() => { this.pickerOpen = true; this.mobileNavOpen = true; }}><span class="material-symbols-rounded">add</span></button>
+    </nav>`;
+  }
+
   private renderSidebar() {
     const me = this.workspace.profile.displayName || this.user?.username || "You";
-    return html`<aside class="side">
+    return html`<div class="side-scrim" @click=${() => (this.mobileNavOpen = false)}></div>
+    <aside class="side" aria-label="Chats" @keydown=${(event: KeyboardEvent) => { if (event.key === "Escape") this.mobileNavOpen = false; }}>
       <div class="side-head">
         <h1>${this.pickerOpen ? "New chat" : "Chats"}</h1>
         ${this.pickerOpen
-          ? html`<button class="icon-btn" title="Back to chats" aria-label="Back to chats" @click=${() => (this.pickerOpen = false)}><span class="material-symbols-rounded">close</span></button>`
+          ? html`<button class="icon-btn" title="Your chats" aria-label="Your chats" @click=${() => (this.pickerOpen = false)}><span class="material-symbols-rounded">forum</span></button>`
           : html`<button class="icon-btn" title="New chat" aria-label="New chat" @click=${() => (this.pickerOpen = true)}><span class="material-symbols-rounded">edit_square</span></button>
             <button class="me-btn" title="Your profile" aria-label="Your profile" @click=${() => { this.settingsOpen = true; this.editorTab = "profile"; this.mobileNavOpen = false; }}>${this.profileAvatar(me, "me-avatar")}</button>`}
+        <button class="icon-btn" title="Close" aria-label="Close the list" @click=${() => { this.mobileNavOpen = false; this.pickerOpen = false; }}><span class="material-symbols-rounded">chevron_left</span></button>
       </div>
       ${this.pickerOpen ? this.renderFriends() : html`
         <label class="search"><span class="material-symbols-rounded" style="font-size:18px">search</span>
@@ -5723,14 +5752,15 @@ export class OppaiChat extends LitElement {
     const presence = online ? this.status!.model : character.id === "libby" ? "Local replies" : "Model offline";
     const messages = conversation.messages;
     const hero=this.stageOpen?this.renderHero(character,conversation):nothing;
-    return html`<div class="client ${this.mobileNavOpen ? "nav-open" : ""} ${stage!==nothing ? "with-stage" : ""} ${this.callOpen ? "in-call" : ""}" style=${this.stageWidth ? `--stage-w:${this.stageWidth}px` : ""} @pointerdown=${this.armIdle} @contextmenu=${this.chatMenu}>${this.renderSidebar()}
+    return html`<div class="client ${this.mobileNavOpen ? "nav-open" : ""} ${stage!==nothing && !this.callOpen && !this.settingsOpen ? "with-stage" : ""} ${this.callOpen ? "in-call" : ""} ${this.settingsOpen ? "settings-open" : ""}" style=${this.stageWidth ? `--stage-w:${this.stageWidth}px` : ""} @pointerdown=${this.armIdle} @contextmenu=${this.chatMenu}>${this.renderSidebar()}
       <main class="main"><header class="top">
-        <button class="icon-btn mobile-nav" title="Chats" aria-label="Back to chats" @click=${() => (this.mobileNavOpen=true)}><span class="material-symbols-rounded">arrow_back</span></button>
-        ${this.renderStoryRing(character)}
-        <span class="top-title"><span class="name">${character.name}</span><span class="presence"><span class="status-dot ${online ? "online" : ""}"></span>${presence}${character.id === "libby" ? ` · ${conversation.emotion}${conversation.activity ? `, ${conversation.activity}` : ""}` : ` · ${channel.topic}`}</span></span>
+        <span class="bar-home">${homeMark(this)}</span>
+        <button class="icon-btn chats-open" title="All chats" aria-label="All chats" aria-expanded=${this.mobileNavOpen?"true":"false"} @click=${() => { this.pickerOpen=false; this.mobileNavOpen=!this.mobileNavOpen; }}><span class="material-symbols-rounded">forum</span></button>
+        ${this.renderWho(character)}
         ${character.id === "libby" ? nothing : html`<select class="quick-mode" aria-label="Conversation mode" title="Conversation mode" .value=${conversation.mode} @change=${(event:Event) => this.updateConversation({mode:(event.target as HTMLSelectElement).value})}>${MODES.map((mode)=>html`<option value=${mode.id}>${mode.label}</option>`)}</select>`}
-        <span class="top-actions"><button class="icon-btn ${this.callOpen?"on":""}" title=${this.callOpen?"End call":"Video call"} aria-label=${this.callOpen?"End call":"Video call"} @click=${()=>this.callOpen?this.endCall():this.startCall()}><span class="material-symbols-rounded">${this.callOpen?"call_end":"videocam"}</span></button><button class="icon-btn ${this.autopilot?"on":""}" title=${this.autopilot?"Turn off autopilot":"Let the AI continue on its own"} aria-label="Autopilot" aria-pressed=${this.autopilot?"true":"false"} @click=${()=>this.toggleAutopilot()}><span class="material-symbols-rounded">smart_toy</span></button><button class="icon-btn stage-toggle ${this.stageOpen?"on":""}" title=${this.stageOpen?"Hide portrait":"Show portrait"} aria-label="Portrait" aria-pressed=${this.stageOpen?"true":"false"} @click=${()=>(this.stageOpen=!this.stageOpen)}><span class="material-symbols-rounded">wallpaper</span></button><button class="icon-btn ${this.speakOn?"on":""}" title=${this.speakOn?"Stop reading replies aloud":"Read replies aloud"} aria-label="Voice" aria-pressed=${this.speakOn?"true":"false"} @click=${()=>this.toggleSpeak()}><span class="material-symbols-rounded">${this.speakOn?"volume_up":"volume_off"}</span></button><button class="icon-btn destructive-action" title="Clear messages" aria-label="Clear messages" @click=${this.clearConversation}><span class="material-symbols-rounded">delete_sweep</span></button><button class="icon-btn ${this.settingsOpen?"on":""}" title="Chat settings" aria-label="Chat settings" @click=${()=>(this.settingsOpen=!this.settingsOpen)}><span class="material-symbols-rounded">tune</span></button></span>
+        <span class="top-actions"><button class="icon-btn on-stage ${this.callOpen?"on":""}" title=${this.callOpen?"End call":"Video call"} aria-label=${this.callOpen?"End call":"Video call"} @click=${()=>this.callOpen?this.endCall():this.startCall()}><span class="material-symbols-rounded">${this.callOpen?"call_end":"videocam"}</span></button><button class="icon-btn ${this.autopilot?"on":""}" title=${this.autopilot?"Turn off autopilot":"Let the AI continue on its own"} aria-label="Autopilot" aria-pressed=${this.autopilot?"true":"false"} @click=${()=>this.toggleAutopilot()}><span class="material-symbols-rounded">smart_toy</span></button><button class="icon-btn stage-toggle ${this.stageOpen?"on":""}" title=${this.stageOpen?"Hide portrait":"Show portrait"} aria-label="Portrait" aria-pressed=${this.stageOpen?"true":"false"} @click=${()=>(this.stageOpen=!this.stageOpen)}><span class="material-symbols-rounded">wallpaper</span></button><button class="icon-btn on-stage ${this.speakOn?"on":""}" title=${this.speakOn?"Stop reading replies aloud":"Read replies aloud"} aria-label="Voice" aria-pressed=${this.speakOn?"true":"false"} @click=${()=>this.toggleSpeak()}><span class="material-symbols-rounded">${this.speakOn?"volume_up":"volume_off"}</span></button><button class="icon-btn destructive-action" title="Clear messages" aria-label="Clear messages" @click=${this.clearConversation}><span class="material-symbols-rounded">delete_sweep</span></button><button class="icon-btn ${this.settingsOpen?"on":""}" title="Chat settings" aria-label="Chat settings" @click=${()=>(this.settingsOpen=!this.settingsOpen)}><span class="material-symbols-rounded">tune</span></button></span>
       </header>
+        <div class="under-top">${this.renderStoryRing(character)}<span class="presence"><span class="status-dot ${online ? "online" : ""}"></span>${presence}${character.id === "libby" ? ` · ${conversation.emotion}${conversation.activity ? `, ${conversation.activity}` : ""}` : ` · ${channel.topic}`}</span></div>
         ${this.settingsOpen?this.renderSettings():nothing}
         ${this.loadError ? html`<div class="backend-state load-error" role="alert"><strong>Chat didn't load.</strong> ${this.loadError}
           ${this.workspaceLoaded ? nothing : html` Your saved characters and conversations aren't shown, and nothing is being saved until this succeeds.`}
@@ -5744,6 +5774,7 @@ export class OppaiChat extends LitElement {
           ${conversation.summary ? html`<details class="summary-note"><summary>Earlier messages were compressed into ${character.name}'s notes${conversation.summarizedAt ? ` · ${listTimeOf(conversation.summarizedAt)}` : ""}</summary><p>${conversation.summary}</p></details>` : nothing}
           ${messages.map((message,index)=>this.renderEntry(message,messages[index-1],messages[index+1]))}${this.making.filter((entry)=>entry.conversationID===conversation.id).map((entry)=>html`<div class="msg theirs last making-row">${this.avatar(character,"avatar")}<div class="bubble-wrap"><div class="bubble">${renderGenProgress(entry.progress,entry.what,entry.icon)}</div></div></div>`)}${this.busy&&this.typingPhase==="typing"?html`<div class="msg theirs last typing-row">${this.avatar(character,"avatar")}<div class="bubble-wrap"><div class="bubble" aria-label="${character.name} is typing"><span class="dots"><i></i><i></i><i></i></span></div></div></div>`:nothing}
         </section>${this.notice?html`<div class="notice ${this.noticeError?"error":""}" role=${this.noticeError?"alert":"status"}>${this.notice}</div>`:nothing}
+      </main>${stage}
         <form class="composer-form" @submit=${(event:Event)=>{event.preventDefault();void this.send();}}>
           ${this.pendingPhoto ? html`<div class="attachment"><img src=${api.chatImageURL(this.pendingPhoto.imageId)} alt=${`Attached photo: ${this.pendingPhoto.name}`}/>
             <span class="attachment-copy"><strong>${this.pendingPhoto.name}</strong><span>${this.pendingPhoto.tags.length ? this.pendingPhoto.tags.slice(0,8).join(", ") : "No content tags found"}</span></span>
@@ -5758,16 +5789,16 @@ export class OppaiChat extends LitElement {
             <strong>${item.title}</strong>
             <button type="button" title="Remove" aria-label=${`Remove ${item.title}`} @click=${() => this.removeItem(item.id)}><span class="material-symbols-rounded" style="font-size:16px">close</span></button>
           </span>`)}</div>` : nothing}
-          <div class="composer">
-            <div class="box">
+          <div class="dock composer">
+            <oppai-dock-nav active="chat"></oppai-dock-nav>
+            <div class="box dock-field">
               <span class="attach-btn" title="Share a photo"><span class="material-symbols-rounded">add_photo_alternate</span><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Share a photo" @change=${(event:Event)=>void this.attachPhoto(event)}/></span>
               ${character.id === "libby" ? html`<button type="button" class="attach-btn" style="border:0;background:transparent" title="Attach from the library" aria-label="Attach from the library" @click=${()=>this.openPicker()}><span class="material-symbols-rounded">collections_bookmark</span></button>` : nothing}
-              <textarea rows="1" aria-label=${`Message ${character.name}`} placeholder=${this.busy?`${character.name} is replying — you can keep going…`:`Message ${character.name}…`} .value=${this.draft} @input=${(event:Event)=>{this.draft=(event.target as HTMLTextAreaElement).value;this.noticeLink();}} @keydown=${this.onKey}></textarea>
+              <textarea rows="1" title=${'Enter sends, Shift+Enter starts a new line. "speech", **action**, *emphasis*, ~~strike~~ and `code` are drawn as such.'} aria-label=${`Message ${character.name}`} placeholder=${this.busy?`${character.name} is replying — you can keep going…`:`Message ${character.name}…`} .value=${this.draft} @input=${(event:Event)=>{this.draft=(event.target as HTMLTextAreaElement).value;this.noticeLink();}} @keydown=${this.onKey}></textarea>
             </div>
-            ${this.busy ? html`<button class="send stop" type="button" title="Stop the reply" aria-label="Stop the reply" @click=${() => void this.stopGeneration()}><span class="material-symbols-rounded">stop</span></button>` : nothing}
-            <button class="send" type="submit" title="Send message" aria-label="Send message" ?disabled=${!this.draft.trim()&&!this.pendingPhoto&&!this.pendingItems.length}><span class="material-symbols-rounded">send</span></button>
-          </div><div class="format-help"><span>"speech" · **action** · *emphasis* · ~~strike~~ · &#96;code&#96;</span><span class="send-help"></span></div></form>
-      </main>${stage}${this.renderPicker2()}${this.chubOpen ? html`<oppai-chub-browse .importing=${this.chubImporting} .added=${this.chubAdded}
+            ${this.busy ? html`<button class="dock-btn send stop" type="button" title="Stop the reply" aria-label="Stop the reply" @click=${() => void this.stopGeneration()}><span class="material-symbols-rounded">stop</span></button>` : nothing}
+            <button class="dock-btn send" type="submit" title="Send message" aria-label="Send message" ?disabled=${!this.draft.trim()&&!this.pendingPhoto&&!this.pendingItems.length}><span class="material-symbols-rounded">send</span></button>
+          </div></form>${this.renderPicker2()}${this.chubOpen ? html`<oppai-chub-browse .importing=${this.chubImporting} .added=${this.chubAdded}
         @close=${() => (this.chubOpen = false)} @click=${() => (this.chubOpen = false)}
         @chub-pick=${(event: CustomEvent<{ card: ChubCard }>) => void this.importFromChub(event.detail.card)}></oppai-chub-browse>` : nothing}${this.renderIncomingCall(character)}${this.renderCall(character,conversation)}${this.renderSnapViewer()}${this.renderPictureViewer()}${this.renderStoryViewer(character)}
     </div>`;

@@ -72,29 +72,28 @@ export class OppaiContextMenu extends LitElement {
     :host([open]) { display: block; }
     .scrim { position: absolute; inset: 0; }
     .menu {
-      position: absolute; min-width: 208px; max-width: 280px; padding: 6px;
+      position: absolute; min-width: 224px; max-width: min(360px, calc(100vw - 16px)); padding: 6px;
       background: var(--md-sys-color-surface-container-high, #302A23);
-      border: 1px solid var(--md-sys-color-outline-variant, #52453A);
-      border-radius: 8px; box-shadow: 0 8px 26px rgba(0,0,0,.42);
-      font: 500 14px/1.2 "gg sans", "Noto Sans", Roboto, system-ui, sans-serif;
+      border-radius: 14px; box-shadow: var(--oppai-shadow-pop, 0 8px 26px rgba(0,0,0,.42));
+      font: 500 15px/1.2 var(--oppai-font);
       color: var(--md-sys-color-on-surface);
       animation: menu-in .12s cubic-bezier(0.2, 0, 0, 1) both;
     }
     @keyframes menu-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
     .cap {
-      padding: 6px 8px 4px; color: var(--md-sys-color-on-surface-variant);
-      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+      padding: 6px 10px 5px; color: var(--md-sys-color-on-surface-variant);
+      font-size: 13px; font-weight: 500;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     hr { height: 1px; margin: 4px 6px; border: 0; background: var(--md-sys-color-outline-variant); }
     button {
-      display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px;
-      border: 0; border-radius: 4px; background: transparent; color: inherit;
+      display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px;
+      border: 0; border-radius: 9px; background: transparent; color: inherit;
       font: inherit; text-align: left; cursor: pointer;
     }
-    button .material-symbols-rounded { font-size: 18px; opacity: .85; }
-    button .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    button .hint { color: var(--md-sys-color-on-surface-variant); font-size: 11px; font-weight: 400; }
+    button .material-symbols-rounded { font-size: 20px; opacity: .85; }
+    button .label { flex: 1 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    button .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-sys-color-on-surface-variant); font-size: 13px; font-weight: 400; }
     button:hover:not(:disabled), button:focus-visible:not(:disabled) {
       background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); outline: 0;
     }

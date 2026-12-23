@@ -31,8 +31,8 @@ export class OppaiMcpPanel extends LitElement {
       :host { display: block; }
       .card { border-top: 1px solid var(--oppai-border); padding: 20px 0 4px; margin-bottom: 12px; }
       .card:first-of-type { border-top: 0; padding-top: 0; }
-      h3 { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
-        text-transform: uppercase; color: var(--oppai-text-dim); margin: 0 0 4px; }
+      h3 { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700;
+        color: var(--oppai-text-dim); margin: 0 0 4px; }
       h3 .material-symbols-rounded { font-size: 17px; color: var(--oppai-primary-bright); }
       .sub { font-size: 13px; color: var(--oppai-text-muted); margin: 0 0 14px; line-height: 1.5; max-width: 70ch; }
       .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--oppai-border); }

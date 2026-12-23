@@ -67,7 +67,7 @@ export class OppaiLaunchyPanel extends LitElement {
       .card:first-of-type { border-top: 0; padding-top: 0; }
       h3 {
         display: flex; align-items: center; gap: 10px;
-        font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+        font-size: 13px; font-weight: 700;
         color: var(--oppai-text-dim); margin: 0 0 4px;
       }
       h3 .material-symbols-rounded { font-size: 17px; color: var(--oppai-primary-bright); }

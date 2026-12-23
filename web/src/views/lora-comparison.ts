@@ -99,7 +99,7 @@ export class OppaiLoraComparison extends LitElement {
       .lora img { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; background: var(--oppai-surface-2); flex: none; }
       .lora .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .lora .nm small { display: block; color: var(--oppai-text-dim); font-size: 11px; }
-      .group { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--oppai-text-muted, var(--oppai-text-dim)); margin: 14px 0 6px; }
+      .group { font-size: 13px; font-weight: 700; color: var(--oppai-text-muted, var(--oppai-text-dim)); margin: 14px 0 6px; }
       .quick { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
       .seedrow { display: flex; gap: 8px; }
       .seedrow input { flex: 1; min-width: 0; }
@@ -382,7 +382,7 @@ export class OppaiLoraComparison extends LitElement {
       g.fillRect(0, 0, l.width, l.height);
       g.fillStyle = "#e8e0ea";
       g.textBaseline = "middle";
-      const font = (px: number, weight = 600) => `${weight} ${px}px Roboto, system-ui, sans-serif`;
+      const font = (px: number, weight = 600) => `${weight} ${px}px "Hanken Grotesk", system-ui, sans-serif`;
       g.font = font(Math.round(cell / 22));
       g.textAlign = "center";
       plan.columns.forEach((col, i) => g.fillText(col.label, l.x(i) + cell / 2, l.header / 2 + l.gap / 2, cell));

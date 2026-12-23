@@ -87,7 +87,7 @@ export const studioStyles = css`
   }
   .gen-icon .material-symbols-rounded { font-size: 18px; }
   .gen-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  .gen-kicker { display: flex; align-items: center; gap: 6px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.55px; text-transform: uppercase; color: var(--oppai-text-muted); white-space: nowrap; }
+  .gen-kicker { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--oppai-text-muted); white-space: nowrap; }
   .gen-kicker .status-dot { width: 6px; height: 6px; box-shadow: none; }
   .gen-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gen-caret { color: var(--oppai-text-muted); font-size: 18px; flex: none; }
@@ -215,8 +215,8 @@ export const studioStyles = css`
   .drawer-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 14px 14px 24px; }
   .pane { margin-bottom: 18px; }
   .pane-title {
-    display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.7px;
-    text-transform: uppercase; color: var(--oppai-text-muted);
+    display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 13px; font-weight: 700;
+    color: var(--oppai-text-muted);
   }
   .pane-title::after { content: ""; flex: 1; height: 1px; background: var(--oppai-border); order: 2; }
   .pane-count { order: 3; font-weight: 600; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
@@ -392,7 +392,7 @@ export const studioStyles = css`
   }
   .canvas-empty .welcome-tips .material-symbols-rounded { font-size: 17px; color: var(--oppai-primary-bright, var(--oppai-primary)); }
   .welcome-recent { width: 100%; display: flex; flex-direction: column; gap: 4px; margin-top: 8px; text-align: left; }
-  .welcome-k { font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--oppai-text-muted); margin-bottom: 2px; }
+  .welcome-k { font-size: 13px; font-weight: 700; color: var(--oppai-text-muted); margin-bottom: 2px; }
   .recent-line {
     display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--oppai-border); border-radius: 10px;
     background: transparent; color: var(--oppai-text-dim); font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-width: 0;
@@ -496,8 +496,8 @@ export const studioStyles = css`
     border-top: 1px solid var(--oppai-border); background: color-mix(in srgb, var(--oppai-surface) 80%, transparent);
   }
   .strip-label {
-    flex: none; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 52px; font-size: 9.5px; font-weight: 700;
-    letter-spacing: 0.5px; text-transform: uppercase; color: var(--oppai-text-muted); text-align: center; line-height: 1.2;
+    flex: none; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 52px; font-size: 13px; font-weight: 700;
+    color: var(--oppai-text-muted); text-align: center; line-height: 1.2;
   }
   .strip-label b { font-size: 15px; color: var(--oppai-text); letter-spacing: 0; font-variant-numeric: tabular-nums; }
   .strip-scroll { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: thin; padding: 3px 2px; }
@@ -550,7 +550,7 @@ export const studioStyles = css`
   .composer .prompt-field textarea:focus { border-color: var(--oppai-primary); }
   .composer .prompt-field.negative textarea { padding-top: 28px; font-size: 13px; }
   .field-tag {
-    position: absolute; z-index: 1; top: 9px; left: 13px; font-size: 10px; font-weight: 700; letter-spacing: .55px; text-transform: uppercase;
+    position: absolute; z-index: 1; top: 9px; left: 13px; font-size: 13px; font-weight: 700;
     color: var(--oppai-text-muted); pointer-events: none;
   }
   .field-tag.negative { color: var(--oppai-error, #f2b8b5); }
@@ -810,7 +810,7 @@ export const studioStyles = css`
   .row-heat { display: flex; gap: 2px; }
   .row-heat i { width: 9px; height: 4px; border-radius: 2px; background: var(--oppai-border-strong); }
   .row-heat i.lit { background: linear-gradient(90deg, #f5c469, #e8705a); }
-  .matrix-row-name { letter-spacing: 0.5px; text-transform: uppercase; }
+  .matrix-row-name { }
   .matrix-row-count { color: var(--oppai-text-muted); font-weight: 600; font-variant-numeric: tabular-nums; }
   .row-bar { height: 3px; border-radius: 2px; background: var(--oppai-border); overflow: hidden; }
   .row-bar span { display: block; height: 100%; background: var(--oppai-primary); }
@@ -818,7 +818,7 @@ export const studioStyles = css`
   .sheet-tier { border: 1px solid var(--oppai-border); border-radius: 16px; background: var(--oppai-surface); overflow: hidden; }
   .sheet-tier-head {
     display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--oppai-border); color: var(--oppai-text-dim);
-    font-size: 11px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase;
+    font-size: 13px; font-weight: 700;
   }
   .sheet-tier-head .tier-count { margin-left: auto; color: var(--oppai-text-muted); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.2px; text-transform: none; }
   .sheet-note { margin: 0; padding: 8px 12px 0; color: var(--oppai-text-muted); font-size: 12px; }
@@ -909,7 +909,7 @@ export const studioStyles = css`
   .studio-focus { display: flex; flex-direction: column; }
   .focus-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 11px 12px 11px 16px; border-bottom: 1px solid var(--oppai-border); }
   .focus-title { flex: 1; min-width: 0; display: grid; gap: 1px; }
-  .focus-kicker { font-size: 10.5px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase; color: var(--oppai-text-muted); }
+  .focus-kicker { font-size: 13px; font-weight: 700; color: var(--oppai-text-muted); }
   .focus-title strong { font-size: 16px; }
   .focus-status {
     flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px;
@@ -1025,7 +1025,7 @@ export const studioStyles = css`
   .focus-desc { font-size: 12px; line-height: 1.5; color: var(--oppai-text-dim); }
   /* Making the square move: a card of its own, its title a way to the Motion tab. */
   .motion-steps { display: grid; gap: 8px; padding: 10px; border-radius: 14px; border: 1px solid var(--oppai-border); background: var(--oppai-bg); }
-  .ms-head { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase; color: var(--oppai-text-muted); }
+  .ms-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--oppai-text-muted); }
   .ms-head .material-symbols-rounded { font-size: 16px; color: var(--oppai-primary-bright, var(--oppai-primary)); }
   .ms-head .link-btn { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: 650; }
   .ms-length { padding: 1px 7px; border-radius: 999px; background: var(--oppai-surface-2); letter-spacing: 0; text-transform: none; font-weight: 650; color: var(--oppai-text); }
@@ -1052,7 +1052,7 @@ export const studioStyles = css`
   .link-btn { border: 0; background: none; padding: 0; color: var(--oppai-primary-bright); font: inherit; font-size: 11px; cursor: pointer; }
   .link-btn:disabled { opacity: 0.5; cursor: default; }
   .focus-prompt { display: grid; gap: 6px; }
-  .focus-tag { font-size: 10px; font-weight: 700; letter-spacing: .55px; text-transform: uppercase; color: var(--oppai-text-muted); }
+  .focus-tag { font-size: 13px; font-weight: 700; color: var(--oppai-text-muted); }
   .focus-tag.negative { color: var(--oppai-error, #f2b8b5); }
   .focus-prompt pre { margin: 0; padding: 8px; border-radius: 8px; background: var(--oppai-bg); font-size: 11px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
 

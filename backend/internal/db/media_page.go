@@ -216,6 +216,40 @@ func (d *DB) CountMedia(ctx context.Context, f MediaFilter) (int, error) {
 	return n, err
 }
 
+// MonthCount is how many rows of a filter were added in one month, "2026-12".
+type MonthCount struct {
+	Month string `json:"month"`
+	Count int    `json:"count"`
+}
+
+// MediaMonths is a filter's rows counted by the month they were added, newest first.
+//
+// What the wall's month rail is drawn from. The counts are enough for a client to know
+// where a month starts in a list ordered by date (they add up to an OFFSET), so it can
+// jump to last March without having paged through everything since. tzMinutes is the
+// reader's offset east of UTC: without it, something added late on the 31st files under
+// the next month for everyone west of Greenwich.
+func (d *DB) MediaMonths(ctx context.Context, f MediaFilter, tzMinutes int) ([]MonthCount, error) {
+	where, args := f.where()
+	args = append([]any{tzMinutes * 60}, args...)
+	rows, err := d.sql.QueryContext(ctx,
+		`SELECT strftime('%Y-%m', created_at + ?, 'unixepoch') AS month, COUNT(*)
+			FROM media`+where+` GROUP BY month ORDER BY month DESC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []MonthCount{}
+	for rows.Next() {
+		var m MonthCount
+		if err := rows.Scan(&m.Month, &m.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
 // CountMediaByKind is every kind's row count in one query, for a home screen that
 // wants to label its shelves without paging through them.
 func (d *DB) CountMediaByKind(ctx context.Context) (map[string]int, error) {

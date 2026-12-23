@@ -60,8 +60,7 @@ export class OppaiLibbyBackgrounds extends LitElement {
     .shot .none { color: var(--oppai-text-muted); font-size: 12px; text-align: center; padding: 8px; }
     .flag {
       position: absolute; top: 8px; left: 8px; padding: 3px 8px; border-radius: 999px;
-      background: var(--oppai-primary); color: var(--oppai-on-primary); font-size: 10.5px; font-weight: 700;
-      letter-spacing: .04em; text-transform: uppercase;
+      background: var(--oppai-primary); color: var(--oppai-on-primary); font-size: 13px; font-weight: 700;
     }
     .body { display: grid; gap: 4px; padding: 10px 12px; }
     .name { font-weight: 650; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -79,8 +78,8 @@ export class OppaiLibbyBackgrounds extends LitElement {
     .file input { display: none; }
     .material-symbols-rounded { font-size: 15px; }
     .edit { display: grid; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--oppai-border); }
-    .edit label { display: grid; gap: 3px; font-size: 11px; font-weight: 700; letter-spacing: .04em;
-      text-transform: uppercase; color: var(--oppai-text-muted); }
+    .edit label { display: grid; gap: 3px; font-size: 13px; font-weight: 700;
+      color: var(--oppai-text-muted); }
     .edit input {
       padding: 7px 9px; border: 1px solid var(--oppai-border); border-radius: 8px;
       background: var(--oppai-surface); color: var(--oppai-text); font: inherit; font-size: 13px;

@@ -430,6 +430,7 @@ func (s *Server) Handler() http.Handler {
 	// The library's shape without its rows, so Home can label its shelves without
 	// paging through them. See handleMediaStats.
 	mux.HandleFunc("GET /api/media/stats", s.requireAuth(s.handleMediaStats))
+	mux.HandleFunc("GET /api/media/months", s.requireAuth(s.handleMediaMonths))
 	mux.HandleFunc("GET /api/media/suggested", s.requireAuth(s.handleSuggestedMedia))
 	mux.HandleFunc("GET /api/media/rediscover", s.requireAuth(s.handleRediscoverMedia))
 	mux.HandleFunc("GET /api/media/{id}/similar", s.requireAuth(s.handleSimilarMedia))

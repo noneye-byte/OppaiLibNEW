@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -161,17 +162,8 @@ func (s *Server) handleListMedia(w http.ResponseWriter, r *http.Request) {
 	if offset < 0 {
 		offset = 0
 	}
-	minRating, _ := strconv.Atoi(q.Get("minRating"))
-	if minRating < 0 || minRating > 5 {
-		minRating = 0
-	}
-	filter := db.MediaFilter{
-		Kind:         q.Get("kind"),
-		FavoriteOnly: isTruthy(q.Get("favorite")),
-		Tag:          q.Get("tag"),
-		MinRating:    minRating,
-		Sort:         db.ParseMediaSort(q.Get("sort")),
-	}
+	filter := mediaFilterFrom(q)
+	filter.Sort = db.ParseMediaSort(q.Get("sort"))
 	filter.Seed, _ = strconv.ParseInt(q.Get("seed"), 10, 64)
 	// For you is read off the user, so it needs them; see media_feed.go.
 	var forYou *suggestAsk
@@ -307,6 +299,39 @@ func (s *Server) handleMediaStats(w http.ResponseWriter, r *http.Request) {
 		"thisWeek":  thisWeek,
 		"bytes":     bytes,
 	})
+}
+
+// mediaFilterFrom reads what narrows a library query, shared by the list and its months
+// so the two cannot disagree about which rows they are counting.
+func mediaFilterFrom(q url.Values) db.MediaFilter {
+	minRating, _ := strconv.Atoi(q.Get("minRating"))
+	if minRating < 0 || minRating > 5 {
+		minRating = 0
+	}
+	return db.MediaFilter{
+		Kind:         q.Get("kind"),
+		FavoriteOnly: isTruthy(q.Get("favorite")),
+		Tag:          q.Get("tag"),
+		MinRating:    minRating,
+	}
+}
+
+// handleMediaMonths counts a filter's items by the month they were added, for the rail
+// beside the wall. It takes the list's own filters, but no `q`: a search is ordered by
+// how well it matches as much as by date, so it has no months to jump between.
+func (s *Server) handleMediaMonths(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	tz, _ := strconv.Atoi(q.Get("tz"))
+	if tz < -14*60 || tz > 14*60 {
+		tz = 0
+	}
+	months, err := s.db.MediaMonths(r.Context(), mediaFilterFrom(q), tz)
+	if err != nil {
+		s.log.Error("media months", "err", err)
+		writeErr(w, http.StatusInternalServerError, "db error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"months": months})
 }
 
 func (s *Server) handleGetMedia(w http.ResponseWriter, r *http.Request) {

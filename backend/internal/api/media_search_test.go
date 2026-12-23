@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -333,6 +334,42 @@ func TestMediaStatsCountsWithoutPagingTheLibrary(t *testing.T) {
 	}
 	if got.ThisWeek != 2 {
 		t.Errorf("thisWeek = %d, want 2 (the 90-day-old row is not this week)", got.ThisWeek)
+	}
+}
+
+// The rail turns these counts into an offset, so they must follow the list's own filters
+// and the reader's own calendar.
+func TestMediaMonthsCountsTheFilteredListInTheReadersTimezone(t *testing.T) {
+	s, token := newTestServer(t)
+	at := func(v string) int64 {
+		when, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return when.Unix()
+	}
+	seedFull(t, s, seedRow{title: "December", kind: "video", at: at("2026-12-05T12:00:00Z")})
+	seedFull(t, s, seedRow{title: "First thing", kind: "image", at: at("2026-12-01T02:00:00Z"), favorite: true})
+	seedFull(t, s, seedRow{title: "October", kind: "image", at: at("2026-10-10T12:00:00Z")})
+
+	months := func(query string) string {
+		rec := do(t, s.Handler(), token, http.MethodGet, "/api/media/months?"+query, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("months %q: %d %s", query, rec.Code, rec.Body)
+		}
+		return strings.TrimSpace(rec.Body.String())
+	}
+	for query, want := range map[string]string{
+		"":                     `{"months":[{"month":"2026-12","count":2},{"month":"2026-10","count":1}]}`,
+		"tz=-300":              `{"months":[{"month":"2026-12","count":1},{"month":"2026-11","count":1},{"month":"2026-10","count":1}]}`,
+		"kind=image":           `{"months":[{"month":"2026-12","count":1},{"month":"2026-10","count":1}]}`,
+		"favorite=1":           `{"months":[{"month":"2026-12","count":1}]}`,
+		"kind=comic":           `{"months":[]}`,
+		"tz=999999&kind=video": `{"months":[{"month":"2026-12","count":1}]}`,
+	} {
+		if got := months(query); got != want {
+			t.Errorf("months %q = %s, want %s", query, got, want)
+		}
 	}
 }
 

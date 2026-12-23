@@ -172,7 +172,7 @@ export class OppaiApp extends LitElement {
     .snackbar {
       position: fixed;
       left: 50%;
-      bottom: 22px;
+      bottom: calc(env(safe-area-inset-bottom) + var(--oppai-dock-clear, 112px));
       z-index: 200;
       transform: translateX(-50%);
       max-width: min(520px, calc(100vw - 32px));
@@ -184,7 +184,7 @@ export class OppaiApp extends LitElement {
       background: #323232;
       color: #fff;
       box-shadow: 0 6px 22px rgba(0, 0, 0, 0.4);
-      font: 400 14px/1.45 Roboto, system-ui, sans-serif;
+      font: 400 14px/1.45 var(--oppai-font);
       animation: oppai-snackbar-in 0.18s ease-out both;
     }
     .snackbar.error { background: #b3261e; }

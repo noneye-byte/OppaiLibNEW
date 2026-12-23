@@ -45,7 +45,7 @@ export class OppaiLogin extends LitElement {
 
   static styles = [
     // The passkey button's glyph needs these: without them it rendered as the word
-    // "passkey" in Roboto, printed over the button's own label.
+    // "passkey" in the text face, printed over the button's own label.
     iconStyles,
     motionStyles,
     libbyMotion,
@@ -113,7 +113,7 @@ export class OppaiLogin extends LitElement {
         color: var(--md-sys-color-on-surface);
         border: 1px solid var(--md-sys-color-primary);
         box-shadow: 0 8px 28px rgba(0,0,0,.3);
-        font: 500 14px/1.4 Roboto, system-ui, sans-serif;
+        font: 500 14px/1.4 var(--oppai-font);
       }
       .libby.error .libby-speech { border-color: var(--md-sys-color-error); }
       .libby-name { display: block; color: var(--md-sys-color-primary); font-size: 11px; font-weight: 700; }
@@ -134,7 +134,9 @@ export class OppaiLogin extends LitElement {
         border: 1px solid var(--md-sys-color-outline-variant);
         border-radius: 28px;
         padding: 2.25rem 2rem;
-        width: min(380px, 100%);
+        /* Its padding counted, or the card is wider than a phone. */
+        box-sizing: border-box;
+        width: min(446px, 100%);
         display: flex;
         flex-direction: column;
         gap: 1rem;
@@ -186,8 +188,6 @@ export class OppaiLogin extends LitElement {
         align-items: center;
         gap: 10px;
         font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
         color: var(--md-sys-color-on-surface-variant);
       }
       .or::before,
@@ -215,7 +215,7 @@ export class OppaiLogin extends LitElement {
         padding: clamp(20px, 4vh, 44px) 18px;
         background: linear-gradient(180deg, #0788c9 0%, #0a8dcc 56%, #25a8e5 100%);
         color: #222;
-        font-family: "Noto Sans", "Open Sans", Roboto, system-ui, sans-serif;
+        font-family: var(--oppai-font);
       }
       /* Soft, layered cloud banks built from gradients keep the disguise self-contained
          and responsive while matching the supplied sky reference. */

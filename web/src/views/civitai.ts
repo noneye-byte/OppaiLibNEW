@@ -399,7 +399,7 @@ export class OppaiCivitai extends LitElement {
       .creator:hover { border-color: var(--oppai-border-strong); background: var(--oppai-surface-2); }
       .creator img, .face {
         width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex: none; display: grid; place-items: center;
-        background: var(--oppai-surface-3); color: var(--oppai-text); font-size: 11px; font-weight: 700; text-transform: uppercase;
+        background: var(--oppai-surface-3); color: var(--oppai-text); font-size: 13px; font-weight: 700;
       }
       .versions { margin-bottom: 18px; }
       .mp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
@@ -621,7 +621,7 @@ export class OppaiCivitai extends LitElement {
       .sub { font-size: 12.5px; color: var(--oppai-text-muted); line-height: 1.5; }
 
       /* Managing an installed model: its versions and the pictures to choose a cover from. */
-      .vlabel { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--oppai-text-muted); margin: 14px 0 8px; }
+      .vlabel { font-size: 13px; font-weight: 600; color: var(--oppai-text-muted); margin: 14px 0 8px; }
       .manage { grid-column: 1 / -1; background: var(--oppai-bg); border: 1px solid var(--oppai-border); border-radius: 12px; padding: 12px 14px; margin-top: 4px; }
       .manage .vlabel { margin-top: 10px; }
       .manage .actions { display: flex; gap: 8px; flex-wrap: wrap; }

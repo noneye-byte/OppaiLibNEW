@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#140D0B" />
+    <meta name="theme-color" content="#3D1F17" />
     <title>OppaiLib</title>
     <!-- The vector mark first: browsers that take it get a crisp icon at any size and
          the PNGs below stay as the fallback for the ones that don't. -->
@@ -22,10 +22,10 @@
          so the icon font never arrives and every button reads as the word
          "play_arrow". Vendored in web/public/fonts — see the README there for how
          to refresh them. -->
-    <link rel="preload" href="./fonts/roboto-latin.woff2?v=1404ca348b" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/hanken-grotesk-latin.woff2?v=e9201eddf1" as="font" type="font/woff2" crossorigin />
     <link
       rel="preload"
-      href="./fonts/material-symbols-rounded.woff2?v=81f31bfb80"
+      href="./fonts/material-symbols-rounded.woff2?v=16b2d238bd"
       as="font"
       type="font/woff2"
       crossorigin
@@ -33,23 +33,23 @@
     <style>
       /* Variable weight axis: the UI asks for 400/500/600/700 and interpolates. */
       @font-face {
-        font-family: "Roboto";
+        font-family: "Hanken Grotesk";
         font-style: normal;
         font-weight: 400 700;
         font-display: swap;
-        src: url("fonts/roboto-latin.woff2") format("woff2");
+        src: url("fonts/hanken-grotesk-latin.woff2") format("woff2");
         unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
           U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
           U+FEFF, U+FFFD;
       }
       @font-face {
-        font-family: "Roboto";
+        font-family: "Hanken Grotesk";
         font-style: normal;
         font-weight: 400 700;
         font-display: swap;
-        src: url("fonts/roboto-latin-ext.woff2") format("woff2");
+        src: url("fonts/hanken-grotesk-latin-ext.woff2") format("woff2");
         unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
-          U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
+          U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
           U+2113, U+2C60-2C7F, U+A720-A7FF;
       }
       /* Icons, subset to the 235 glyph names the source actually asks for.
@@ -71,7 +71,7 @@
         src: url("fonts/material-symbols-rounded-fill.woff2") format("woff2");
       }
     </style>
-    <script type="module" crossorigin src="./assets/index-CRP3nUR5.js"></script>
+    <script type="module" crossorigin src="./assets/index-DPLraXur.js"></script>
   </head>
   <body>
     <oppai-app></oppai-app>

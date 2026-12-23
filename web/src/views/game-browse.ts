@@ -116,7 +116,7 @@ export class OppaiGameBrowse extends LitElement {
       .signin textarea { min-height: 72px; resize: vertical; font-family: ui-monospace, monospace; font-size: 12px; }
       .signin .row { display: flex; gap: 10px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
       .err { color: var(--oppai-error, #ff6b6b); font-size: 13px; margin-top: 8px; }
-      .or { margin: 18px 0 4px; font-size: 12px; color: var(--oppai-text-muted); text-transform: uppercase; letter-spacing: .06em; }
+      .or { margin: 18px 0 4px; font-size: 13px; color: var(--oppai-text-muted); }
 
       /* Result cards. */
       .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px; }

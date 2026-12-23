@@ -1,4 +1,4 @@
-import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w as W,ap as ie,aA as ke,aB as Y,aC as xe,aD as Ce,aE as ae,aF as Ee,aG as oe,y as Se,aH as re,aI as Le,aJ as Ae,aK as Re,aL as Me,aM as Te,aN as Pe,aO as Ie,aP as Be,aQ as Ne,aR as ze,aS as De,aT as ne}from"./index-CRP3nUR5.js";import{r as Oe,p as _e}from"./passkeys-BSWcM-Ar.js";import{k as Ue,h as Ge,i as le,l as D,n as de,o as Fe,S as ce}from"./model-manage-B7yMYFOX.js";import{l as Ve,a as We,s as P,b as q,D as Ke,d as He}from"./launchy-xyl1VS8H.js";import{readYouPref as pe,youIsStale as Ye,storedYou as qe,youCss as je,hexFromCss as Je,YOU_SEEDS as he,youPreview as j,YOU_STYLES as Qe}from"./material-you-IIzUs42t.js";const Xe=160,Ze=220;function et(e){var u;const t=e.trim();if(t.length<=Xe)return t?[t]:[];const s=((u=t.match(/[^.!?…\n]+(?:[.!?…]+["”')]*|\n|$)/g))==null?void 0:u.map(g=>g.trim()).filter(Boolean))??[t],[r,...o]=s,n=[r];let a="";for(const g of o)a&&a.length+g.length+1>Ze&&(n.push(a),a=""),a=a?`${a} ${g}`:g;return a&&n.push(a),n}const me="oppai_libby_speak";function It(){try{return localStorage.getItem(me)==="1"}catch{return!1}}function Bt(e){try{localStorage.setItem(me,e?"1":"0")}catch{}e||ye(),window.dispatchEvent(new CustomEvent("oppai-libby-speak",{detail:{on:e}}))}let T=null,ue=0;async function ge(e=!1){if(!e&&T&&Date.now()-ue<6e4)return T;try{const t=await fetch("/api/tts/status",{credentials:"same-origin"});if(!t.ok)throw new Error(String(t.status));T=await t.json(),ue=Date.now()}catch{T=null}return T}const O=[];let A=null,J=!1,R=0,Q=Promise.resolve();function tt(e,t=0){const s=et(e);if(!s.length)return Promise.resolve();const r=R,o=s.map(n=>new Promise(a=>{const u=Q.then(()=>r===R?at(n,t):null);Q=u.catch(()=>null),O.push({text:n,heat:t,audio:u,done:a})}));return st(),Promise.all(o).then(()=>{})}let X=!1;function ee(e){X!==e&&(X=e,window.dispatchEvent(new CustomEvent("oppai-libby-speaking",{detail:{on:e}})))}function Nt(){return X}function ye(){var e;ee(!1),R++,Q=Promise.resolve();for(const t of O.splice(0))t.done();A&&(A.pause(),A.src="",A=null);try{(e=window.speechSynthesis)==null||e.cancel()}catch{}}async function st(){if(!J){J=!0;try{for(;O.length;){const e=O.shift(),t=R;try{await it(e,t)}catch{}finally{e.done()}}}finally{J=!1,ee(!1)}}}async function it(e,t){const s=await e.audio.catch(()=>null);if(t===R){if(ee(!0),s){await ot(s,t);return}await rt(e.text,t)}}async function at(e,t){const s=await ge();if(s&&!s.engine)return null;try{const r=await fetch("/api/tts/speak",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:e,heat:t||void 0})});return r.status===503?(T=null,null):r.ok?await r.blob():null}catch{return null}}function ot(e,t){return new Promise(s=>{const r=URL.createObjectURL(e),o=new Audio(r);A=o;const n=()=>{A===o&&(A=null),URL.revokeObjectURL(r),s()};o.addEventListener("ended",n,{once:!0}),o.addEventListener("error",n,{once:!0}),window.dispatchEvent(new CustomEvent("oppai-libby-voice",{detail:{audio:o}})),o.play().catch(()=>{n()}),t!==R&&n()})}function rt(e,t){const s=window.speechSynthesis;return!s||typeof SpeechSynthesisUtterance>"u"?Promise.resolve():new Promise(r=>{const o=new SpeechSynthesisUtterance(e),n=nt(s.getVoices());if(n&&(o.voice=n),o.rate=1.02,o.pitch=1.05,o.onend=()=>r(),o.onerror=()=>r(),t!==R){r();return}s.speak(o)})}function nt(e){const t=e.filter(o=>/^en/i.test(o.lang)),s=t.length?t:e,r=o=>{let n=0;const a=o.name.toLowerCase();return/natural|neural|premium|enhanced/.test(a)&&(n+=4),/female|woman|aria|jenny|samantha|zira|karen|moira|tessa|fiona|libby|sonia|ava|allison|susan|emma/.test(a)&&(n+=3),/google/.test(a)&&(n+=1),o.default&&(n+=1),n};return[...s].sort((o,n)=>r(n)-r(o))[0]}var lt=Object.defineProperty,dt=Object.getOwnPropertyDescriptor,E=(e,t,s,r)=>{for(var o=r>1?void 0:r?dt(t,s):t,n=e.length-1,a;n>=0;n--)(a=e[n])&&(o=(r?a(t,s,o):a(o))||o);return r&&o&&lt(t,s,o),o};const ct={itch:"itch.io",f95:"F95zone"},pt=4e3;let $=class extends F{constructor(){super(...arguments),this.status=null,this.keys=null,this.loadError="",this.link="",this.linkExpires=0,this.linking=!1,this.busy={},this.removals=null,this.timer=null,this.linkIssuedAt=0}connectedCallback(){super.connectedCallback(),this.refresh(),this.loadKeys(),this.timer=window.setInterval(()=>void this.refresh(),pt)}disconnectedCallback(){super.disconnectedCallback(),this.timer!=null&&clearInterval(this.timer),this.timer=null}async refresh(){try{this.status=await f.launchyStatus(),this.loadError=""}catch(e){this.loadError=e.message}if(this.removals=await f.launchyRemovals().catch(()=>this.removals),this.link)if(Date.now()/1e3>this.linkExpires)this.link="";else{await this.loadKeys();const e=(this.keys??[]).find(t=>t.createdAt>=this.linkIssuedAt);e&&(this.link="",w(`Launchy on ${e.name} is linked.`))}}async letRemovalsBack(){this.busy={...this.busy,removals:!0};try{await f.forgetLaunchyRemovals(),this.removals={removed:0,declined:0},w("They'll come back with the next sync.")}catch(e){w(`Couldn't do that: ${e.message}`,"error")}finally{this.busy={...this.busy,removals:!1}}}async loadKeys(){try{this.keys=(await f.launchyKeys()).items}catch(e){this.loadError=e.message}}async makeLink(){this.linking=!0;try{const{code:e,expiresAt:t}=await f.launchyPairing();this.linkIssuedAt=Math.floor(Date.now()/1e3)-5,this.link=Ve(location.origin,e),this.linkExpires=t,window.location.assign(this.link)}catch(e){w(e.message,"error")}finally{this.linking=!1}}async copyLink(e){var s;const t=(s=e.currentTarget.parentElement)==null?void 0:s.querySelector("input");try{await navigator.clipboard.writeText(this.link),w("Copied the link.")}catch{t==null||t.select(),w("Press Ctrl+C to copy the selected link.")}}async revoke(e){if(confirm(`Unlink Launchy on ${e.name}? It stops syncing until it is linked again.`))try{await f.revokeLaunchyKey(e.id),await this.loadKeys()}catch(t){w(t.message,"error")}}async run(e,t,s){this.busy={...this.busy,[e]:!0};try{const r=await f.launchyRequest(t),o=await We(f.launchyRequestStatus,r.id,{timeout:t.action==="sync"?18e4:6e4});o.status==="done"?w(o.message||s):w(o.error||"Launchy could not do that.","error")}catch(r){w(r.message,"error")}finally{this.busy={...this.busy,[e]:!1},this.refresh()}}render(){return i`
+import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w as W,ai as ie,at as ke,au as Y,av as xe,aw as Ce,ax as ae,ay as Ee,az as oe,y as Le,aA as re,aB as Se,aC as Ae,aD as Re,aE as Me,aF as Te,aG as Pe,aH as Ie,aI as Be,aJ as Ne,aK as ze,aL as De,aM as ne}from"./index-DPLraXur.js";import{r as Oe,p as _e}from"./passkeys-ClJ_atCO.js";import{k as Ue,h as Ge,i as le,l as D,n as de,o as Fe,S as ce}from"./model-manage-B7yMYFOX.js";import{l as Ve,a as We,s as P,b as q,D as Ke,d as He}from"./launchy-xyl1VS8H.js";import{readYouPref as pe,youIsStale as Ye,storedYou as qe,youCss as je,hexFromCss as Je,YOU_SEEDS as he,youPreview as j,YOU_STYLES as Qe}from"./material-you-IIzUs42t.js";const Xe=160,Ze=220;function et(e){var u;const t=e.trim();if(t.length<=Xe)return t?[t]:[];const s=((u=t.match(/[^.!?…\n]+(?:[.!?…]+["”')]*|\n|$)/g))==null?void 0:u.map(g=>g.trim()).filter(Boolean))??[t],[r,...o]=s,n=[r];let a="";for(const g of o)a&&a.length+g.length+1>Ze&&(n.push(a),a=""),a=a?`${a} ${g}`:g;return a&&n.push(a),n}const me="oppai_libby_speak";function It(){try{return localStorage.getItem(me)==="1"}catch{return!1}}function Bt(e){try{localStorage.setItem(me,e?"1":"0")}catch{}e||ye(),window.dispatchEvent(new CustomEvent("oppai-libby-speak",{detail:{on:e}}))}let T=null,ue=0;async function ge(e=!1){if(!e&&T&&Date.now()-ue<6e4)return T;try{const t=await fetch("/api/tts/status",{credentials:"same-origin"});if(!t.ok)throw new Error(String(t.status));T=await t.json(),ue=Date.now()}catch{T=null}return T}const O=[];let A=null,J=!1,R=0,Q=Promise.resolve();function tt(e,t=0){const s=et(e);if(!s.length)return Promise.resolve();const r=R,o=s.map(n=>new Promise(a=>{const u=Q.then(()=>r===R?at(n,t):null);Q=u.catch(()=>null),O.push({text:n,heat:t,audio:u,done:a})}));return st(),Promise.all(o).then(()=>{})}let X=!1;function ee(e){X!==e&&(X=e,window.dispatchEvent(new CustomEvent("oppai-libby-speaking",{detail:{on:e}})))}function Nt(){return X}function ye(){var e;ee(!1),R++,Q=Promise.resolve();for(const t of O.splice(0))t.done();A&&(A.pause(),A.src="",A=null);try{(e=window.speechSynthesis)==null||e.cancel()}catch{}}async function st(){if(!J){J=!0;try{for(;O.length;){const e=O.shift(),t=R;try{await it(e,t)}catch{}finally{e.done()}}}finally{J=!1,ee(!1)}}}async function it(e,t){const s=await e.audio.catch(()=>null);if(t===R){if(ee(!0),s){await ot(s,t);return}await rt(e.text,t)}}async function at(e,t){const s=await ge();if(s&&!s.engine)return null;try{const r=await fetch("/api/tts/speak",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:e,heat:t||void 0})});return r.status===503?(T=null,null):r.ok?await r.blob():null}catch{return null}}function ot(e,t){return new Promise(s=>{const r=URL.createObjectURL(e),o=new Audio(r);A=o;const n=()=>{A===o&&(A=null),URL.revokeObjectURL(r),s()};o.addEventListener("ended",n,{once:!0}),o.addEventListener("error",n,{once:!0}),window.dispatchEvent(new CustomEvent("oppai-libby-voice",{detail:{audio:o}})),o.play().catch(()=>{n()}),t!==R&&n()})}function rt(e,t){const s=window.speechSynthesis;return!s||typeof SpeechSynthesisUtterance>"u"?Promise.resolve():new Promise(r=>{const o=new SpeechSynthesisUtterance(e),n=nt(s.getVoices());if(n&&(o.voice=n),o.rate=1.02,o.pitch=1.05,o.onend=()=>r(),o.onerror=()=>r(),t!==R){r();return}s.speak(o)})}function nt(e){const t=e.filter(o=>/^en/i.test(o.lang)),s=t.length?t:e,r=o=>{let n=0;const a=o.name.toLowerCase();return/natural|neural|premium|enhanced/.test(a)&&(n+=4),/female|woman|aria|jenny|samantha|zira|karen|moira|tessa|fiona|libby|sonia|ava|allison|susan|emma/.test(a)&&(n+=3),/google/.test(a)&&(n+=1),o.default&&(n+=1),n};return[...s].sort((o,n)=>r(n)-r(o))[0]}var lt=Object.defineProperty,dt=Object.getOwnPropertyDescriptor,E=(e,t,s,r)=>{for(var o=r>1?void 0:r?dt(t,s):t,n=e.length-1,a;n>=0;n--)(a=e[n])&&(o=(r?a(t,s,o):a(o))||o);return r&&o&&lt(t,s,o),o};const ct={itch:"itch.io",f95:"F95zone"},pt=4e3;let $=class extends F{constructor(){super(...arguments),this.status=null,this.keys=null,this.loadError="",this.link="",this.linkExpires=0,this.linking=!1,this.busy={},this.removals=null,this.timer=null,this.linkIssuedAt=0}connectedCallback(){super.connectedCallback(),this.refresh(),this.loadKeys(),this.timer=window.setInterval(()=>void this.refresh(),pt)}disconnectedCallback(){super.disconnectedCallback(),this.timer!=null&&clearInterval(this.timer),this.timer=null}async refresh(){try{this.status=await f.launchyStatus(),this.loadError=""}catch(e){this.loadError=e.message}if(this.removals=await f.launchyRemovals().catch(()=>this.removals),this.link)if(Date.now()/1e3>this.linkExpires)this.link="";else{await this.loadKeys();const e=(this.keys??[]).find(t=>t.createdAt>=this.linkIssuedAt);e&&(this.link="",w(`Launchy on ${e.name} is linked.`))}}async letRemovalsBack(){this.busy={...this.busy,removals:!0};try{await f.forgetLaunchyRemovals(),this.removals={removed:0,declined:0},w("They'll come back with the next sync.")}catch(e){w(`Couldn't do that: ${e.message}`,"error")}finally{this.busy={...this.busy,removals:!1}}}async loadKeys(){try{this.keys=(await f.launchyKeys()).items}catch(e){this.loadError=e.message}}async makeLink(){this.linking=!0;try{const{code:e,expiresAt:t}=await f.launchyPairing();this.linkIssuedAt=Math.floor(Date.now()/1e3)-5,this.link=Ve(location.origin,e),this.linkExpires=t,window.location.assign(this.link)}catch(e){w(e.message,"error")}finally{this.linking=!1}}async copyLink(e){var s;const t=(s=e.currentTarget.parentElement)==null?void 0:s.querySelector("input");try{await navigator.clipboard.writeText(this.link),w("Copied the link.")}catch{t==null||t.select(),w("Press Ctrl+C to copy the selected link.")}}async revoke(e){if(confirm(`Unlink Launchy on ${e.name}? It stops syncing until it is linked again.`))try{await f.revokeLaunchyKey(e.id),await this.loadKeys()}catch(t){w(t.message,"error")}}async run(e,t,s){this.busy={...this.busy,[e]:!0};try{const r=await f.launchyRequest(t),o=await We(f.launchyRequestStatus,r.id,{timeout:t.action==="sync"?18e4:6e4});o.status==="done"?w(o.message||s):w(o.error||"Launchy could not do that.","error")}catch(r){w(r.message,"error")}finally{this.busy={...this.busy,[e]:!1},this.refresh()}}render(){return i`
       ${this.loadError?i`<div class="banner error"><span class="material-symbols-rounded" style="font-size:18px;">error</span>${this.loadError}</div>`:l}
       ${this.renderLink()}
       ${this.renderPC()}
@@ -133,7 +133,7 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
       .card:first-of-type { border-top: 0; padding-top: 0; }
       h3 {
         display: flex; align-items: center; gap: 10px;
-        font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+        font-size: 13px; font-weight: 700;
         color: var(--oppai-text-dim); margin: 0 0 4px;
       }
       h3 .material-symbols-rounded { font-size: 17px; color: var(--oppai-primary-bright); }
@@ -185,7 +185,7 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
       .banner.error { background: color-mix(in srgb, var(--oppai-fav) 18%, transparent); color: var(--oppai-fav); }
       .banner.info { background: var(--oppai-surface-2); color: var(--oppai-text-dim); }
       .empty { font-size: 13px; color: var(--oppai-text-muted); padding: 6px 0 10px; }
-    `];E([d()],$.prototype,"status",2);E([d()],$.prototype,"keys",2);E([d()],$.prototype,"loadError",2);E([d()],$.prototype,"link",2);E([d()],$.prototype,"linkExpires",2);E([d()],$.prototype,"linking",2);E([d()],$.prototype,"busy",2);E([d()],$.prototype,"removals",2);$=E([V("oppai-launchy-panel")],$);var ht=Object.defineProperty,ut=Object.getOwnPropertyDescriptor,L=(e,t,s,r)=>{for(var o=r>1?void 0:r?ut(t,s):t,n=e.length-1,a;n>=0;n--)(a=e[n])&&(o=(r?a(t,s,o):a(o))||o);return r&&o&&ht(t,s,o),o};let x=class extends F{constructor(){super(...arguments),this.keys=null,this.tools=[],this.error="",this.name="",this.making=!1,this.fresh="",this.copied=""}connectedCallback(){super.connectedCallback(),this.load()}get endpoint(){return`${location.origin}/api/mcp`}async load(){try{const e=await f.mcpKeys();this.keys=e.items??[],this.tools=e.tools??[],this.error=""}catch(e){this.error=e.message,this.keys=[]}}async make(){this.making=!0;try{const e=await f.createMcpKey(this.name.trim());this.fresh=e.key,this.name="",await this.load()}catch(e){this.error=e.message}finally{this.making=!1}}async revoke(e){if(window.confirm(`Revoke the key for “${e.name}”? It stops working at once.`))try{await f.revokeMcpKey(e.id),await this.load()}catch(t){this.error=t.message}}async copy(e,t){try{await navigator.clipboard.writeText(t),this.copied=e,window.setTimeout(()=>{this.copied===e&&(this.copied="")},1800)}catch{}}render(){const e=this.fresh||"<your key>",t=`claude mcp add --transport http oppailib ${this.endpoint} --header "Authorization: Bearer ${e}"`,s=JSON.stringify({mcpServers:{oppailib:{type:"http",url:this.endpoint,headers:{Authorization:`Bearer ${e}`}}}},null,2);return i`
+    `];E([d()],$.prototype,"status",2);E([d()],$.prototype,"keys",2);E([d()],$.prototype,"loadError",2);E([d()],$.prototype,"link",2);E([d()],$.prototype,"linkExpires",2);E([d()],$.prototype,"linking",2);E([d()],$.prototype,"busy",2);E([d()],$.prototype,"removals",2);$=E([V("oppai-launchy-panel")],$);var ht=Object.defineProperty,ut=Object.getOwnPropertyDescriptor,S=(e,t,s,r)=>{for(var o=r>1?void 0:r?ut(t,s):t,n=e.length-1,a;n>=0;n--)(a=e[n])&&(o=(r?a(t,s,o):a(o))||o);return r&&o&&ht(t,s,o),o};let x=class extends F{constructor(){super(...arguments),this.keys=null,this.tools=[],this.error="",this.name="",this.making=!1,this.fresh="",this.copied=""}connectedCallback(){super.connectedCallback(),this.load()}get endpoint(){return`${location.origin}/api/mcp`}async load(){try{const e=await f.mcpKeys();this.keys=e.items??[],this.tools=e.tools??[],this.error=""}catch(e){this.error=e.message,this.keys=[]}}async make(){this.making=!0;try{const e=await f.createMcpKey(this.name.trim());this.fresh=e.key,this.name="",await this.load()}catch(e){this.error=e.message}finally{this.making=!1}}async revoke(e){if(window.confirm(`Revoke the key for “${e.name}”? It stops working at once.`))try{await f.revokeMcpKey(e.id),await this.load()}catch(t){this.error=t.message}}async copy(e,t){try{await navigator.clipboard.writeText(t),this.copied=e,window.setTimeout(()=>{this.copied===e&&(this.copied="")},1800)}catch{}}render(){const e=this.fresh||"<your key>",t=`claude mcp add --transport http oppailib ${this.endpoint} --header "Authorization: Bearer ${e}"`,s=JSON.stringify({mcpServers:{oppailib:{type:"http",url:this.endpoint,headers:{Authorization:`Bearer ${e}`}}}},null,2);return i`
       ${this.error?i`<div class="banner"><span class="material-symbols-rounded" style="font-size:18px;">error</span>${this.error}</div>`:l}
       <section class="card">
         <h3><span class="material-symbols-rounded">key</span>Library over MCP</h3>
@@ -229,8 +229,8 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
       :host { display: block; }
       .card { border-top: 1px solid var(--oppai-border); padding: 20px 0 4px; margin-bottom: 12px; }
       .card:first-of-type { border-top: 0; padding-top: 0; }
-      h3 { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
-        text-transform: uppercase; color: var(--oppai-text-dim); margin: 0 0 4px; }
+      h3 { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700;
+        color: var(--oppai-text-dim); margin: 0 0 4px; }
       h3 .material-symbols-rounded { font-size: 17px; color: var(--oppai-primary-bright); }
       .sub { font-size: 13px; color: var(--oppai-text-muted); margin: 0 0 14px; line-height: 1.5; max-width: 70ch; }
       .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--oppai-border); }
@@ -258,7 +258,7 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
       .banner { display: flex; align-items: center; gap: 8px; font-size: 13px; border-radius: 12px; padding: 10px 14px; margin-bottom: 16px;
         background: color-mix(in srgb, var(--oppai-fav) 18%, transparent); color: var(--oppai-fav); }
       .empty { font-size: 13px; color: var(--oppai-text-muted); padding: 6px 0 10px; }
-    `];L([d()],x.prototype,"keys",2);L([d()],x.prototype,"tools",2);L([d()],x.prototype,"error",2);L([d()],x.prototype,"name",2);L([d()],x.prototype,"making",2);L([d()],x.prototype,"fresh",2);L([d()],x.prototype,"copied",2);x=L([V("oppai-mcp-panel")],x);const te=[{id:"checkpoints",label:"Checkpoints",one:"checkpoint"},{id:"loras",label:"LoRAs",one:"LoRA"},{id:"vae",label:"VAEs",one:"VAE"}],I=(e,t,s=`${t}s`)=>`${e} ${e===1?t:s}`;function ft(e){var t;return((t=te.find(s=>s.id===e))==null?void 0:t.label)??e}function vt(e){return e.files>0}function mt(e,t){const s=[];if(e.files>0){const r=te.filter(o=>e.byKind[o.id]).map(o=>I(e.byKind[o.id],o.one));s.push(`${r.join(", ")} to bring across, ${t(e.bytes)}.`)}else s.push("Nothing to bring across.");e.have>0&&s.push(`${I(e.have,"file")} already there.`),e.clashes>0&&s.push(`${I(e.clashes,"file")} there by the same name but a different size, left alone.`);for(const r of e.missing)s.push(`${ft(r)} are skipped: the other side has no folder for them.`);return s.join(" ")}function gt(e,t){return!e.free||e.bytes<=e.free?"":`That is more than the ${t(e.free)} free there. It only fits if both folders are on one disk, where files are linked and take no room.`}function yt(e){return e.bytes>0?Math.min(1,e.doneBytes/e.bytes):e.files>0?Math.min(1,e.done/e.files):1}function bt(e){const t=`${e.from} to ${e.to}`;switch(e.state){case"running":return`${e.done} of ${I(e.files,"file")} from ${t}`;case"failed":return`${t} stopped at ${e.done} of ${I(e.files,"file")}: ${e.error??"something went wrong"}`;case"stopped":return`${t} stopped at ${e.done} of ${I(e.files,"file")}. Running it again carries on from there.`}const s=[e.linked?`${e.linked} linked, taking no room`:"",e.copied?`${e.copied} copied`:"",e.have?`${e.have} already there`:"",e.clashes?`${e.clashes} left alone, a different file by that name`:""].filter(Boolean).join(", ");return`${t} finished${s?`: ${s}`:""}. The originals are still where they were.`}var wt=Object.defineProperty,$t=Object.getOwnPropertyDescriptor,C=(e,t,s,r)=>{for(var o=r>1?void 0:r?$t(t,s):t,n=e.length-1,a;n>=0;n--)(a=e[n])&&(o=(r?a(t,s,o):a(o))||o);return r&&o&&wt(t,s,o),o};const kt=2e3;let y=class extends F{constructor(){super(...arguments),this.canEdit=!1,this.places=[],this.job=null,this.from="models",this.to="comfy",this.kinds=new Set(["checkpoints","loras","vae"]),this.plan=null,this.busy=!1,this.error="",this.timer=0}connectedCallback(){super.connectedCallback(),this.load()}disconnectedCallback(){super.disconnectedCallback(),window.clearTimeout(this.timer)}async load(){var e;try{const t=await f.modelTransfer();this.places=t.places,this.job=t.job,this.error="",window.clearTimeout(this.timer),((e=t.job)==null?void 0:e.state)==="running"&&(this.timer=window.setTimeout(()=>void this.load(),kt))}catch(t){this.error=t.message}}place(e){return this.places.find(t=>t.id===e)}get request(){return{from:this.from,to:this.to,kinds:[...this.kinds]}}pick(e,t){var r;this[e]=t;const s=e==="from"?"to":"from";this[s]===t&&(this[s]=((r=this.places.find(o=>o.id!==t))==null?void 0:r.id)??this[s]),this.plan=null,this.error=""}toggleKind(e){const t=new Set(this.kinds);t.delete(e)||t.add(e),this.kinds=t,this.plan=null}async look(){this.busy=!0,this.error="";try{this.plan=await f.planModelTransfer(this.request)}catch(e){this.plan=null,this.error=e.message}finally{this.busy=!1}}async start(){this.busy=!0,this.error="";try{this.job=await f.startModelTransfer(this.request),this.plan=null,this.load()}catch(e){this.error=e.message}finally{this.busy=!1}}async stop(){try{await f.stopModelTransfer(),this.load()}catch(e){this.error=e.message}}renderSide(e,t){const s=this.place(this[e]),r=s?Object.values(s.dirs)[0]:"";return i`<label>${t}
+    `];S([d()],x.prototype,"keys",2);S([d()],x.prototype,"tools",2);S([d()],x.prototype,"error",2);S([d()],x.prototype,"name",2);S([d()],x.prototype,"making",2);S([d()],x.prototype,"fresh",2);S([d()],x.prototype,"copied",2);x=S([V("oppai-mcp-panel")],x);const te=[{id:"checkpoints",label:"Checkpoints",one:"checkpoint"},{id:"loras",label:"LoRAs",one:"LoRA"},{id:"vae",label:"VAEs",one:"VAE"}],I=(e,t,s=`${t}s`)=>`${e} ${e===1?t:s}`;function ft(e){var t;return((t=te.find(s=>s.id===e))==null?void 0:t.label)??e}function vt(e){return e.files>0}function mt(e,t){const s=[];if(e.files>0){const r=te.filter(o=>e.byKind[o.id]).map(o=>I(e.byKind[o.id],o.one));s.push(`${r.join(", ")} to bring across, ${t(e.bytes)}.`)}else s.push("Nothing to bring across.");e.have>0&&s.push(`${I(e.have,"file")} already there.`),e.clashes>0&&s.push(`${I(e.clashes,"file")} there by the same name but a different size, left alone.`);for(const r of e.missing)s.push(`${ft(r)} are skipped: the other side has no folder for them.`);return s.join(" ")}function gt(e,t){return!e.free||e.bytes<=e.free?"":`That is more than the ${t(e.free)} free there. It only fits if both folders are on one disk, where files are linked and take no room.`}function yt(e){return e.bytes>0?Math.min(1,e.doneBytes/e.bytes):e.files>0?Math.min(1,e.done/e.files):1}function bt(e){const t=`${e.from} to ${e.to}`;switch(e.state){case"running":return`${e.done} of ${I(e.files,"file")} from ${t}`;case"failed":return`${t} stopped at ${e.done} of ${I(e.files,"file")}: ${e.error??"something went wrong"}`;case"stopped":return`${t} stopped at ${e.done} of ${I(e.files,"file")}. Running it again carries on from there.`}const s=[e.linked?`${e.linked} linked, taking no room`:"",e.copied?`${e.copied} copied`:"",e.have?`${e.have} already there`:"",e.clashes?`${e.clashes} left alone, a different file by that name`:""].filter(Boolean).join(", ");return`${t} finished${s?`: ${s}`:""}. The originals are still where they were.`}var wt=Object.defineProperty,$t=Object.getOwnPropertyDescriptor,C=(e,t,s,r)=>{for(var o=r>1?void 0:r?$t(t,s):t,n=e.length-1,a;n>=0;n--)(a=e[n])&&(o=(r?a(t,s,o):a(o))||o);return r&&o&&wt(t,s,o),o};const kt=2e3;let y=class extends F{constructor(){super(...arguments),this.canEdit=!1,this.places=[],this.job=null,this.from="models",this.to="comfy",this.kinds=new Set(["checkpoints","loras","vae"]),this.plan=null,this.busy=!1,this.error="",this.timer=0}connectedCallback(){super.connectedCallback(),this.load()}disconnectedCallback(){super.disconnectedCallback(),window.clearTimeout(this.timer)}async load(){var e;try{const t=await f.modelTransfer();this.places=t.places,this.job=t.job,this.error="",window.clearTimeout(this.timer),((e=t.job)==null?void 0:e.state)==="running"&&(this.timer=window.setTimeout(()=>void this.load(),kt))}catch(t){this.error=t.message}}place(e){return this.places.find(t=>t.id===e)}get request(){return{from:this.from,to:this.to,kinds:[...this.kinds]}}pick(e,t){var r;this[e]=t;const s=e==="from"?"to":"from";this[s]===t&&(this[s]=((r=this.places.find(o=>o.id!==t))==null?void 0:r.id)??this[s]),this.plan=null,this.error=""}toggleKind(e){const t=new Set(this.kinds);t.delete(e)||t.add(e),this.kinds=t,this.plan=null}async look(){this.busy=!0,this.error="";try{this.plan=await f.planModelTransfer(this.request)}catch(e){this.plan=null,this.error=e.message}finally{this.busy=!1}}async start(){this.busy=!0,this.error="";try{this.job=await f.startModelTransfer(this.request),this.plan=null,this.load()}catch(e){this.error=e.message}finally{this.busy=!1}}async stop(){try{await f.stopModelTransfer(),this.load()}catch(e){this.error=e.message}}renderSide(e,t){const s=this.place(this[e]),r=s?Object.values(s.dirs)[0]:"";return i`<label>${t}
       <select aria-label=${t} ?disabled=${!this.canEdit} .value=${this[e]}
         @change=${o=>this.pick(e,o.target.value)}>
         ${this.places.map(o=>i`<option value=${o.id} ?selected=${o.id===this[e]}>${o.label}</option>`)}
@@ -308,7 +308,7 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
     .bar { height: 6px; border-radius: 3px; background: var(--oppai-border-strong); overflow: hidden; margin-top: 12px; }
     .bar span { display: block; height: 100%; background: var(--oppai-primary); transition: width 0.4s; }
     .current { font-size: 11.5px; color: var(--oppai-text-muted); margin-top: 4px; overflow-wrap: anywhere; }
-  `];C([W({type:Boolean})],y.prototype,"canEdit",2);C([d()],y.prototype,"places",2);C([d()],y.prototype,"job",2);C([d()],y.prototype,"from",2);C([d()],y.prototype,"to",2);C([d()],y.prototype,"kinds",2);C([d()],y.prototype,"plan",2);C([d()],y.prototype,"busy",2);C([d()],y.prototype,"error",2);y=C([V("oppai-model-transfer")],y);const _=[{id:"BiRefNet_toonout",label:"ToonOut (anime)",help:"BiRefNet trained again on anime art, which she is: clean round hair and hands where the general models leave the backdrop in them. Downloads itself on first use."},{id:"VRMBG-3.0",label:"VRMBG-3.0 (video)",help:"Bria's video model, run on your card: each frame's cut follows the one before it, so her edge does not shimmer. It does not download itself — put its four files from huggingface.co/briaai/VRMBG-3.0 in ComfyUI/models/RMBG/VRMBG-3.0. Bria's licence is for non-commercial use."},{id:"BEN2",label:"BEN2",help:"A general model, good on hair and fine edges. Downloads itself on first use."},{id:"RMBG-2.0",label:"RMBG-2.0",help:"Bria's still-picture model, a frame at a time. Downloads itself on first use; its licence is for non-commercial use."},{id:"BiRefNet-HR-matting",label:"BiRefNet HR matting",help:"BiRefNet at high resolution, trained for soft edges. Slower and heavier on the card. Downloads itself on first use."},{id:"BiRefNet-general",label:"BiRefNet general",help:"The plain BiRefNet. Downloads itself on first use."}];function xt(e){const t=_.find(s=>s.id===(e||_[0].id));return t?t.help:`"${e}" is not one of the models offered — pick one of these.`}var Ct=Object.defineProperty,Et=Object.getOwnPropertyDescriptor,h=(e,t,s,r)=>{for(var o=r>1?void 0:r?Et(t,s):t,n=e.length-1,a;n>=0;n--)(a=e[n])&&(o=(r?a(t,s,o):a(o))||o);return r&&o&&Ct(t,s,o),o};const St=[{id:"appearance",label:"Appearance",icon:"palette",group:"You"},{id:"account",label:"Account",icon:"account_circle",group:"You"},{id:"library",label:"Library",icon:"inventory_2",group:"Library"},{id:"scraping",label:"Import & scraping",icon:"travel_explore",group:"Library",server:!0},{id:"ai",label:"Tagging & descriptions",icon:"smart_toy",group:"AI",server:!0},{id:"imagegen",label:"Image generation",icon:"auto_awesome",group:"AI",server:!0},{id:"android",label:"Android app",icon:"android",group:"Apps"},{id:"launchy",label:"Launchy",icon:"sports_esports",group:"Apps"},{id:"mcp",label:"MCP clients",icon:"key",group:"Apps"},{id:"storage",label:"Storage",icon:"hard_drive",group:"Server"},{id:"privacy",label:"Privacy",icon:"visibility_off",group:"Server",server:!0,adminOnly:!0},{id:"diagnostics",label:"Diagnostics",icon:"speed",group:"Server",adminOnly:!0},{id:"about",label:"About",icon:"info",group:"Server"}];let c=class extends F{constructor(){super(...arguments),this.only="",this.startTab="",this.tab="appearance",this.settings=null,this.info=null,this.stats=null,this.apk=null,this.loadError="",this.passkeyList=null,this.passkeyBusy=!1,this.passkeyError="",this.passkeyMsg="",this.passkeyName="",this.passkeyRenaming=null,this.passkeyRevoking=null,this.passkeyPassword="",this.diag=null,this.uiDiag=null,this.storage=null,this.storageBusy=!1,this.storageErr="",this.diagBusy=!1,this.diagErr="",this.dirty=!1,this.saving=!1,this.saved=!1,this.theme=ke(),this.you=pe(Y()),this.fit=xe(),this.hideLibby=Ce(),this.genModels=[],this.genLoras=[],this.genLoraTriggers={},this.genBoards=[],this.genError="",this.genStatus=null,this.genChecks=null,this.genCheckBusy=!1,this.genRestart="",this.genCheckErr="",this.comfy=null,this.comfyErr="",this.comfyBusy=!1,this.comfyFolder=null,this.comfyChecks=null,this.comfyCheckBusy=!1,this.comfyCheckErr="",this.pwCurrent="",this.pwNew="",this.pwConfirm="",this.pwBusy=!1,this.pwMsg="",this.pwErr="",this.refs=null,this.refStamp=Date.now(),this.refNote="",this.tts=void 0,this.describe=null,this.describeBusy=!1,this.describeNote="",this.ttsErrors={},this.onSharedYou=()=>{this.you=pe(Y())},this.addPasskey=async()=>{this.passkeyBusy=!0,this.passkeyError="",this.passkeyMsg="";try{const e=await Oe(this.passkeyName.trim());this.passkeyName="",this.passkeyMsg=`Added “${e.name}”. You can sign in with it now.`,await this.loadPasskeys()}catch(e){const t=_e(e);t&&(this.passkeyError=t)}finally{this.passkeyBusy=!1}},this.cancelRevoke=()=>{this.passkeyRevoking=null,this.passkeyPassword=""},this.loadStorage=async()=>{this.storageBusy=!0,this.storageErr="";try{this.storage=await f.storage()}catch(e){this.storageErr=e.message}finally{this.storageBusy=!1}},this.runCleanup=async()=>{this.storageBusy=!0,this.storageErr="";try{const e=await f.cleanupStorage(["uploads","temp"]);this.storage=e.storage,w(`Reclaimed ${e.freedHuman}.`,"success")}catch(e){this.storageErr=e.message}finally{this.storageBusy=!1}},this.loadDiagnostics=async()=>{this.diagBusy=!0,this.diagErr="";try{this.diag=await f.diagnostics(),this.uiDiag=ae()}catch(e){this.diagErr=e.message}finally{this.diagBusy=!1}},this.resetDiagnostics=async()=>{this.diagBusy=!0,this.diagErr="";try{Ee(),await f.resetDiagnostics(),this.diag=await f.diagnostics(),this.uiDiag=ae()}catch(e){this.diagErr=e.message}finally{this.diagBusy=!1}}}willUpdate(e){e.has("startTab")&&this.startTab&&(this.tab=this.startTab)}disconnectedCallback(){super.disconnectedCallback(),window.removeEventListener(oe,this.onSharedYou)}connectedCallback(){super.connectedCallback(),Ye(Y())&&this.pickYou(this.you,!1),window.addEventListener(oe,this.onSharedYou),Se(this,"settings"),this.load(),this.loadGenLists(),this.loadComfy(),this.loadTTS(),this.loadDescribe(),this.loadReferences()}async loadReferences(){try{this.refs=await f.libbyReferences()}catch{this.refs=null}}async setReference(e,t){var o;const s=(o=t.files)==null?void 0:o[0];if(t.value="",!s)return;const r=await new Promise((n,a)=>{const u=new FileReader;u.onload=()=>n(String(u.result)),u.onerror=()=>a(u.error),u.readAsDataURL(s)});try{await f.setLibbyReference(e,r),this.refNote="",this.refStamp=Date.now(),await this.loadReferences()}catch(n){this.refNote=n.message}}async clearReference(e){try{await f.deleteLibbyReference(e),this.refNote="",await this.loadReferences()}catch(t){this.refNote=t.message}}referenceTile(e,t){var r;const s=!!((r=this.refs)!=null&&r[e]);return i`<div style="display:flex;flex-direction:column;gap:6px;align-items:center;width:132px;">
+  `];C([W({type:Boolean})],y.prototype,"canEdit",2);C([d()],y.prototype,"places",2);C([d()],y.prototype,"job",2);C([d()],y.prototype,"from",2);C([d()],y.prototype,"to",2);C([d()],y.prototype,"kinds",2);C([d()],y.prototype,"plan",2);C([d()],y.prototype,"busy",2);C([d()],y.prototype,"error",2);y=C([V("oppai-model-transfer")],y);const _=[{id:"BiRefNet_toonout",label:"ToonOut (anime)",help:"BiRefNet trained again on anime art, which she is: clean round hair and hands where the general models leave the backdrop in them. Downloads itself on first use."},{id:"VRMBG-3.0",label:"VRMBG-3.0 (video)",help:"Bria's video model, run on your card: each frame's cut follows the one before it, so her edge does not shimmer. It does not download itself — put its four files from huggingface.co/briaai/VRMBG-3.0 in ComfyUI/models/RMBG/VRMBG-3.0. Bria's licence is for non-commercial use."},{id:"BEN2",label:"BEN2",help:"A general model, good on hair and fine edges. Downloads itself on first use."},{id:"RMBG-2.0",label:"RMBG-2.0",help:"Bria's still-picture model, a frame at a time. Downloads itself on first use; its licence is for non-commercial use."},{id:"BiRefNet-HR-matting",label:"BiRefNet HR matting",help:"BiRefNet at high resolution, trained for soft edges. Slower and heavier on the card. Downloads itself on first use."},{id:"BiRefNet-general",label:"BiRefNet general",help:"The plain BiRefNet. Downloads itself on first use."}];function xt(e){const t=_.find(s=>s.id===(e||_[0].id));return t?t.help:`"${e}" is not one of the models offered — pick one of these.`}var Ct=Object.defineProperty,Et=Object.getOwnPropertyDescriptor,h=(e,t,s,r)=>{for(var o=r>1?void 0:r?Et(t,s):t,n=e.length-1,a;n>=0;n--)(a=e[n])&&(o=(r?a(t,s,o):a(o))||o);return r&&o&&Ct(t,s,o),o};const Lt=[{id:"appearance",label:"Appearance",icon:"palette",group:"You"},{id:"account",label:"Account",icon:"account_circle",group:"You"},{id:"library",label:"Library",icon:"inventory_2",group:"Library"},{id:"scraping",label:"Import & scraping",icon:"travel_explore",group:"Library",server:!0},{id:"ai",label:"Tagging & descriptions",icon:"smart_toy",group:"AI",server:!0},{id:"imagegen",label:"Image generation",icon:"auto_awesome",group:"AI",server:!0},{id:"android",label:"Android app",icon:"android",group:"Apps"},{id:"launchy",label:"Launchy",icon:"sports_esports",group:"Apps"},{id:"mcp",label:"MCP clients",icon:"key",group:"Apps"},{id:"storage",label:"Storage",icon:"hard_drive",group:"Server"},{id:"privacy",label:"Privacy",icon:"visibility_off",group:"Server",server:!0,adminOnly:!0},{id:"diagnostics",label:"Diagnostics",icon:"speed",group:"Server",adminOnly:!0},{id:"about",label:"About",icon:"info",group:"Server"}];let c=class extends F{constructor(){super(...arguments),this.only="",this.startTab="",this.tab="appearance",this.settings=null,this.info=null,this.stats=null,this.apk=null,this.loadError="",this.passkeyList=null,this.passkeyBusy=!1,this.passkeyError="",this.passkeyMsg="",this.passkeyName="",this.passkeyRenaming=null,this.passkeyRevoking=null,this.passkeyPassword="",this.diag=null,this.uiDiag=null,this.storage=null,this.storageBusy=!1,this.storageErr="",this.diagBusy=!1,this.diagErr="",this.dirty=!1,this.saving=!1,this.saved=!1,this.theme=ke(),this.you=pe(Y()),this.fit=xe(),this.hideLibby=Ce(),this.genModels=[],this.genLoras=[],this.genLoraTriggers={},this.genBoards=[],this.genError="",this.genStatus=null,this.genChecks=null,this.genCheckBusy=!1,this.genRestart="",this.genCheckErr="",this.comfy=null,this.comfyErr="",this.comfyBusy=!1,this.comfyFolder=null,this.comfyChecks=null,this.comfyCheckBusy=!1,this.comfyCheckErr="",this.pwCurrent="",this.pwNew="",this.pwConfirm="",this.pwBusy=!1,this.pwMsg="",this.pwErr="",this.refs=null,this.refStamp=Date.now(),this.refNote="",this.tts=void 0,this.describe=null,this.describeBusy=!1,this.describeNote="",this.ttsErrors={},this.onSharedYou=()=>{this.you=pe(Y())},this.addPasskey=async()=>{this.passkeyBusy=!0,this.passkeyError="",this.passkeyMsg="";try{const e=await Oe(this.passkeyName.trim());this.passkeyName="",this.passkeyMsg=`Added “${e.name}”. You can sign in with it now.`,await this.loadPasskeys()}catch(e){const t=_e(e);t&&(this.passkeyError=t)}finally{this.passkeyBusy=!1}},this.cancelRevoke=()=>{this.passkeyRevoking=null,this.passkeyPassword=""},this.loadStorage=async()=>{this.storageBusy=!0,this.storageErr="";try{this.storage=await f.storage()}catch(e){this.storageErr=e.message}finally{this.storageBusy=!1}},this.runCleanup=async()=>{this.storageBusy=!0,this.storageErr="";try{const e=await f.cleanupStorage(["uploads","temp"]);this.storage=e.storage,w(`Reclaimed ${e.freedHuman}.`,"success")}catch(e){this.storageErr=e.message}finally{this.storageBusy=!1}},this.loadDiagnostics=async()=>{this.diagBusy=!0,this.diagErr="";try{this.diag=await f.diagnostics(),this.uiDiag=ae()}catch(e){this.diagErr=e.message}finally{this.diagBusy=!1}},this.resetDiagnostics=async()=>{this.diagBusy=!0,this.diagErr="";try{Ee(),await f.resetDiagnostics(),this.diag=await f.diagnostics(),this.uiDiag=ae()}catch(e){this.diagErr=e.message}finally{this.diagBusy=!1}}}willUpdate(e){e.has("startTab")&&this.startTab&&(this.tab=this.startTab)}disconnectedCallback(){super.disconnectedCallback(),window.removeEventListener(oe,this.onSharedYou)}connectedCallback(){super.connectedCallback(),Ye(Y())&&this.pickYou(this.you,!1),window.addEventListener(oe,this.onSharedYou),Le(this,"settings"),this.load(),this.loadGenLists(),this.loadComfy(),this.loadTTS(),this.loadDescribe(),this.loadReferences()}async loadReferences(){try{this.refs=await f.libbyReferences()}catch{this.refs=null}}async setReference(e,t){var o;const s=(o=t.files)==null?void 0:o[0];if(t.value="",!s)return;const r=await new Promise((n,a)=>{const u=new FileReader;u.onload=()=>n(String(u.result)),u.onerror=()=>a(u.error),u.readAsDataURL(s)});try{await f.setLibbyReference(e,r),this.refNote="",this.refStamp=Date.now(),await this.loadReferences()}catch(n){this.refNote=n.message}}async clearReference(e){try{await f.deleteLibbyReference(e),this.refNote="",await this.loadReferences()}catch(t){this.refNote=t.message}}referenceTile(e,t){var r;const s=!!((r=this.refs)!=null&&r[e]);return i`<div style="display:flex;flex-direction:column;gap:6px;align-items:center;width:132px;">
       <div style="width:132px;height:176px;border-radius:12px;overflow:hidden;display:grid;place-items:center;
         background:var(--md-sys-color-surface-container-highest);color:var(--md-sys-color-on-surface-variant);font-size:12px;text-align:center;">
         ${s?i`<img src=${f.libbyReferenceURL(e,this.refStamp)} alt=${`Libby, ${t.toLowerCase()}`} style="width:100%;height:100%;object-fit:cover;"/>`:i`<span>No picture</span>`}
@@ -323,7 +323,7 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
         ${s?i`<button class="btn-inline" ?disabled=${!this.canEdit}
           @click=${()=>void this.clearReference(e)}>Remove</button>`:l}
       </div>
-    </div>`}async load(){try{const[e,t]=await Promise.all([f.getSettings(),f.stats()]);this.settings=e.settings,this.info=e.readOnly,this.stats=t}catch(e){this.loadError=e.message}try{this.apk=await f.apkInfo()}catch{this.apk={available:!1}}}get canEdit(){var e;return!!((e=this.user)!=null&&e.isAdmin)}openTab(e){re(()=>{this.tab=e}),e==="diagnostics"&&!this.diag&&!this.diagBusy&&this.loadDiagnostics(),e==="storage"&&!this.storage&&!this.storageBusy&&this.loadStorage(),e==="account"&&!this.passkeyList&&this.loadPasskeys()}editLora(e,t){var r;const s=[...((r=this.settings)==null?void 0:r.libbyGenLoras)??[]];s[e]&&(s[e]={...s[e],...t},this.edit({libbyGenLoras:s}))}editCameraLora(e,t){var o;const s=[...((o=this.settings)==null?void 0:o.libbyCameraLoras)??[]];if(!s[e])return;const r={...s[e],...t};t.name&&!s[e].trigger&&(r.trigger=this.genLoraTriggers[t.name]??""),s[e]=r,this.edit({libbyCameraLoras:s})}edit(e){!this.settings||!this.canEdit||(this.settings={...this.settings,...e},this.dirty=!0,this.saved=!1)}async save(){if(this.settings){this.saving=!0;try{const e=await f.saveSettings(this.settings);this.settings=e.settings,this.info=e.readOnly,this.dirty=!1,this.saved=!0,Le(!!e.settings.incognito),this.loadTTS(!0),this.loadDescribe(),this.loadGenLists(),this.loadComfy()}catch(e){this.loadError=e.message}finally{this.saving=!1}}}pickTheme(e){this.theme=e,Ae(e),Re(e)}pickYou(e,t=!0){const s=e.seed!==this.you.seed;this.you=e,Me(qe(e)),re(()=>Te(je(e))),t&&s&&Pe(e.seed)}systemAccent(){if(!CSS.supports("color","AccentColor"))return null;const e=document.createElement("span");e.style.color="AccentColor",document.body.appendChild(e);const t=Je(getComputedStyle(e).color);return e.remove(),t}pickFit(e){this.fit=e,Ie(e)}async changePassword(){if(this.pwMsg="",this.pwErr="",this.pwNew!==this.pwConfirm){this.pwErr="The new passwords don't match.";return}if(this.pwNew.length<8){this.pwErr="Use at least 8 characters.";return}this.pwBusy=!0;try{await f.changePassword(this.pwCurrent,this.pwNew),this.pwMsg="Password changed.",this.pwCurrent=this.pwNew=this.pwConfirm=""}catch(e){this.pwErr=e.message}finally{this.pwBusy=!1}}render(){if(this.only)return this.renderOnly(this.only);const e=St.filter(o=>!o.adminOnly||this.canEdit),t=e.find(o=>o.id===this.tab)??e[0],s=this.dirty||this.saved;let r="";return i`
+    </div>`}async load(){try{const[e,t]=await Promise.all([f.getSettings(),f.stats()]);this.settings=e.settings,this.info=e.readOnly,this.stats=t}catch(e){this.loadError=e.message}try{this.apk=await f.apkInfo()}catch{this.apk={available:!1}}}get canEdit(){var e;return!!((e=this.user)!=null&&e.isAdmin)}openTab(e){re(()=>{this.tab=e}),e==="diagnostics"&&!this.diag&&!this.diagBusy&&this.loadDiagnostics(),e==="storage"&&!this.storage&&!this.storageBusy&&this.loadStorage(),e==="account"&&!this.passkeyList&&this.loadPasskeys()}editLora(e,t){var r;const s=[...((r=this.settings)==null?void 0:r.libbyGenLoras)??[]];s[e]&&(s[e]={...s[e],...t},this.edit({libbyGenLoras:s}))}editCameraLora(e,t){var o;const s=[...((o=this.settings)==null?void 0:o.libbyCameraLoras)??[]];if(!s[e])return;const r={...s[e],...t};t.name&&!s[e].trigger&&(r.trigger=this.genLoraTriggers[t.name]??""),s[e]=r,this.edit({libbyCameraLoras:s})}edit(e){!this.settings||!this.canEdit||(this.settings={...this.settings,...e},this.dirty=!0,this.saved=!1)}async save(){if(this.settings){this.saving=!0;try{const e=await f.saveSettings(this.settings);this.settings=e.settings,this.info=e.readOnly,this.dirty=!1,this.saved=!0,Se(!!e.settings.incognito),this.loadTTS(!0),this.loadDescribe(),this.loadGenLists(),this.loadComfy()}catch(e){this.loadError=e.message}finally{this.saving=!1}}}pickTheme(e){this.theme=e,Ae(e),Re(e)}pickYou(e,t=!0){const s=e.seed!==this.you.seed;this.you=e,Me(qe(e)),re(()=>Te(je(e))),t&&s&&Pe(e.seed)}systemAccent(){if(!CSS.supports("color","AccentColor"))return null;const e=document.createElement("span");e.style.color="AccentColor",document.body.appendChild(e);const t=Je(getComputedStyle(e).color);return e.remove(),t}pickFit(e){this.fit=e,Ie(e)}async changePassword(){if(this.pwMsg="",this.pwErr="",this.pwNew!==this.pwConfirm){this.pwErr="The new passwords don't match.";return}if(this.pwNew.length<8){this.pwErr="Use at least 8 characters.";return}this.pwBusy=!0;try{await f.changePassword(this.pwCurrent,this.pwNew),this.pwMsg="Password changed.",this.pwCurrent=this.pwNew=this.pwConfirm=""}catch(e){this.pwErr=e.message}finally{this.pwBusy=!1}}render(){if(this.only)return this.renderOnly(this.only);const e=Lt.filter(o=>!o.adminOnly||this.canEdit),t=e.find(o=>o.id===this.tab)??e[0],s=this.dirty||this.saved;let r="";return i`
       <div class="shell">
         <nav class="cat-rail" aria-label="Settings categories">
           ${e.map(o=>{const n=o.group===r?l:i`<div class="cat-head">${o.group}</div>`;return r=o.group,i`${n}
@@ -384,7 +384,7 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
                   <div class="field-text">
                     <div class="field-label">oppailib.apk</div>
                     <div class="field-help">
-                      ${S(e.size??0)} · built
+                      ${L(e.size??0)} · built
                       ${new Date((e.modified??0)*1e3).toLocaleDateString()}
                       ${e.sha256?i`<br /><span style="font-family:monospace; font-size:11px;"
                             >sha256 ${e.sha256.slice(0,16)}…</span
@@ -1799,13 +1799,13 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
       <section class="card">
         <h3><span class="material-symbols-rounded">inventory_2</span>Library</h3>
         <p class="card-sub">
-          ${e.items} ${e.items===1?"item":"items"} · ${S(e.bytes)} stored ·
+          ${e.items} ${e.items===1?"item":"items"} · ${L(e.bytes)} stored ·
           ${e.tags} ${e.tags===1?"tag":"tags"}
         </p>
         <div class="stat-grid">
           ${Object.keys(ne).map(s=>{const r=t.get(s);return i`<div class="stat">
               <div class="stat-num">${(r==null?void 0:r.count)??0}</div>
-              <div class="stat-label">${ne[s].label} · ${S((r==null?void 0:r.bytes)??0)}</div>
+              <div class="stat-label">${ne[s].label} · ${L((r==null?void 0:r.bytes)??0)}</div>
             </div>`})}
         </div>
       </section>
@@ -1994,12 +1994,12 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
 
         ${e?i`
               ${e.pendingBytes>0?i`<p class="field-help">
-                    Uploads in progress still need about ${S(e.pendingBytes)}.
+                    Uploads in progress still need about ${L(e.pendingBytes)}.
                   </p>`:l}
               ${e.mappings.map(s=>this.renderMapping(s))}
               <h4 style="margin:18px 0 6px;">Reclaimable now</h4>
               ${e.reclaimable.map(s=>i`<p class="field-help">
-                ${s.label}: <strong>${S(s.bytes)}</strong>${s.note?i` — ${s.note}`:l}
+                ${s.label}: <strong>${L(s.bytes)}</strong>${s.note?i` — ${s.note}`:l}
               </p>`)}
             `:i`<p class="field-help">${this.storageBusy?"Reading…":"No reading yet."}</p>`}
       </section>
@@ -2015,8 +2015,8 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
           <span style="display:block; height:100%; width:${t}%; background:${t>=90?"var(--oppai-error)":"var(--oppai-primary)"};"></span>
         </div>
         <p class="field-help">
-          ${e.error?e.error:i`${S(e.freeBytes)} free of ${S(e.totalBytes)} (${t}% used)`}
-          ${(e.contents??[]).map(s=>i` · ${s.label}: ${S(s.bytes)}${s.count?i` (${s.count})`:l}`)}
+          ${e.error?e.error:i`${L(e.freeBytes)} free of ${L(e.totalBytes)} (${t}% used)`}
+          ${(e.contents??[]).map(s=>i` · ${s.label}: ${L(s.bytes)}${s.count?i` (${s.count})`:l}`)}
         </p>
         <p class="field-help">${e.purpose} Set with <code>${e.env}</code>.</p>
       </div>
@@ -2056,7 +2056,7 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
                   </div>`}
 
               <div class="stat-grid">
-                ${this.diagStat("Uptime",Lt(e.uptimeSeconds))}
+                ${this.diagStat("Uptime",St(e.uptimeSeconds))}
                 ${this.diagStat("Requests",String(e.metrics.counters["http.requests"]??0))}
                 ${this.diagStat("Server errors",String(e.metrics.counters["http.status.5xx"]??0))}
                 ${this.diagStat("Memory",`${e.heapMB} MB heap · ${e.sysMB} MB total`)}
@@ -2180,7 +2180,7 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
          than floated as cards — with only one panel visible, card edges are noise. */
       .shell {
         display: grid;
-        grid-template-columns: 218px minmax(0, 1fr);
+        grid-template-columns: 252px minmax(0, 1fr);
         gap: 8px;
         align-items: start;
       }
@@ -2194,10 +2194,8 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
       }
       .cat-head {
         padding: 14px 10px 4px;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
+        font-size: 14px;
+        font-weight: 600;
         color: var(--oppai-text-muted);
       }
       .cat-row {
@@ -2206,18 +2204,18 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
         gap: 10px;
         padding: 8px 10px;
         border: 0;
-        border-radius: 6px;
+        border-radius: 10px;
         background: transparent;
-        color: var(--oppai-text-muted);
+        color: var(--oppai-text-dim);
         font: inherit;
-        font-size: 14px;
+        font-size: 16px;
         font-weight: 500;
         text-align: left;
         cursor: pointer;
         transition: background 0.12s ease, color 0.12s ease;
       }
       .cat-row .material-symbols-rounded {
-        font-size: 19px;
+        font-size: 21px;
       }
       .cat-label {
         min-width: 0;
@@ -2225,10 +2223,14 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .cat-row:hover,
-      .cat-row.on {
+      .cat-row:hover {
         background: var(--oppai-nav-hover);
         color: var(--oppai-text);
+      }
+      .cat-row.on {
+        background: var(--oppai-primary);
+        color: var(--oppai-on-primary);
+        font-weight: 600;
       }
       .cat-row.danger {
         color: var(--oppai-fav);
@@ -2245,8 +2247,9 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
       }
       .panel-title {
         margin: 0 0 18px;
-        font-size: 20px;
+        font-size: 28px;
         font-weight: 600;
+        letter-spacing: -0.02em;
       }
       .card {
         background: transparent;
@@ -2267,19 +2270,18 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
         display: flex;
         align-items: center;
         gap: 10px;
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: var(--oppai-text-dim);
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: var(--oppai-text);
         margin: 0 0 4px;
       }
       .card h3 .material-symbols-rounded {
-        font-size: 17px;
+        font-size: 20px;
         color: var(--oppai-primary-bright);
       }
       @media (max-width: 860px) {
-        /* The rail becomes a scrolling strip above the panel; a 218px column and a
+        /* The rail becomes a scrolling strip above the panel; a 252px column and a
            readable panel do not both fit. */
         .shell {
           grid-template-columns: minmax(0, 1fr);
@@ -2298,12 +2300,11 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
         }
         .cat-row {
           flex: 0 0 auto;
-          border-radius: 999px;
-          padding: 7px 12px;
+          padding: 9px 13px;
         }
       }
       .card-sub {
-        font-size: 13px;
+        font-size: 15px;
         color: var(--oppai-text-muted);
         margin: 0 0 18px;
       }
@@ -2321,12 +2322,17 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
         flex: 1;
         min-width: 0;
       }
+      @media (max-width: 600px) {
+        /* The words need a line's worth of room or the control goes under them. */
+        .field { flex-wrap: wrap; gap: 10px 16px; }
+        .field-text { flex: 1 1 200px; }
+      }
       .field-label {
-        font-size: 14px;
+        font-size: 16px;
         font-weight: 500;
       }
       .field-help {
-        font-size: 12px;
+        font-size: 14px;
         color: var(--oppai-text-muted);
         margin-top: 2px;
       }
@@ -2492,14 +2498,14 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
         gap: 6px;
       }
       .seg button {
-        height: 36px;
+        height: 40px;
         padding: 0 14px;
-        border-radius: 18px;
-        border: 1px solid var(--oppai-border-strong);
-        background: none;
-        color: var(--oppai-text-dim);
+        border-radius: 10px;
+        border: 0;
+        background: var(--oppai-surface-2);
+        color: var(--oppai-text);
         font: inherit;
-        font-size: 13px;
+        font-size: 15px;
         font-weight: 500;
         cursor: pointer;
         display: flex;
@@ -2507,9 +2513,8 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
         gap: 6px;
       }
       .seg button.on {
-        background: var(--oppai-accent);
-        border-color: var(--oppai-accent);
-        color: var(--oppai-on-accent);
+        background: var(--oppai-primary);
+        color: var(--oppai-on-primary);
       }
 
       .value {
@@ -2725,9 +2730,7 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
         white-space: nowrap;
       }
       .diag-table th {
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+        font-size: 13px;
         color: var(--oppai-text-muted);
         font-weight: 600;
       }
@@ -2756,7 +2759,7 @@ import{q as U,r as Z,i as G,v as d,a as F,e as f,m as w,A as l,b as i,t as V,w a
         gap: 12px;
         max-width: 360px;
       }
-    `];h([W({attribute:!1})],c.prototype,"user",2);h([W({attribute:!1})],c.prototype,"only",2);h([W({attribute:!1})],c.prototype,"startTab",2);h([d()],c.prototype,"tab",2);h([d()],c.prototype,"settings",2);h([d()],c.prototype,"info",2);h([d()],c.prototype,"stats",2);h([d()],c.prototype,"apk",2);h([d()],c.prototype,"loadError",2);h([d()],c.prototype,"passkeyList",2);h([d()],c.prototype,"passkeyBusy",2);h([d()],c.prototype,"passkeyError",2);h([d()],c.prototype,"passkeyMsg",2);h([d()],c.prototype,"passkeyName",2);h([d()],c.prototype,"passkeyRenaming",2);h([d()],c.prototype,"passkeyRevoking",2);h([d()],c.prototype,"passkeyPassword",2);h([d()],c.prototype,"diag",2);h([d()],c.prototype,"uiDiag",2);h([d()],c.prototype,"storage",2);h([d()],c.prototype,"storageBusy",2);h([d()],c.prototype,"storageErr",2);h([d()],c.prototype,"diagBusy",2);h([d()],c.prototype,"diagErr",2);h([d()],c.prototype,"dirty",2);h([d()],c.prototype,"saving",2);h([d()],c.prototype,"saved",2);h([d()],c.prototype,"theme",2);h([d()],c.prototype,"you",2);h([d()],c.prototype,"fit",2);h([d()],c.prototype,"hideLibby",2);h([d()],c.prototype,"genModels",2);h([d()],c.prototype,"genLoras",2);h([d()],c.prototype,"genLoraTriggers",2);h([d()],c.prototype,"genBoards",2);h([d()],c.prototype,"genError",2);h([d()],c.prototype,"genStatus",2);h([d()],c.prototype,"genChecks",2);h([d()],c.prototype,"genCheckBusy",2);h([d()],c.prototype,"genRestart",2);h([d()],c.prototype,"genCheckErr",2);h([d()],c.prototype,"comfy",2);h([d()],c.prototype,"comfyErr",2);h([d()],c.prototype,"comfyBusy",2);h([d()],c.prototype,"comfyFolder",2);h([d()],c.prototype,"comfyChecks",2);h([d()],c.prototype,"comfyCheckBusy",2);h([d()],c.prototype,"comfyCheckErr",2);h([d()],c.prototype,"pwCurrent",2);h([d()],c.prototype,"pwNew",2);h([d()],c.prototype,"pwConfirm",2);h([d()],c.prototype,"pwBusy",2);h([d()],c.prototype,"pwMsg",2);h([d()],c.prototype,"pwErr",2);h([d()],c.prototype,"refs",2);h([d()],c.prototype,"refStamp",2);h([d()],c.prototype,"refNote",2);h([d()],c.prototype,"tts",2);h([d()],c.prototype,"describe",2);h([d()],c.prototype,"describeBusy",2);h([d()],c.prototype,"describeNote",2);h([d()],c.prototype,"ttsErrors",2);c=h([V("oppai-settings")],c);function fe(e){if(!e)return"never";const t=Math.max(0,(Date.now()-e)/1e3);if(t<90)return"just now";const s=Math.round(t/60);if(s<60)return`${s} min ago`;const r=Math.round(s/60);if(r<24)return`${r}h ago`;const o=Math.round(r/24);return o<=30?`${o} day${o===1?"":"s"} ago`:new Date(e).toLocaleDateString()}function Lt(e){const t=Math.max(0,Math.floor(e)),s=Math.floor(t/86400),r=Math.floor(t%86400/3600),o=Math.floor(t%3600/60);return s>0?`${s}d ${r}h`:r>0?`${r}h ${o}m`:o>0?`${o}m ${t%60}s`:`${t}s`}function S(e){if(!e)return"0 B";const t=["B","KB","MB","GB","TB"];let s=e,r=0;for(;s>=1024&&r<t.length-1;)s/=1024,r++;return`${s<10&&r>0?s.toFixed(1):Math.round(s)} ${t[r]}`}function ve(e){return i`<ul class="checks">
+    `];h([W({attribute:!1})],c.prototype,"user",2);h([W({attribute:!1})],c.prototype,"only",2);h([W({attribute:!1})],c.prototype,"startTab",2);h([d()],c.prototype,"tab",2);h([d()],c.prototype,"settings",2);h([d()],c.prototype,"info",2);h([d()],c.prototype,"stats",2);h([d()],c.prototype,"apk",2);h([d()],c.prototype,"loadError",2);h([d()],c.prototype,"passkeyList",2);h([d()],c.prototype,"passkeyBusy",2);h([d()],c.prototype,"passkeyError",2);h([d()],c.prototype,"passkeyMsg",2);h([d()],c.prototype,"passkeyName",2);h([d()],c.prototype,"passkeyRenaming",2);h([d()],c.prototype,"passkeyRevoking",2);h([d()],c.prototype,"passkeyPassword",2);h([d()],c.prototype,"diag",2);h([d()],c.prototype,"uiDiag",2);h([d()],c.prototype,"storage",2);h([d()],c.prototype,"storageBusy",2);h([d()],c.prototype,"storageErr",2);h([d()],c.prototype,"diagBusy",2);h([d()],c.prototype,"diagErr",2);h([d()],c.prototype,"dirty",2);h([d()],c.prototype,"saving",2);h([d()],c.prototype,"saved",2);h([d()],c.prototype,"theme",2);h([d()],c.prototype,"you",2);h([d()],c.prototype,"fit",2);h([d()],c.prototype,"hideLibby",2);h([d()],c.prototype,"genModels",2);h([d()],c.prototype,"genLoras",2);h([d()],c.prototype,"genLoraTriggers",2);h([d()],c.prototype,"genBoards",2);h([d()],c.prototype,"genError",2);h([d()],c.prototype,"genStatus",2);h([d()],c.prototype,"genChecks",2);h([d()],c.prototype,"genCheckBusy",2);h([d()],c.prototype,"genRestart",2);h([d()],c.prototype,"genCheckErr",2);h([d()],c.prototype,"comfy",2);h([d()],c.prototype,"comfyErr",2);h([d()],c.prototype,"comfyBusy",2);h([d()],c.prototype,"comfyFolder",2);h([d()],c.prototype,"comfyChecks",2);h([d()],c.prototype,"comfyCheckBusy",2);h([d()],c.prototype,"comfyCheckErr",2);h([d()],c.prototype,"pwCurrent",2);h([d()],c.prototype,"pwNew",2);h([d()],c.prototype,"pwConfirm",2);h([d()],c.prototype,"pwBusy",2);h([d()],c.prototype,"pwMsg",2);h([d()],c.prototype,"pwErr",2);h([d()],c.prototype,"refs",2);h([d()],c.prototype,"refStamp",2);h([d()],c.prototype,"refNote",2);h([d()],c.prototype,"tts",2);h([d()],c.prototype,"describe",2);h([d()],c.prototype,"describeBusy",2);h([d()],c.prototype,"describeNote",2);h([d()],c.prototype,"ttsErrors",2);c=h([V("oppai-settings")],c);function fe(e){if(!e)return"never";const t=Math.max(0,(Date.now()-e)/1e3);if(t<90)return"just now";const s=Math.round(t/60);if(s<60)return`${s} min ago`;const r=Math.round(s/60);if(r<24)return`${r}h ago`;const o=Math.round(r/24);return o<=30?`${o} day${o===1?"":"s"} ago`:new Date(e).toLocaleDateString()}function St(e){const t=Math.max(0,Math.floor(e)),s=Math.floor(t/86400),r=Math.floor(t%86400/3600),o=Math.floor(t%3600/60);return s>0?`${s}d ${r}h`:r>0?`${r}h ${o}m`:o>0?`${o}m ${t%60}s`:`${t}s`}function L(e){if(!e)return"0 B";const t=["B","KB","MB","GB","TB"];let s=e,r=0;for(;s>=1024&&r<t.length-1;)s/=1024,r++;return`${s<10&&r>0?s.toFixed(1):Math.round(s)} ${t[r]}`}function ve(e){return i`<ul class="checks">
     ${e.map(t=>i`<li class=${t.skipped?"skip":t.ok?"ok":"bad"}>
       <span class="material-symbols-rounded">${t.skipped?"info":t.ok?"check_circle":"error"}</span>
       <span><strong>${t.label}</strong> — ${t.detail}</span>

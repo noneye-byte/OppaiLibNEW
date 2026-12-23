@@ -113,7 +113,8 @@ export class OppaiBrowse extends LitElement {
       }
       .title {
         font-size: 26px;
-        font-weight: 400;
+        font-weight: 600;
+        letter-spacing: -0.02em;
         margin: 0;
         white-space: nowrap;
         overflow: hidden;
@@ -136,8 +137,7 @@ export class OppaiBrowse extends LitElement {
         margin: 0 0 18px;
         padding: 12px 14px;
         border-radius: 16px;
-        background: var(--oppai-surface-1);
-        border: 1px solid var(--oppai-border, rgba(255,255,255,.08));
+        background: var(--oppai-surface);
       }
       .feed-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
       .feed-title { margin: 0; font-size: 15px; font-weight: 600; }
@@ -174,27 +174,26 @@ export class OppaiBrowse extends LitElement {
       }
       .chip {
         height: 36px;
-        padding: 0 16px;
-        border-radius: 18px;
-        font-size: 13px;
+        padding: 0 14px;
+        border-radius: 10px;
+        font-size: 15px;
         font-weight: 500;
         font-family: inherit;
         cursor: pointer;
         display: flex;
         align-items: center;
         gap: 6px;
-        background: transparent;
-        color: var(--oppai-text-dim);
-        border: 1px solid var(--oppai-border-strong);
+        background: var(--oppai-surface);
+        color: var(--oppai-text);
+        border: 0;
         transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
       }
       .chip:hover {
         background: var(--oppai-nav-hover);
       }
       .chip[aria-pressed="true"] {
-        background: var(--oppai-accent);
-        color: var(--oppai-on-accent);
-        border-color: var(--oppai-accent);
+        background: var(--oppai-primary);
+        color: var(--oppai-on-primary);
       }
       .chip:disabled {
         opacity: 0.5;
@@ -202,7 +201,6 @@ export class OppaiBrowse extends LitElement {
       }
       .chip.ghost {
         color: var(--oppai-primary-bright);
-        border-color: var(--oppai-border-strong);
       }
       /* Site strip — one tab per source, identified by its favicon.
          Scrolls rather than wraps: adding a tenth site must not push the grid down
@@ -228,7 +226,7 @@ export class OppaiBrowse extends LitElement {
         width: 76px;
         padding: 9px 4px 7px;
         border-radius: 14px;
-        border: 1px solid transparent;
+        border: 0;
         background: transparent;
         color: var(--oppai-text-dim);
         font: inherit;
@@ -240,7 +238,6 @@ export class OppaiBrowse extends LitElement {
       }
       .site-tab.on {
         background: var(--oppai-surface-2);
-        border-color: var(--oppai-border-strong);
         color: var(--oppai-text);
       }
       .site-icon,
@@ -259,7 +256,7 @@ export class OppaiBrowse extends LitElement {
         color: var(--oppai-text-dim);
       }
       .site-name {
-        font-size: 11px;
+        font-size: 13px;
         line-height: 1.2;
         max-width: 100%;
         overflow: hidden;
@@ -274,7 +271,7 @@ export class OppaiBrowse extends LitElement {
         height: 40px;
         padding: 0 38px 0 14px;
         border-radius: 12px;
-        border: 1px solid var(--oppai-border-strong);
+        border: 0;
         background: var(--oppai-surface-2);
         color: var(--oppai-text);
         font: inherit;
@@ -301,8 +298,9 @@ export class OppaiBrowse extends LitElement {
         flex: 1;
         max-width: 520px;
         height: 44px;
-        background: var(--oppai-surface-2);
-        border-radius: 22px;
+        background: var(--oppai-field);
+        color: var(--oppai-field-ink);
+        border-radius: 12px;
         display: flex;
         align-items: center;
         gap: 10px;
@@ -313,13 +311,15 @@ export class OppaiBrowse extends LitElement {
         background: none;
         border: none;
         outline: none;
-        color: var(--oppai-text);
+        color: inherit;
         font: inherit;
-        font-size: 14px;
+        font-size: 16px;
       }
       .searchbox input::placeholder {
-        color: var(--oppai-text-muted);
+        color: var(--oppai-field-dim);
+        opacity: 1;
       }
+      .searchbox:focus-within { outline: 3px solid var(--oppai-primary); outline-offset: 2px; }
 
       /* Grid + tiles — the library's tile, with the remote item's badges. */
       .grid {
@@ -340,18 +340,9 @@ export class OppaiBrowse extends LitElement {
         position: relative;
         width: 100%;
         aspect-ratio: 3 / 4;
-        border-radius: 16px;
+        border-radius: 6px;
         overflow: hidden;
         background: var(--oppai-surface-2);
-        transition: transform 0.28s var(--oppai-ease-emphasized),
-          box-shadow 0.28s var(--oppai-ease-emphasized);
-      }
-      .tile:hover .tile-media {
-        transform: translateY(-4px) scale(1.02);
-        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
-      }
-      .tile:active .tile-media {
-        transform: translateY(-1px) scale(0.99);
       }
       .tile-media img {
         position: absolute;
@@ -362,7 +353,7 @@ export class OppaiBrowse extends LitElement {
         transition: transform 0.4s var(--oppai-ease-emphasized);
       }
       .tile:hover .tile-media img {
-        transform: scale(1.06);
+        transform: scale(1.03);
       }
       .tile-blank {
         position: absolute;
@@ -378,7 +369,7 @@ export class OppaiBrowse extends LitElement {
         display: flex;
         align-items: center;
         gap: 4px;
-        font-size: 11px;
+        font-size: 13px;
         font-weight: 600;
         color: #fff;
         background: rgba(0, 0, 0, 0.5);
@@ -398,7 +389,7 @@ export class OppaiBrowse extends LitElement {
         padding: 10px 2px 0;
       }
       .tile-title {
-        font-size: 13px;
+        font-size: 15px;
         font-weight: 500;
         color: var(--oppai-text);
         white-space: nowrap;
@@ -406,7 +397,7 @@ export class OppaiBrowse extends LitElement {
         text-overflow: ellipsis;
       }
       .tile-tag {
-        font-size: 12px;
+        font-size: 14px;
         color: var(--oppai-text-muted);
         margin-top: 2px;
       }
@@ -521,10 +512,8 @@ export class OppaiBrowse extends LitElement {
         color: #fff;
       }
       .upnext-label {
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 600;
-        letter-spacing: 0.4px;
-        text-transform: uppercase;
         color: rgba(255, 255, 255, 0.7);
         margin-bottom: 8px;
       }
