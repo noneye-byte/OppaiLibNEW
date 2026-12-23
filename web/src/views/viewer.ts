@@ -22,6 +22,7 @@ import { profileUpdates } from "../ui-metrics.js";
 import { WATCH_LINE_MS, frameSize, loadWatchPref, saveWatchPref, watchDue } from "../watch-together.js";
 import { LIBBY_MESSAGE_EVENT } from "../libby-turn.js";
 import { dockStyles } from "./dock.js";
+import type { dockPlaceFor } from "../shell-prefs.js";
 import type { TimelineMark } from "./player-dock.js";
 import "./player-dock.js";
 import {
@@ -61,7 +62,7 @@ export class OppaiViewer extends LitElement {
   @property({ attribute: false }) media!: Media;
   @property({ type: Boolean }) favorite = false;
   /** Which part of the app this was opened from, for the dock to light. */
-  @property({ attribute: false }) place: "library" | "chat" | "create" | "" = "library";
+  @property({ attribute: false }) place: ReturnType<typeof dockPlaceFor> = "library";
   /**
    * The run of items the viewer was opened from — the same list the arrow keys page
    * through. It's what the "up next" carousel under a video is made of; empty (or

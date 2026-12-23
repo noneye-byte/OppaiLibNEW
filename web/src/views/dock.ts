@@ -18,7 +18,7 @@ import { logoSVG } from "../logo.js";
 
 /** Where the dock's navigation can send you. "library" and "create" are the last screen
  *  of theirs you were on; "home" is the wall itself. */
-export type DockPlace = "home" | "library" | "chat" | "create" | "add" | "more";
+export type DockPlace = "home" | "library" | "browse" | "create" | "chat" | "more";
 export const DOCK_GO = "dock-go";
 
 /** Asks the shell to go somewhere, from any depth of shadow root. */
@@ -171,10 +171,12 @@ export const dockStyles = css`
   }
 `;
 
+// Library leads and is what the app opens on. Browse and Create stand beside it because
+// they are how it grows: each was a small link in some corner before.
 @customElement("oppai-dock-nav")
 export class OppaiDockNav extends LitElement {
-  /** Which of the three is lit. Empty in the viewer over a chat, say, where none is. */
-  @property() active: "library" | "chat" | "create" | "" = "";
+  /** Which of them is lit. Empty in Settings, which is none of them. */
+  @property() active: "library" | "browse" | "create" | "chat" | "" = "";
   /** Icons only, for a bar that needs its width for a recipe or a timeline. */
   @property({ type: Boolean, reflect: true }) compact = false;
   @state() private face = !libbyHidden();
@@ -228,9 +230,14 @@ export class OppaiDockNav extends LitElement {
       }
       @media (max-width: 700px) {
         nav { justify-content: space-between; }
-        button, :host([compact]) button { flex: 1; height: 46px; padding: 0; }
+        /* Named on a phone as well, under the icon: five bare pictures are a guess, and
+           the width that keeps the words off a tablet's bar is not wanted here. */
+        button, :host([compact]) button { flex: 1; min-width: 0; height: 54px; padding: 0; flex-direction: column; gap: 2px; }
         .phone { display: inline-flex; }
+        .label, :host([compact]) .label { display: block; font-size: 13px; line-height: 16px; font-weight: 500; }
+        button.on .label { font-weight: 700; }
         .material-symbols-rounded { font-size: 24px; }
+        img, :host([compact]) img { width: 26px; height: 26px; }
       }
       @media (prefers-reduced-motion: reduce) { button { transition: none; } }
     `,
@@ -263,9 +270,9 @@ export class OppaiDockNav extends LitElement {
     };
     return html`<nav aria-label="Main">
       ${b("library", "Library", "grid_view")}
-      ${b("chat", this.face ? "Libby" : "Chat", "forum", this.face ? "faced" : "")}
+      ${b("browse", "Browse", "explore")}
       ${b("create", "Create", "auto_awesome")}
-      ${b("add", "Add", "add", "phone")}
+      ${b("chat", this.face ? "Libby" : "Chat", "forum", this.face ? "faced" : "")}
       ${b("more", "More", "more_horiz", "phone")}
     </nav>`;
   }

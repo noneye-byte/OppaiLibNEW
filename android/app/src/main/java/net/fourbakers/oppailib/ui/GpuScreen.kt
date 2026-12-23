@@ -108,7 +108,6 @@ fun GpuScreen(repo: Repository, isAdmin: Boolean, onBack: () -> Unit) {
         ) {
             IconButton(onClick = { reload++ }) { Icon(Icons.Filled.Refresh, contentDescription = "Read it again") }
         }
-        Hairline()
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.navigationBars)
@@ -293,7 +292,7 @@ private fun SharingSettings(repo: Repository, onSaved: () -> Unit) {
         onClick = {
             saving = true
             scope.launch {
-                runCatching { repo.web.saveServerSettings(JsonObject(edits)) }
+                attempt { repo.web.saveServerSettings(JsonObject(edits)) }
                     .onSuccess { current = it; repo.report("Saved how the card is shared.", "happy"); onSaved() }
                     .onFailure { repo.report(it.serverMessage("The server didn't save that.")) }
                 saving = false

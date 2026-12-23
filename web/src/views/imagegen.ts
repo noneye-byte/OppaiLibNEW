@@ -706,7 +706,7 @@ export class OppaiImageGen extends LitElement {
   /** The mode the shell's navigation asked for, which has Image and Video as items of
       their own. An object, new per request, so asking for the mode last asked for still
       lands after this element's own switch has moved away from it. */
-  @property({ attribute: false }) startMode: { mode: "image" | "video" } | null = null;
+  @property({ attribute: false }) startMode: { mode: "image" | "video"; prompt?: string; gallery?: boolean } | null = null;
   @state() private editing: { id: number; title: string; tags: string[] } | null = null;
   /**
    * The picture the next run starts from — a result on the canvas, a gallery picture
@@ -2198,7 +2198,12 @@ export class OppaiImageGen extends LitElement {
   protected willUpdate(changed: PropertyValues) {
     // Before the render, so the studio opens on the mode asked for rather than drawing
     // the other one for a frame first.
-    if (changed.has("startMode") && this.startMode && !this.studio) this.mode = this.startMode.mode;
+    if (changed.has("startMode") && this.startMode && !this.studio) {
+      this.mode = this.startMode.mode;
+      // Asked for on Home: the words typed there, or its gallery out to look through.
+      if (this.startMode.prompt) this.prompt = this.startMode.prompt;
+      if (this.startMode.gallery) this.sidePanel = true;
+    }
   }
 
   protected updated(changed: PropertyValues) {

@@ -26,7 +26,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -202,7 +201,7 @@ fun LoraTrainTab(repo: Repository, models: List<GenModel>, checkpoint: String) {
         val family = "${picked?.family ?: ""} ${picked?.base ?: ""} $base"
         scope.launch {
             starting = true
-            runCatching {
+            attempt {
                 repo.api.trainStart(
                     TrainRequest(
                         name = name.trim(),
@@ -364,12 +363,12 @@ fun LoraTrainTab(repo: Repository, models: List<GenModel>, checkpoint: String) {
                     l.trainings.forEach { t ->
                         TrainingRow(t, onCancel = {
                             scope.launch {
-                                runCatching { repo.api.trainCancel(t.id) }.onFailure { repo.report(it.message ?: "Couldn't stop it") }
+                                attempt { repo.api.trainCancel(t.id) }.onFailure { repo.report(it.message ?: "Couldn't stop it") }
                                 refresh()
                             }
                         }, onDelete = {
                             scope.launch {
-                                runCatching { repo.api.trainDelete(t.id) }.onFailure { repo.report(it.message ?: "Couldn't remove it") }
+                                attempt { repo.api.trainDelete(t.id) }.onFailure { repo.report(it.message ?: "Couldn't remove it") }
                                 refresh()
                             }
                         })

@@ -13,6 +13,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
 import net.fourbakers.oppailib.OppaiApp
@@ -20,6 +21,8 @@ import net.fourbakers.oppailib.data.ImportResponse
 import net.fourbakers.oppailib.data.ScrapeImportRequest
 import net.fourbakers.oppailib.data.SourceSaveRequest
 import net.fourbakers.oppailib.data.UrlRequest
+import net.fourbakers.oppailib.data.serverMessage
+import retrofit2.HttpException
 
 /**
  * Imports that the server answers slowly: saving a whole 4chan thread as a comic, or
@@ -91,14 +94,16 @@ class ImportWorker(context: Context, params: androidx.work.WorkerParameters) :
             return Result.success()
         }
 
-        // A dropped connection is worth another go; a rejection from the server is not
-        // going to fix itself, but we can't tell them apart from here — so bound the
-        // attempts and tell the user once we've stopped trying.
-        if (runAttemptCount < MAX_ATTEMPTS) return Result.retry()
+        // A dropped connection is worth another go, and so is a proxy giving up on a long
+        // comic the server is still fetching. An answer from the server itself is not going
+        // to change by being asked again a minute later, so that one is told at once.
+        val error = outcome.exceptionOrNull()
+        val mayPass = error !is HttpException || error.code() in PASSING
+        if (mayPass && runAttemptCount < MAX_ATTEMPTS) return Result.retry()
 
-        val why = outcome.exceptionOrNull()?.message ?: "The server didn't say why."
+        val why = error?.serverMessage("The server didn't say why.") ?: "The server didn't say why."
         Notifications.complete(applicationContext, "Couldn't save “$label”", why)
-        return Result.failure()
+        return Result.failure(workDataOf(KEY_WHY to why))
     }
 
     private fun summary(r: ImportResponse): String {
@@ -117,6 +122,12 @@ class ImportWorker(context: Context, params: androidx.work.WorkerParameters) :
         private const val NOTIFICATION_ID = 1001
         private const val MAX_ATTEMPTS = 3
 
+        /** Answers that say "not now" rather than "no": a server starting, a proxy's timeout. */
+        private val PASSING = setOf(408, 503, 504, 520, 521, 522, 523, 524)
+
+        /** In a failed job's output: the sentence its notification gave. */
+        const val KEY_WHY = "why"
+
         private const val KEY_JOB = "job"
         private const val KEY_PAYLOAD = "payload"
         private const val KEY_SOURCE_ID = "sourceId"
@@ -128,8 +139,9 @@ class ImportWorker(context: Context, params: androidx.work.WorkerParameters) :
 
         private val json = Json { ignoreUnknownKeys = true }
 
-        /** Saves an item — typically a whole thread as one comic — from a remote source. */
-        fun saveFromSource(context: Context, sourceId: String, req: SourceSaveRequest, label: String) {
+        /** Saves an item — a picture, a comic, a whole thread as one — from a remote source.
+         *  The id is the job's, for a screen that wants to show how it is getting on. */
+        fun saveFromSource(context: Context, sourceId: String, req: SourceSaveRequest, label: String): UUID =
             enqueue(
                 context,
                 workDataOf(
@@ -139,7 +151,6 @@ class ImportWorker(context: Context, params: androidx.work.WorkerParameters) :
                     KEY_LABEL to label,
                 ),
             )
-        }
 
         fun scrapeImport(context: Context, req: ScrapeImportRequest, label: String) {
             enqueue(
@@ -157,7 +168,7 @@ class ImportWorker(context: Context, params: androidx.work.WorkerParameters) :
             enqueue(context, workDataOf(KEY_JOB to JOB_LINK, KEY_PAYLOAD to url, KEY_LABEL to url.substringAfter("://").take(60)))
         }
 
-        private fun enqueue(context: Context, data: Data) {
+        private fun enqueue(context: Context, data: Data): UUID {
             val request = OneTimeWorkRequestBuilder<ImportWorker>()
                 .setInputData(data)
                 .addTag(TAG)
@@ -168,6 +179,7 @@ class ImportWorker(context: Context, params: androidx.work.WorkerParameters) :
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
             WorkManager.getInstance(context).enqueue(request)
+            return request.id
         }
     }
 }

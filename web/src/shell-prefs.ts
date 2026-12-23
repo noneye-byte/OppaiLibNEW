@@ -43,10 +43,11 @@ export function saveDensity(d: Density): void {
 }
 
 /** What the dock lights for a section. Everything that is the library — its kinds,
- *  favourites, collections and the sources things are browsed in from — is Library.
- *  Settings is none of the three. */
-export function dockPlaceFor(section: string): "library" | "chat" | "create" | "" {
+ *  favourites and collections — is Library. The sources things are browsed in from are a
+ *  place of their own beside it. Settings is none of them. */
+export function dockPlaceFor(section: string): "library" | "browse" | "create" | "chat" | "" {
   if (section === "chat") return "chat";
+  if (section === "browse") return "browse";
   if (section === "imagegen" || section === "studio") return "create";
   if (section === "settings") return "";
   return "library";

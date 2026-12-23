@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -64,13 +63,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import java.net.URLEncoder
+import java.util.UUID
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.RequestBody.Companion.toRequestBody
 import net.fourbakers.oppailib.data.BoardFilter
 import net.fourbakers.oppailib.data.ImageGenStatus
 import net.fourbakers.oppailib.data.LibbyEmotionRequest
@@ -95,9 +95,8 @@ import net.fourbakers.oppailib.data.spriteRequest
 import net.fourbakers.oppailib.data.squareHeat
 import net.fourbakers.oppailib.data.squareWords
 import net.fourbakers.oppailib.ui.theme.LocalInk
-import java.net.URLEncoder
-import java.util.UUID
-import kotlin.random.Random
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 
 private fun dataUrl(bytes: ByteArray, mime: String = "image/png") = "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
 
@@ -136,7 +135,7 @@ internal fun SpritesStudio(repo: Repository, status: ImageGenStatus) {
     val canDraw = status.enabled && status.reachable
 
     suspend fun reloadOutfits() {
-        runCatching { repo.api.libbyOutfits().outfits }.onSuccess { list ->
+        attempt { repo.api.libbyOutfits().outfits }.onSuccess { list ->
             outfits = list
             if (outfitId.isEmpty() || list.none { it.id == outfitId }) outfitId = list.firstOrNull()?.id.orEmpty()
         }.onFailure { outfits = emptyList(); repo.report(it.serverMessage("Couldn't load her wardrobes.")) }
@@ -244,7 +243,7 @@ internal fun SpritesStudio(repo: Repository, status: ImageGenStatus) {
     if (naming) NameDialog("New wardrobe", "", "Create", onDismiss = { naming = false }) { name ->
         naming = false
         scope.launch {
-            runCatching { repo.api.saveLibbyOutfit(LibbyOutfitSaveRequest(name = name)) }
+            attempt { repo.api.saveLibbyOutfit(LibbyOutfitSaveRequest(name = name)) }
                 .onSuccess { o -> outfitId = o.id; reloadOutfits() }
                 .onFailure { repo.report(it.serverMessage("Couldn't make the wardrobe.")) }
         }
@@ -361,14 +360,14 @@ internal fun SpritesStudio(repo: Repository, status: ImageGenStatus) {
             onFile = { cut -> scope.launch { file(sq, cut) } },
             onUpload = { bytes, mime ->
                 scope.launch {
-                    runCatching { repo.api.setLibbyEmotion(outfitId, sq.slot, LibbyEmotionRequest(dataUrl(bytes, mime)), sq.level) }
+                    attempt { repo.api.setLibbyEmotion(outfitId, sq.slot, LibbyEmotionRequest(dataUrl(bytes, mime)), sq.level) }
                         .onSuccess { filedVersion++; reloadOutfits(); repo.report("Filed ${sq.label}.", "happy") }
                         .onFailure { repo.report(it.serverMessage("Couldn't file that picture.")) }
                 }
             },
             onRemove = { which ->
                 scope.launch {
-                    runCatching {
+                    attempt {
                         if (which == "take") repo.web.deleteOutfitWip(outfitId, sq.slot, sq.level.takeIf { it > 0 })
                         else repo.web.deleteOutfitEmotion(outfitId, sq.slot, sq.level.takeIf { it > 0 })
                     }.onSuccess {

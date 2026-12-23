@@ -45,6 +45,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -52,7 +54,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import net.fourbakers.oppailib.data.AccessKey
 import net.fourbakers.oppailib.data.CollectionName
 import net.fourbakers.oppailib.data.LaunchyPairing
@@ -61,8 +62,6 @@ import net.fourbakers.oppailib.data.PasswordConfirm
 import net.fourbakers.oppailib.data.Repository
 import net.fourbakers.oppailib.data.serverMessage
 import net.fourbakers.oppailib.ui.theme.Appearance
-import java.text.DateFormat
-import java.util.Date
 
 private fun dateOf(ms: Long): String = if (ms <= 0) "never" else DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(if (ms < 10_000_000_000L) ms * 1000 else ms))
 
@@ -75,7 +74,7 @@ private fun copy(context: Context, label: String, text: String) {
 internal fun AppearanceSection(repo: Repository) {
     SettingSwitch(
         "Material You",
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Take the app's colours from your wallpaper instead of the darkroom's ink and coral"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Take the app's colours from your wallpaper instead of the app's own brown and tan"
         else "Needs Android 12 or newer",
         Appearance.materialYou,
         enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
@@ -272,7 +271,7 @@ internal fun ServerSettingsSection(repo: Repository) {
                 onClick = {
                     saving = true
                     scope.launch {
-                        runCatching { repo.web.saveServerSettings(JsonObject(pending)) }
+                        attempt { repo.web.saveServerSettings(JsonObject(pending)) }
                             .onSuccess { current = it; edits.clear(); repo.report("Saved the server's settings.", "happy") }
                             .onFailure { repo.report(it.serverMessage("The server didn't save that.")) }
                         saving = false
@@ -345,7 +344,7 @@ internal fun McpSection(repo: Repository) {
         naming = false
         scope.launch {
             runCatching { repo.web.createMcpKey(CollectionName(name)) }
-                .onSuccess { r -> made = r.key; keys = runCatching { repo.web.mcpKeys().items }.getOrDefault(keys.orEmpty()) }
+                .onSuccess { r -> made = r.key; keys = attempt { repo.web.mcpKeys().items }.getOrDefault(keys.orEmpty()) }
                 .onFailure { repo.report(it.serverMessage("Couldn't make a key.")) }
         }
     }
@@ -383,7 +382,7 @@ internal fun LaunchySection(repo: Repository) {
         Text(p.code, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.weight(1f))
         IconButton(onClick = { copy(context, "Launchy code", p.code) }) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy the code") }
     } else ToolButton(Icons.Filled.Link, "Link a PC", {
-        scope.launch { runCatching { repo.web.launchyPairing() }.onSuccess { pairing = it }.onFailure { repo.report(it.serverMessage("Couldn't make a code.")) } }
+        scope.launch { attempt { repo.web.launchyPairing() }.onSuccess { pairing = it }.onFailure { repo.report(it.serverMessage("Couldn't make a code.")) } }
     }, label = "Link a PC", modifier = Modifier.padding(vertical = 6.dp))
     keys?.forEach { k -> KeyRow(k) { scope.launch { runCatching { repo.web.revokeLaunchyKey(k.id) }.onSuccess { keys = keys?.filterNot { it.id == k.id } } } } }
 }
@@ -426,7 +425,7 @@ internal fun PasskeysSection(repo: Repository) {
             confirmButton = { TextButton(enabled = password.isNotEmpty(), onClick = {
                 revoking = null
                 scope.launch {
-                    runCatching { repo.web.revokePasskey(k.id, PasswordConfirm(password)) }
+                    attempt { repo.web.revokePasskey(k.id, PasswordConfirm(password)) }
                         .onSuccess { keys = keys?.filterNot { it.id == k.id } }
                         .onFailure { repo.report(it.serverMessage("Couldn't revoke it.")) }
                 }

@@ -271,7 +271,7 @@ internal fun CivitaiModelPage(
         if (galleryLoading || versionId == 0L || (!reset && galleryCursor.isEmpty())) return
         val asked = versionId
         galleryLoading = true
-        runCatching {
+        attempt {
             repo.api.civitaiImages(versionId = asked, sort = gallerySort.ifBlank { null }, nsfw = if (nsfw) null else "0",
                 cursor = if (reset) null else galleryCursor.ifBlank { null })
         }.onSuccess { res ->

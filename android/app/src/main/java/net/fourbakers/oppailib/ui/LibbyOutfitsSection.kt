@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -43,9 +42,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.fourbakers.oppailib.data.LibbyEmotionRequest
-import net.fourbakers.oppailib.data.LibbyVoice
 import net.fourbakers.oppailib.data.LibbyOutfit
 import net.fourbakers.oppailib.data.LibbyOutfitSaveRequest
+import net.fourbakers.oppailib.data.LibbyVoice
 import net.fourbakers.oppailib.data.Repository
 
 /**
@@ -177,7 +176,7 @@ fun LibbyOutfitsSection(repo: Repository) {
                 TextButton(
                     onClick = {
                         scope.launch {
-                            runCatching { repo.api.saveLibbyOutfit(LibbyOutfitSaveRequest(name = name.trim())) }
+                            attempt { repo.api.saveLibbyOutfit(LibbyOutfitSaveRequest(name = name.trim())) }
                                 .onSuccess { created ->
                                     creating = false
                                     reload()
@@ -319,7 +318,7 @@ private fun OutfitEditorDialog(
         pendingEmotion = null
         if (uri == null || emotion == null) return@rememberSystemPickerLauncher
         scope.launch {
-            runCatching {
+            attempt {
                 val data = uriToDataUrl(context, uri)
                 repo.api.setLibbyEmotion(outfit.id, emotion, LibbyEmotionRequest(data), level)
             }.onSuccess {
@@ -337,7 +336,7 @@ private fun OutfitEditorDialog(
     val coverPicker = rememberSystemPickerLauncher(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberSystemPickerLauncher
         scope.launch {
-            runCatching {
+            attempt {
                 repo.api.setLibbyOutfitThumb(outfit.id, LibbyEmotionRequest(uriToDataUrl(context, uri)))
             }.onSuccess {
                 hasCover = true
@@ -390,7 +389,7 @@ private fun OutfitEditorDialog(
                             TextButton(onClick = { coverPicker.launch("image/*") }) { Text("Choose cover") }
                             if (hasCover) TextButton(onClick = {
                                 scope.launch {
-                                    runCatching { repo.api.clearLibbyOutfitThumb(outfit.id) }
+                                    attempt { repo.api.clearLibbyOutfitThumb(outfit.id) }
                                         .onSuccess { hasCover = false; version++; onChanged() }
                                         .onFailure { repo.report(it.message ?: "Couldn't clear the cover") }
                                 }
@@ -464,7 +463,7 @@ private fun OutfitEditorDialog(
             TextButton(
                 onClick = {
                     scope.launch {
-                        runCatching { repo.api.deleteLibbyOutfit(outfit.id) }
+                        attempt { repo.api.deleteLibbyOutfit(outfit.id) }
                             .onSuccess {
                                 LibbyVoice.react(LibbyVoice.Event.LIBRARY_DELETE)
                                     .let { repo.report(it.message, it.emotion) }

@@ -56,11 +56,11 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.RequestBody.Companion.toRequestBody
 import net.fourbakers.oppailib.data.DiscordPatch
 import net.fourbakers.oppailib.data.DiscordState
 import net.fourbakers.oppailib.data.DiscordToken
@@ -73,8 +73,8 @@ import net.fourbakers.oppailib.data.Repository
 import net.fourbakers.oppailib.data.StickerPatch
 import net.fourbakers.oppailib.data.serverMessage
 import net.fourbakers.oppailib.ui.theme.LocalInk
-import java.text.DateFormat
-import java.util.Date
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /*
  * Her mind, her reaction shelf and her pictures taken home: the parts of the web's chat
@@ -186,7 +186,7 @@ private fun LibbyJournalSection(repo: Repository) {
         TextButton(enabled = !writing, onClick = {
             writing = true; note = ""
             scope.launch {
-                runCatching { repo.web.reflectLibby() }
+                attempt { repo.web.reflectLibby() }
                     .onSuccess { r -> r.entry?.let { e -> entries = listOf(e) + entries.orEmpty() } ?: run { note = r.message.ifBlank { "She had nothing new to write." } } }
                     .onFailure { note = it.serverMessage("She couldn't write just now.") }
                 writing = false
@@ -232,7 +232,7 @@ private fun LibbyAutoSection(repo: Repository) {
     fun save(next: net.fourbakers.oppailib.data.LibbyAutoSettings) {
         state = st.copy(settings = next)
         scope.launch {
-            runCatching { repo.web.saveLibbyAuto(next) }
+            attempt { repo.web.saveLibbyAuto(next) }
                 .onSuccess { r -> state = state?.copy(settings = r.settings) }
                 .onFailure { repo.report(it.serverMessage("Couldn't save when she may speak first.")) }
         }
@@ -278,7 +278,7 @@ private fun DiscordSection(repo: Repository) {
     fun apply(block: suspend () -> DiscordState?) {
         busy = true
         scope.launch {
-            runCatching { block() }.onSuccess { it?.let { n -> d = n } }.onFailure { repo.report(it.serverMessage("Discord didn't take that.")) }
+            attempt { block() }.onSuccess { it?.let { n -> d = n } }.onFailure { repo.report(it.serverMessage("Discord didn't take that.")) }
             busy = false
         }
     }
@@ -323,7 +323,7 @@ internal fun LibbyStickersTab(repo: Repository) {
         uploading = true
         scope.launch {
             for (uri in uris) {
-                runCatching {
+                attempt {
                     val (name, bytes, mime) = withContext(Dispatchers.IO) {
                         val cr = context.contentResolver
                         val n = cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "reaction"
@@ -370,7 +370,7 @@ internal fun LibbyStickersTab(repo: Repository) {
             confirmButton = { TextButton(onClick = {
                 editing = null
                 scope.launch {
-                    runCatching { repo.web.updateLibbySticker(s.id, StickerPatch(label = label.trim(), tags = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() })) }
+                    attempt { repo.web.updateLibbySticker(s.id, StickerPatch(label = label.trim(), tags = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() })) }
                         .onSuccess { n -> items = items?.map { if (it.id == n.id) n else it } }
                         .onFailure { repo.report(it.serverMessage("Couldn't rename it.")) }
                 }
@@ -394,7 +394,7 @@ internal fun ChatGalleryExport(repo: Repository, characterId: String, libby: Boo
         if (uri == null) return@rememberSystemPickerLauncher
         saving = true
         scope.launch {
-            runCatching {
+            attempt {
                 withContext(Dispatchers.IO) {
                     repo.web.chatImagesExport(characterId, shelf).use { body ->
                         context.contentResolver.openOutputStream(uri)!!.use { out -> body.byteStream().copyTo(out) }
@@ -429,7 +429,7 @@ internal fun GalleryZipButton(repo: Repository, names: List<String>, board: Stri
         if (uri == null) return@rememberSystemPickerLauncher
         saving = true
         scope.launch {
-            runCatching {
+            attempt {
                 withContext(Dispatchers.IO) {
                     val body = if (names.isNotEmpty()) repo.web.galleryExport(names = names.joinToString(",")) else repo.web.galleryExport(board = board)
                     body.use { b -> context.contentResolver.openOutputStream(uri)!!.use { out -> b.byteStream().copyTo(out) } }

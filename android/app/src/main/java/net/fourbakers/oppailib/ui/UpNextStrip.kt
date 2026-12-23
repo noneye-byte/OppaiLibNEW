@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -75,7 +77,7 @@ fun UpNextStrip(
      * from under a thumb that's still browsing it.
      */
     onBrowsing: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+    modifier: Modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
 ) {
     if (items.size < 2) return
     val context = LocalContext.current
@@ -96,7 +98,6 @@ fun UpNextStrip(
         Text(
             "Videos",
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.7f),
             modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
         )
         LazyRow(
@@ -112,12 +113,12 @@ fun UpNextStrip(
                             .fillMaxWidth()
                             .height(70.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0x33FFFFFF))
+                            .background(LocalContentColor.current.copy(alpha = 0.15f))
                             .then(
                                 if (here) {
                                     Modifier.border(
                                         2.dp,
-                                        MaterialTheme.colorScheme.primary,
+                                        LocalContentColor.current,
                                         RoundedCornerShape(8.dp),
                                     )
                                 } else {
@@ -148,7 +149,7 @@ fun UpNextStrip(
                     Text(
                         item.title,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (here) MaterialTheme.colorScheme.primary else Color.White,
+                        fontWeight = if (here) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 3.dp),

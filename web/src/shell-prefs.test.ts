@@ -9,11 +9,16 @@ test("a stored density that is not one reads as medium", () => {
   assert.equal(parseDensity("l"), "l");
 });
 
-test("the dock lights Library for every part of the library, browsing included", () => {
-  for (const s of ["home", "image", "video", "gif", "comic", "game", "favorites", "collections", "browse"]) {
+test("the dock lights Library for every part of the library", () => {
+  for (const s of ["home", "image", "video", "gif", "comic", "game", "favorites", "collections"]) {
     assert.equal(dockPlaceFor(s), "library", s);
     assert.ok(isLibrarySection(s), s);
   }
+});
+
+test("browsing the sources is a place of its own, not a corner of the library", () => {
+  assert.equal(dockPlaceFor("browse"), "browse");
+  assert.ok(!isLibrarySection("browse"));
 });
 
 test("the dock lights Create for the image, video and sprite studios alike", () => {

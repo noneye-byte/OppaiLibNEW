@@ -14,6 +14,8 @@ import {
   type MediaSort,
   type MonthCount,
   type Bookmark,
+  type GalleryImage,
+  type RemoteSource,
   type SourceItem,
   type TagCount,
   type User,
@@ -209,6 +211,9 @@ export class OppaiLibrary extends LitElement {
     favorites: Media[];
     /** The latest bookmarked moments across the library. See handlers_bookmarks.go. */
     moments: Bookmark[];
+    /** The newest pictures and clips made in Create, and the sites Browse has. */
+    made: GalleryImage[];
+    sources: RemoteSource[];
   } | null = null;
   /** A moment to open the next viewer at — a bookmark handed over in chat, or one
       picked off the Moments row. Cleared once the viewer has it. */
@@ -263,7 +268,9 @@ export class OppaiLibrary extends LitElement {
   /** Grid tile size, per device. */
   @state() private density: Density = loadDensity();
   /** A mode the nav asked the studio for, not yet taken up. See go(). */
-  @state() private createRequest: { mode: CreateMode } | null = null;
+  @state() private createRequest: { mode: CreateMode; prompt?: string; gallery?: boolean } | null = null;
+  /** The site Browse was asked to open on, from Home's row of them. */
+  @state() private browseAt = "";
   /** The phone's More sheet. */
   @state() private moreOpen = false;
   /** Where the phone's Library and Create tabs go back to. */
@@ -527,7 +534,7 @@ export class OppaiLibrary extends LitElement {
         bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px));
         transform: translateX(-50%);
         z-index: 25;
-        width: min(920px, calc(100% - 32px));
+        width: min(1000px, calc(100% - 32px));
       }
       .shell-dock.short { width: auto; }
       /* Chat and the studios are full-bleed clients, not cards inside the library
@@ -535,6 +542,8 @@ export class OppaiLibrary extends LitElement {
          scrollbar would produce a nested-scroller feel and a visible inset frame. */
       /* An open item owns its foot, so its dock can stick to it. */
       main.viewing { padding: 0; }
+      /* Browse keeps its sites in view at the top while its feed scrolls under them. */
+      main.browsing { padding-top: 0; }
       main.flush {
         padding: 0;
         overflow: hidden;
@@ -628,6 +637,38 @@ export class OppaiLibrary extends LitElement {
       }
       .strip-row { display: flex; gap: var(--wall-gap); overflow-x: auto; scrollbar-width: thin; }
       .strip-row > * { flex-shrink: 0; }
+      .made {
+        padding: 0; border: 0; overflow: hidden; cursor: pointer;
+        background: var(--oppai-surface); color: var(--oppai-text-muted);
+        display: grid; place-items: center;
+      }
+      .made img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .made:focus-visible { outline: 3px solid var(--oppai-primary); outline-offset: -3px; }
+      .make {
+        width: min(330px, 78vw); box-sizing: border-box; padding: 10px;
+        display: flex; flex-direction: column; gap: 8px;
+        background: var(--oppai-dock); color: var(--oppai-dock-ink);
+      }
+      .make textarea {
+        flex: 1; min-height: 0; resize: none; padding: 12px 14px; border: 0; border-radius: 12px; outline: none;
+        background: var(--oppai-field); color: var(--oppai-field-ink); font: inherit; font-size: 16px;
+      }
+      .make textarea::placeholder { color: var(--oppai-field-dim); opacity: 1; }
+      .make textarea:focus-visible { box-shadow: inset 0 0 0 3px var(--oppai-dock); }
+      .make button {
+        height: 44px; border: 0; border-radius: 12px; cursor: pointer; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        background: var(--oppai-dock-ink); color: var(--oppai-dock); font: inherit; font-size: 15px; font-weight: 600;
+      }
+      .make button:focus-visible { outline: 3px solid var(--oppai-field); outline-offset: 2px; }
+      .make .material-symbols-rounded { font-size: 20px; }
+      .sites { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px; }
+      .site {
+        height: 52px; padding: 0 20px; border: 0; border-radius: 14px; cursor: pointer;
+        background: var(--oppai-surface); color: var(--oppai-text); font: inherit; font-size: 17px; font-weight: 600;
+      }
+      .site:hover { background: var(--oppai-nav-hover); }
+      .site:focus-visible { outline: 3px solid var(--oppai-primary); outline-offset: 2px; }
       .see-all {
         margin-left: auto;
         padding: 6px 4px;
@@ -1158,7 +1199,7 @@ export class OppaiLibrary extends LitElement {
         :host {
           height: 100dvh;
           min-height: -webkit-fill-available;
-          --oppai-dock-clear: calc(156px + env(safe-area-inset-bottom));
+          --oppai-dock-clear: calc(164px + env(safe-area-inset-bottom));
         }
         .phone-only { display: flex !important; }
         .desk-only { display: none !important; }
@@ -1178,6 +1219,8 @@ export class OppaiLibrary extends LitElement {
         .rail { display: none; }
         .shell-dock, .shell-dock.short { width: calc(100% - 20px); bottom: calc(env(safe-area-inset-bottom) + 10px); }
         .dock-field { height: 48px; }
+        .shell-dock .dock-btn { width: 48px; height: 48px; }
+        .shell-dock.short .dock-btn { display: none; }
         .shell-dock .filters-wrap { margin-right: -8px; position: static; }
         .shell-dock .filters-pop { left: 0; right: 0; top: auto; bottom: calc(100% + 8px); width: auto; max-height: 62dvh; overflow-y: auto; }
         .shell-dock .tool { color: var(--oppai-field-ink); }
@@ -1544,7 +1587,7 @@ export class OppaiLibrary extends LitElement {
         this.logout();
         return;
     }
-    if (e.key === "/" && this.selectedId == null && isLibrarySection(this.section) && this.section !== "browse"
+    if (e.key === "/" && this.selectedId == null && isLibrarySection(this.section)
       && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const box = this.renderRoot.querySelector<HTMLInputElement>(".dock-field input");
       if (box) {
@@ -1762,7 +1805,7 @@ export class OppaiLibrary extends LitElement {
     this.homeAbort?.abort();
     this.homeAbort = abort;
     try {
-      const [stats, resume, suggested, rediscover, favorites, moments] = await Promise.all([
+      const [stats, resume, suggested, rediscover, favorites, moments, made, sources] = await Promise.all([
         api.libraryStats(abort.signal).catch(() => null),
         api.resumeShelf(abort.signal).catch(() => ({ items: [] as Media[], progress: [] as MediaProgress[] })),
         api.suggestedMedia(this.recents.map((r) => r.id), abort.signal)
@@ -1770,12 +1813,16 @@ export class OppaiLibrary extends LitElement {
         api.rediscoverMedia(this.recents.map((r) => r.id), abort.signal).then((r) => r.items ?? []).catch(() => [] as Media[]),
         api.listMedia({ favorite: true, limit: 16, signal: abort.signal }).then((p) => p.items ?? []).catch(() => [] as Media[]),
         api.recentBookmarks(12, abort.signal).then((r) => r.bookmarks ?? []).catch(() => [] as Bookmark[]),
+        // Refused where no generator is set up, and by InvokeAI, which has no "all".
+        api.galleryImages("all", 0, 14, "newest", undefined, true).then((r) => r.items ?? []).catch(() => [] as GalleryImage[]),
+        // The server's own list of them: naming the sites asks nothing of the sites.
+        api.sources().then((r) => r.sources ?? []).catch(() => [] as RemoteSource[]),
       ]);
       if (abort.signal.aborted) return;
       this.stats = stats;
       this.home = {
         resume: resume.items ?? [], progress: resume.progress ?? [], favorites, moments,
-        suggested: suggested.items ?? [], because: suggested.because ?? [], rediscover,
+        suggested: suggested.items ?? [], because: suggested.because ?? [], rediscover, made, sources,
       };
       this.noteServerFavorites([...favorites, ...this.home.resume, ...this.home.suggested, ...rediscover]);
     } catch {
@@ -1852,6 +1899,7 @@ export class OppaiLibrary extends LitElement {
     else if (id === "imagegen" || id === "studio") this.lastCreate = id;
     if (id === this.section) return;
     this.settingsTab = "";
+    if (id !== "browse") this.browseAt = "";
     // A picture being edited belongs to one visit to Create; coming back later
     // should not reopen it.
     if (id !== "imagegen") this.editMediaId = 0;
@@ -2509,9 +2557,9 @@ export class OppaiLibrary extends LitElement {
     const activeItem = isViewer && this.selectedId != null ? this.knownItem(this.selectedId) : null;
 
     // The library's screens and the viewer have the shell's header, and the library's have
-    // its dock. The workspaces bring both; Settings and Browse bring neither, being pages
-    // of their own, and get the header's words and a short dock to leave by.
-    const libraryScreen = !isViewer && !isImageGen && !isStudio && !isChat;
+    // its dock. Browse and the workspaces bring both; Settings brings neither, being a page
+    // of its own, and gets the header's words and a short dock to leave by.
+    const libraryScreen = !isViewer && !isBrowse && !isImageGen && !isStudio && !isChat;
     const isWall = isHome || isGrid || isFavorites || isSearch;
     const gameSite = isGrid && this.section === "game" && this.gameFace !== "library";
     const rail = isWall && !gameSite && (isHome ? (this.stats?.total ?? 0) > 0 : true) ? this.stops : [];
@@ -2520,7 +2568,7 @@ export class OppaiLibrary extends LitElement {
       <div class="main-col">
         ${isViewer ? this.renderViewerHeader(activeItem) : libraryScreen ? this.renderHeader(isWall && !gameSite) : nothing}
         <div class="body">
-        <main class=${isChat || isImageGen || isStudio ? "flush" : isWall && !gameSite ? "wall-main" : isViewer ? "viewing" : ""}
+        <main class=${isChat || isImageGen || isStudio ? "flush" : isWall && !gameSite ? "wall-main" : isViewer ? "viewing" : isBrowse ? "browsing" : ""}
           @scroll=${isWall ? this.onWallScroll : nothing}>
           ${isHome ? this.renderHome() : nothing}
           ${isSettings
@@ -2533,6 +2581,7 @@ export class OppaiLibrary extends LitElement {
             ? this.ready("browse")
               ? html`<oppai-browse
                   ?can-add-sites=${!!this.user?.isAdmin}
+                  .startAt=${this.browseAt}
                   @imported=${() => this.refresh()}
                   @browse-frame-changed=${(event: CustomEvent<typeof this.browseFrame>) => {
                     this.browseFrame = event.detail;
@@ -2597,7 +2646,7 @@ export class OppaiLibrary extends LitElement {
         ${this.renderRail(rail)}
         </div>
         ${this.renderBulkBar()}
-        ${libraryScreen ? this.renderDock(!isBrowse && !isSettings) : nothing}
+        ${libraryScreen ? this.renderDock(!isSettings) : nothing}
       </div>
       ${this.renderMoreSheet()}
       <!-- Libby, available from anywhere rather than only on the screen named after
@@ -2727,9 +2776,9 @@ export class OppaiLibrary extends LitElement {
       case "home": return this.go("home");
       // From the library, Library is home; from anywhere else it is where you left off.
       case "library": return this.go(this.selectedId == null && isLibrarySection(this.section) ? "home" : this.lastLibrary);
-      case "chat": return this.go("chat");
+      case "browse": return this.go("browse");
       case "create": return this.go(this.lastCreate);
-      case "add": return this.toggleUpload();
+      case "chat": return this.go("chat");
       case "more": this.moreOpen = true;
     }
   };
@@ -2770,8 +2819,7 @@ export class OppaiLibrary extends LitElement {
     return s ? `${s.total.toLocaleString()} ${s.total === 1 ? "item" : "items"}, ${formatBytes(s.bytes)}, encrypted` : "";
   }
 
-  /** The shell's dock. `search` is off on the two pages that have nothing for it to
-   *  search beside them: Browse has a search of its own and Settings is not the library. */
+  /** The shell's dock. `search` is off on Settings, which is not the library. */
   private renderDock(search: boolean) {
     // Selecting has a dock of its own; see renderBulkBar.
     if (this.selectMode && this.selected.size > 0) return nothing;
@@ -2804,7 +2852,7 @@ export class OppaiLibrary extends LitElement {
             ${filtersApply(this.section, this.search) ? this.renderFilters("phone-only") : nothing}
           </div>`
         : nothing}
-      <button class="dock-btn desk-only" aria-label="Add media" title="Add media" @click=${this.toggleUpload}>
+      <button class="dock-btn" aria-label="Add media" title="Add media" @click=${this.toggleUpload}>
         <span aria-hidden="true" class="material-symbols-rounded">add</span>
       </button>
     </div>`;
@@ -2843,6 +2891,7 @@ export class OppaiLibrary extends LitElement {
             <span class="account-sub">${this.vaultLine}</span>
           </span>
         </div>
+        ${row("add", "Add media", () => this.toggleUpload())}
         ${row("image", "Image studio", () => this.go("imagegen", "image"))}
         ${row("movie", "Video studio", () => this.go("imagegen", "video"))}
         ${row("face_retouching_natural", "Sprites", () => this.go("studio"))}
@@ -2872,7 +2921,7 @@ export class OppaiLibrary extends LitElement {
       return html`<button class="place ${on ? "on" : ""}" aria-current=${on ? "page" : nothing}
         @click=${() => this.go(id)}>${label}</button>`;
     };
-    const places = html`${place("favorites", "Favourites")}${place("collections", "Collections")}${place("browse", "Browse")}`;
+    const places = html`${place("favorites", "Favourites")}${place("collections", "Collections")}`;
     const name = this.user?.username ?? "?";
     return html`
       <header class="top">
@@ -3045,7 +3094,9 @@ export class OppaiLibrary extends LitElement {
     const suggested = this.home.suggested;
     const feature = carrying.length ? this.renderFeature(carrying, suggested) : nothing;
     const strips = [
+      this.renderMade(),
       this.renderStrip("Keep going", carrying.slice(2)),
+      this.renderSites(),
       this.renderStrip(this.libbyShown ? "Libby suggests" : "You might like", suggested,
         { sub: suggestionLine(this.home.because, this.safe) }),
       this.renderStrip("Favourites", this.home.favorites, { all: () => this.go("favorites") }),
@@ -3092,6 +3143,72 @@ export class OppaiLibrary extends LitElement {
       <span class="ask-go">Show me</span>
       ${this.libbyShown ? html`<img src=${DEFAULT_LIBBY_PFP} alt="" />` : nothing}
     </button>`;
+  }
+
+  /**
+   * The latest out of the studios, behind a box to ask for the next one in.
+   *
+   * It is the first thing hung in the wall, but it hangs in the wall: the library is what
+   * this screen is, and it has the top of it. Nothing at all under the safe view, since a
+   * made picture carries no rating to veil it by.
+   */
+  private renderMade() {
+    const made = this.home?.made ?? [];
+    if (this.safe || !made.length) return nothing;
+    const height = rowTarget(this.density, this.wallWidth);
+    const ask = (e: Event) => {
+      e.preventDefault();
+      const box = (e.currentTarget as HTMLFormElement).querySelector("textarea")!;
+      this.createRequest = { mode: "image", prompt: box.value.trim() || undefined };
+      this.selectSection("imagegen");
+    };
+    return html`<section class="strip" aria-label="Fresh from Create">
+      <div class="strip-head">
+        <h2 class="strip-title">Fresh from Create</h2>
+        <button class="see-all" @click=${() => this.openGallery()}>See all</button>
+      </div>
+      <div class="strip-row" style=${`height:${height}px`}>
+        <form class="make" @submit=${ask}>
+          <textarea aria-label="Describe a picture to make" placeholder="Describe a picture"
+            @keydown=${(e: KeyboardEvent) => {
+              if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+              e.preventDefault();
+              (e.target as HTMLTextAreaElement).form?.requestSubmit();
+            }}></textarea>
+          <button type="submit"><span aria-hidden="true" class="material-symbols-rounded">auto_awesome</span>Take it to Create</button>
+        </form>
+        ${made.map((m) => {
+          const ratio = tileRatio({ kind: m.kind ?? "image", width: m.width, height: m.height });
+          return html`<button class="made" style=${`width:${Math.round(height * ratio)}px`} title=${m.label ?? "Open the gallery"}
+            aria-label=${m.kind === "video" ? "A clip from the gallery" : "A picture from the gallery"} @click=${() => this.openGallery()}>
+            ${m.kind === "video" && !m.tile
+              ? html`<span aria-hidden="true" class="material-symbols-rounded">movie</span>`
+              : html`<img src=${api.galleryThumbURL(m.name)} alt="" loading="lazy" />`}
+          </button>`;
+        })}
+      </div>
+    </section>`;
+  }
+
+  private openGallery() {
+    this.createRequest = { mode: "image", gallery: true };
+    this.selectSection("imagegen");
+  }
+
+  /** The sites Browse has, by name: straight to one, without opening on another first.
+   *  Names and nothing else, so that opening your own library asks nothing of them. */
+  private renderSites() {
+    const sites = this.home?.sources ?? [];
+    if (this.safe || !sites.length) return nothing;
+    return html`<section class="strip" aria-label="Browse">
+      <div class="strip-head">
+        <h2 class="strip-title">Find something new</h2>
+        <button class="see-all" @click=${() => this.go("browse")}>Browse</button>
+      </div>
+      <div class="sites">
+        ${sites.map((s) => html`<button class="site" @click=${() => { this.browseAt = s.id; this.go("browse"); }}>${s.name}</button>`)}
+      </div>
+    </section>`;
   }
 
   /** A row hung between the wall's own, scrolled sideways. */

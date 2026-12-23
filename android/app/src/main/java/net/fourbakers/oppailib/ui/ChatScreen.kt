@@ -1,26 +1,26 @@
 package net.fourbakers.oppailib.ui
 
-import android.util.Base64
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.snapshotFlow
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import android.util.Base64
 import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,20 +28,27 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -50,66 +57,68 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Compress
-import androidx.compose.material.icons.filled.Stop
-import net.fourbakers.oppailib.data.AutoTrigger
-import net.fourbakers.oppailib.data.CompressRequest
-import net.fourbakers.oppailib.data.RoleContent
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.TravelExplore
-import androidx.compose.material.icons.filled.TheaterComedy
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Gif
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Sell
-import androidx.compose.material.icons.filled.SportsEsports
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Gif
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.TheaterComedy
+import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Wallpaper
-import androidx.compose.material.icons.filled.BlurOn
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -129,19 +138,36 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.border
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -149,96 +175,70 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.BookmarkAdded
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import net.fourbakers.oppailib.data.AutoTrigger
+import net.fourbakers.oppailib.data.ChatCharacter
+import net.fourbakers.oppailib.data.ChatConversation
+import net.fourbakers.oppailib.data.ChatImage
+import net.fourbakers.oppailib.data.ChatImageUpload
+import net.fourbakers.oppailib.data.ChatModels
 import net.fourbakers.oppailib.data.ChatReaction
+import net.fourbakers.oppailib.data.ChatReplyRef
+import net.fourbakers.oppailib.data.ChatStatus
+import net.fourbakers.oppailib.data.ChatWorkspace
+import net.fourbakers.oppailib.data.ChubCard
+import net.fourbakers.oppailib.data.ChubExpressionsRequest
+import net.fourbakers.oppailib.data.CompressRequest
 import net.fourbakers.oppailib.data.ConversationShell
+import net.fourbakers.oppailib.data.LibbyActRequest
+import net.fourbakers.oppailib.data.LibbyAction
+import net.fourbakers.oppailib.data.LibbyAttachment
+import net.fourbakers.oppailib.data.LibbyBackground
+import net.fourbakers.oppailib.data.LibbyLink
+import net.fourbakers.oppailib.data.LibbyMemory
+import net.fourbakers.oppailib.data.LibbyMeter
 import net.fourbakers.oppailib.data.LibbyOneShot
 import net.fourbakers.oppailib.data.LibbyStory
-import net.fourbakers.oppailib.data.RateRequest
 import net.fourbakers.oppailib.data.LibbyTurnRequest
+import net.fourbakers.oppailib.data.LibbyVoice
+import net.fourbakers.oppailib.data.Media
+import net.fourbakers.oppailib.data.RateRequest
+import net.fourbakers.oppailib.data.Repository
+import net.fourbakers.oppailib.data.RoleContent
+import net.fourbakers.oppailib.data.StoredChatMessage
 import net.fourbakers.oppailib.data.TurnState
 import net.fourbakers.oppailib.data.cameraPhaseLabel
 import net.fourbakers.oppailib.data.isStageDirection
 import net.fourbakers.oppailib.data.pictures
 import net.fourbakers.oppailib.data.unsentMessages
 import net.fourbakers.oppailib.data.upsertMessages
-import coil.compose.AsyncImage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.buffer
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.intOrNull
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.buildJsonObject
-import net.fourbakers.oppailib.data.ChatCharacter
-import net.fourbakers.oppailib.data.ChubCard
-import net.fourbakers.oppailib.data.ChubExpressionsRequest
-import net.fourbakers.oppailib.data.ChatConversation
-import net.fourbakers.oppailib.data.ChatImage
-import net.fourbakers.oppailib.data.ChatImageUpload
-import net.fourbakers.oppailib.data.ChatReplyRef
-import net.fourbakers.oppailib.data.LibbyBackground
-import net.fourbakers.oppailib.data.ChatModels
-import net.fourbakers.oppailib.data.ChatStatus
-import net.fourbakers.oppailib.data.ChatWorkspace
-import net.fourbakers.oppailib.data.LibbyAction
-import net.fourbakers.oppailib.data.LibbyActRequest
-import net.fourbakers.oppailib.data.LibbyAttachment
-import net.fourbakers.oppailib.data.LibbyLink
-import net.fourbakers.oppailib.data.LibbyMemory
-import net.fourbakers.oppailib.data.LibbyMeter
-import net.fourbakers.oppailib.data.LibbyVoice
-import net.fourbakers.oppailib.data.Media
-import net.fourbakers.oppailib.data.Repository
-import net.fourbakers.oppailib.data.StoredChatMessage
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import java.util.UUID
+import net.fourbakers.oppailib.ui.theme.LocalInk
 
 /**
- * Chat's own names for its colours, pointed at the darkroom's (as chat-darkroom.ts does on
- * the web): the conversation on the page's ink, cards and her bubbles a step up from
- * it, the fields a step further, and the one coral accent. Yours are lit with the accent
- * (primaryContainer) rather than filled with it.
+ * Chat's own names for its colours, pointed at the app's (as chat-darkroom.ts does on the
+ * web): the conversation on the page, cards and her bubbles a step up from it, the fields a
+ * step further. Yours are on primaryContainer.
  */
 internal object ChatColors {
     val rail: Color @Composable get() = MaterialTheme.colorScheme.surface
@@ -505,7 +505,7 @@ fun ChatScreen(
         saveJob?.cancel()
         saveJob = scope.launch {
             if (quiet) delay(350)
-            runCatching { repo.api.saveChatWorkspace(next) }
+            attempt { repo.api.saveChatWorkspace(next) }
                 .onSuccess { if (workspace == next) workspace = it }
                 .onFailure { if (!quiet) message = it.message ?: "Couldn't save chat" }
         }
@@ -586,7 +586,7 @@ fun ChatScreen(
             uploading = true
             message = "Scanning image locally…"
             val tags = imageTags.split(",").map(String::trim).filter(String::isNotBlank)
-            runCatching {
+            attempt {
                 withContext(Dispatchers.IO) {
                     val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                     require(bytes.size <= 8 * 1024 * 1024) { "Image must be 8 MB or smaller" }
@@ -623,7 +623,7 @@ fun ChatScreen(
         if (uri != null && ws != null && char != null && !uploading) scope.launch {
             uploading = true
             message = "Scanning image locally…"
-            runCatching {
+            attempt {
                 withContext(Dispatchers.IO) {
                     val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                     require(bytes.size <= 8 * 1024 * 1024) { "Image must be 8 MB or smaller" }
@@ -644,7 +644,7 @@ fun ChatScreen(
     val cardImporter = rememberSystemPickerLauncher(ActivityResultContracts.GetContent()) { uri ->
         val ws = workspace
         if (uri != null && ws != null) scope.launch {
-            runCatching {
+            attempt {
                 withContext(Dispatchers.IO) {
                     val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                     importedChatCharacter(bytes)
@@ -688,7 +688,7 @@ fun ChatScreen(
                 (workspace?.let { conversations(it, char.id).firstOrNull() })?.let { conversationId = it.id }
                 var note = "${char.name} joined your friends from chub.ai."
                 if (got.expressions > 0) {
-                    runCatching { repo.api.chubExpressions(ChubExpressionsRequest(card.path, char.id)) }
+                    attempt { repo.api.chubExpressions(ChubExpressionsRequest(card.path, char.id)) }
                         .onSuccess { pack ->
                             expressionPacks = expressionPacks + (char.id to pack.expressions)
                             note += " ${pack.saved.size} expressions came with them."
@@ -705,7 +705,7 @@ fun ChatScreen(
     }
 
     LaunchedEffect(Unit) {
-        runCatching { status = repo.api.chatStatus(); repo.api.chatWorkspace() }
+        attempt { status = repo.api.chatStatus(); repo.api.chatWorkspace() }
             .onSuccess { loaded ->
                 var next = loaded
                 // The conversation this phone was last in, if the server still has it.
@@ -771,6 +771,16 @@ fun ChatScreen(
         val rows = (active?.messages?.size ?: 0).coerceAtLeast(1) +
             if (busy && typingPhase == TypingPhase.TYPING) 1 else 0
         list.animateScrollToItem(rows - 1)
+    }
+    // A list holds on to its top row when it gets shorter, so the keyboard coming up put
+    // the message being answered behind it. This holds on to the bottom one instead. Only
+    // on the way down: a list at its end is put back there by itself when it grows again.
+    LaunchedEffect(list) {
+        var tall = 0
+        snapshotFlow { list.layoutInfo.viewportSize.height }.collect { height ->
+            if (tall > height && height > 0) list.scrollBy((tall - height).toFloat())
+            tall = height
+        }
     }
 
     /**
@@ -1011,7 +1021,7 @@ fun ChatScreen(
         compressing = true
         if (!auto) message = "Compressing the older part of this conversation…"
         scope.launch {
-            runCatching {
+            attempt {
                 repo.web.compressChat(CompressRequest(convo.characterId, convo.summary.ifBlank { null }, said.map { RoleContent(it.role, it.content) }))
             }.onSuccess { r ->
                 val drop = older.mapTo(HashSet()) { it.id }
@@ -1310,9 +1320,9 @@ fun ChatScreen(
         // safeDrawing is the one that unions bars, cutout, and IME, so a raised keyboard
         // does not also pay for the navigation bar it is covering.
         else -> Column(
-            Modifier.fillMaxSize().background(ChatColors.main).windowInsetsPadding(WindowInsets.safeDrawing),
+            // The foot is the dock's, which makes its own room for the keyboard.
+            Modifier.fillMaxSize().background(ChatColors.main).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         ) {
-            HideNavigationBar()
             // The header of a conversation, not of an app: who you are talking to and
             // whether they are there. Everything that is not about this person has moved
             // to the inbox or into the overflow.
@@ -1325,7 +1335,7 @@ fun ChatScreen(
                 }
                 ChatAvatar(repo, char, Modifier.size(38.dp).clip(CircleShape))
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(char.name, color = ChatColors.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
+                    Text(char.name, color = ChatColors.text, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // A presence line, which is the one piece of furniture that makes a
                     // header read as a conversation rather than as a screen title. It says
                     // what is actually true: she is composing, she is thinking, or she is
@@ -1339,8 +1349,8 @@ fun ChatScreen(
                             reachable -> "online"
                             else -> "model offline"
                         },
-                        color = if (typing || reachable) PresenceOnline else ChatColors.muted,
-                        fontSize = 11.sp, maxLines = 1,
+                        color = if (typing || reachable) LocalInk.current.success else ChatColors.muted,
+                        fontSize = 14.sp, maxLines = 1,
                     )
                 }
                 IconButton(onClick = {
@@ -1373,7 +1383,6 @@ fun ChatScreen(
                     }
                 }
             }
-            HorizontalDivider(color = ChatColors.input)
             // Her sprite, in the conversation rather than only on the call: a bust along
             // the top of the log that wears her mood and tier and types when she types.
             // The same art the web's stage and banner draw, framed the same way.
@@ -1409,7 +1418,7 @@ fun ChatScreen(
                     if (needsModel) backendMessage ?: "A local model is required for ${char.name}. Tap for details."
                     else listOfNotNull(backendMessage, "Using Libby's built-in local replies.").joinToString(" "),
                     color = if (needsModel) ChatColors.danger else ChatColors.muted,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                     modifier = Modifier.fillMaxWidth().background(ChatColors.side).clickable { settingsTab = "generation"; settingsOpen = true }.padding(horizontal = 16.dp, vertical = 9.dp),
                 )
             }
@@ -1418,7 +1427,7 @@ fun ChatScreen(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Her stories", color = ChatColors.muted, fontSize = 12.sp)
+                    Text("Her stories", color = ChatColors.muted, fontSize = 13.5.sp)
                     stories.forEach { story ->
                         AsyncImage(
                             repo.chatImageUrl(story.imageId), story.caption, imageLoader = repo.imageLoader, contentScale = ContentScale.Crop,
@@ -1457,7 +1466,7 @@ fun ChatScreen(
                                 onOpenPicture = { pictureOpen = it },
                                 onRate = { image, rating ->
                                     scope.launch {
-                                        runCatching { repo.api.rateLibbyPhoto(image.id, RateRequest(rating)) }
+                                        attempt { repo.api.rateLibbyPhoto(image.id, RateRequest(rating)) }
                                             .onSuccess { out ->
                                                 val latest = workspace ?: return@onSuccess
                                                 workspace = latest.copy(images = latest.images.map { if (it.id == out.image.id) it.copy(rating = out.image.rating) else it })
@@ -1467,7 +1476,7 @@ fun ChatScreen(
                                 },
                                 onKeep = { image ->
                                     scope.launch {
-                                        runCatching { repo.api.keepLibbyPhoto(image.id) }
+                                        attempt { repo.api.keepLibbyPhoto(image.id) }
                                             .onSuccess { out ->
                                                 val latest = workspace ?: return@onSuccess
                                                 workspace = latest.copy(images = latest.images.map { if (it.id == image.id) it.copy(kept = out.id) else it })
@@ -1529,110 +1538,80 @@ fun ChatScreen(
                     ) { Icon(Icons.Filled.ArrowDownward, "Jump to the latest message", tint = ChatColors.text, modifier = Modifier.size(20.dp)) }
                 }
             }
-            if (message.isNotBlank()) Text(message, color = if (message.contains("fail", true) || message.contains("couldn", true)) ChatColors.danger else ChatColors.muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().background(ChatColors.side).padding(10.dp))
-            // What the next message answers. A bar above the box, the way every messenger
-            // draws it, with its own close.
-            replyTarget?.let { target ->
-                Row(
-                    Modifier.fillMaxWidth().background(ChatColors.side).padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.width(3.dp).height(36.dp).clip(RoundedCornerShape(2.dp)).background(ChatColors.accent))
-                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                        Text("Replying to ${if (target.role == "assistant") char.name else "yourself"}", color = ChatColors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Text(excerptOf(target.content), color = ChatColors.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (message.isNotBlank()) Text(message, color = if (message.contains("fail", true) || message.contains("couldn", true)) ChatColors.danger else ChatColors.muted, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().background(ChatColors.side).padding(10.dp))
+            Dock {
+                val ink = LocalInk.current
+                // What the next message answers. A bar above the box, the way every messenger
+                // draws it, with its own close.
+                replyTarget?.let { target ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.width(3.dp).height(36.dp).clip(RoundedCornerShape(2.dp)).background(ink.onDock))
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text("Replying to ${if (target.role == "assistant") char.name else "yourself"}", color = ink.onDock, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(excerptOf(target.content), color = ink.onDock, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick = { replyTarget = null }) { Icon(Icons.Filled.Close, "Cancel reply", tint = ink.onDock) }
                     }
-                    IconButton(onClick = { replyTarget = null }) { Icon(Icons.Filled.Close, "Cancel reply", tint = ChatColors.muted) }
                 }
-            }
-            // Library items going with the next message, as removable chips.
-            if (pendingItems.isNotEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth().background(ChatColors.side).horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    pendingItems.forEach { item ->
-                        Row(
-                            Modifier.clip(RoundedCornerShape(10.dp)).background(ChatColors.input).padding(start = 4.dp, end = 2.dp, top = 3.dp, bottom = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (item.hasThumb) AsyncImage(repo.thumbUrl(item.id), null, imageLoader = repo.imageLoader, contentScale = ContentScale.Crop, modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)))
-                            else Icon(linkIcon(item.kind), null, tint = ChatColors.muted, modifier = Modifier.size(22.dp))
-                            Text(item.title, color = ChatColors.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp).widthIn(max = 150.dp))
-                            IconButton(onClick = { pendingItems = pendingItems.filterNot { it.id == item.id } }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Filled.Close, "Remove ${item.title}", tint = ChatColors.muted, modifier = Modifier.size(14.dp))
+                // Library items going with the next message, as removable chips.
+                if (pendingItems.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        pendingItems.forEach { item ->
+                            Row(
+                                Modifier.clip(RoundedCornerShape(10.dp)).background(ink.dockButton).padding(start = 4.dp, end = 2.dp, top = 3.dp, bottom = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (item.hasThumb) AsyncImage(repo.thumbUrl(item.id), null, imageLoader = repo.imageLoader, contentScale = ContentScale.Crop, modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)))
+                                else Icon(linkIcon(item.kind), null, tint = ink.onDock, modifier = Modifier.size(22.dp))
+                                Text(item.title, color = ink.onDock, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp).widthIn(max = 150.dp))
+                                IconButton(onClick = { pendingItems = pendingItems.filterNot { it.id == item.id } }, modifier = Modifier.size(24.dp)) {
+                                    Icon(Icons.Filled.Close, "Remove ${item.title}", tint = ink.onDock, modifier = Modifier.size(14.dp))
+                                }
                             }
                         }
                     }
                 }
-            }
-            pendingPhoto?.let { photo ->
-                Row(
-                    Modifier.fillMaxWidth().background(ChatColors.side).padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AsyncImage(repo.chatImageUrl(photo.id), photo.name, imageLoader = repo.imageLoader, contentScale = ContentScale.Crop, modifier = Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)))
-                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                        Text(photo.name, color = ChatColors.text, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(photo.tags.take(6).joinToString().ifBlank { "Ready to send" }, color = ChatColors.muted, fontSize = 11.sp, maxLines = 1)
+                pendingPhoto?.let { photo ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AsyncImage(repo.chatImageUrl(photo.id), photo.name, imageLoader = repo.imageLoader, contentScale = ContentScale.Crop, modifier = Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)))
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text(photo.name, color = ink.onDock, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(photo.tags.take(6).joinToString().ifBlank { "Ready to send" }, color = ink.onDock, fontSize = 14.sp, maxLines = 1)
+                        }
+                        TextButton(onClick = { pendingPhoto = null }) { Text("Remove", color = ink.onDock) }
                     }
-                    TextButton(onClick = { pendingPhoto = null }) { Text("Remove") }
-                }
-            }
-            // One pill holding the attach key, the field and send, so the composer reads
-            // as a single control rather than as a text box with buttons parked beside it.
-            Row(
-                Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Row(
-                    Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(ChatColors.input),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    // Sending a picture used to mean opening the settings sheet, finding
-                    // the images tab, uploading there, and coming back. It is a paperclip
-                    // in every other chat app, so it is one here.
-                    IconButton(onClick = { attachPicker.launch("image/*") }, enabled = !uploading && !busy) {
-                        Icon(Icons.Filled.AddPhotoAlternate, "Attach a photo", tint = ChatColors.muted)
-                    }
-                    // A library item goes by reference — a video, a game, a comic — so she
-                    // is told what it is rather than handed a still of it.
-                    IconButton(onClick = { pickerOpen = true }, enabled = !busy, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Filled.CollectionsBookmark, "Attach from the library", tint = ChatColors.muted)
-                    }
-                    TextField(
-                        draft, { draft = it },
-                        placeholder = { Text("Message", color = ChatColors.muted) },
-                        enabled = !busy, maxLines = 5,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { sendMessage() }),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent,
-                        ),
-                        modifier = Modifier.weight(1f),
-                    )
                 }
                 val canSend = (draft.isNotBlank() || pendingPhoto != null) && !busy
-                // While she is writing the button stops her: the turn returns what it had.
-                if (busy && status?.enabled == true) IconButton(
-                    onClick = { scope.launch { runCatching { repo.web.stopChat() } } },
-                    modifier = Modifier.padding(start = 7.dp).size(44.dp).clip(RoundedCornerShape(12.dp)).background(ChatColors.input),
-                ) {
-                    Icon(Icons.Filled.Stop, "Stop her reply", tint = ChatColors.text)
-                } else IconButton(
-                    onClick = { sendMessage() }, enabled = canSend,
-                    modifier = Modifier.padding(start = 7.dp).size(44.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if (canSend) ChatColors.accent else ChatColors.input),
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Send, "Send",
-                        tint = if (canSend) MaterialTheme.colorScheme.onPrimary else ChatColors.muted,
+                DockRow {
+                    DockField(
+                        draft, { draft = it },
+                        placeholder = "Message ${char.name}",
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy, maxLines = 5,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        onDone = { sendMessage() },
+                        leading = {
+                            // Sending a picture used to mean opening the settings sheet, finding
+                            // the images tab, uploading there, and coming back. It is a paperclip
+                            // in every other chat app, so it is one here.
+                            DockInner(Icons.Filled.AddPhotoAlternate, "Attach a photo", { attachPicker.launch("image/*") }, enabled = !uploading && !busy)
+                            // A library item goes by reference — a video, a game, a comic — so she
+                            // is told what it is rather than handed a still of it.
+                            DockInner(Icons.Filled.CollectionsBookmark, "Attach from the library", { pickerOpen = true }, enabled = !busy)
+                        },
                     )
+                    // While she is writing the button stops her: the turn returns what it had.
+                    if (busy && status?.enabled == true) DockButton(Icons.Filled.Stop, "Stop her reply", { scope.launch { runCatching { repo.web.stopChat() } } })
+                    else DockButton(Icons.AutoMirrored.Filled.Send, "Send", { sendMessage() }, strong = true, enabled = canSend)
                 }
             }
         }
@@ -1661,7 +1640,7 @@ fun ChatScreen(
                 if (src.isNotBlank()) AsyncImage(src, "Snap", imageLoader = repo.imageLoader, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                 else Text("This snap is gone.", color = Color.White)
                 Text(
-                    "Tap anywhere to close — it won't open again", color = Color.White.copy(alpha = .7f), fontSize = 12.sp,
+                    "Tap anywhere to close — it won't open again", color = Color.White.copy(alpha = .7f), fontSize = 13.5.sp,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp),
                 )
             }
@@ -1714,7 +1693,7 @@ fun ChatScreen(
 
     // The held message's menu: reply, copy, the retries, delete.
     holdMessage?.let { held ->
-        ModalBottomSheet(onDismissRequest = { holdMessage = null }) {
+        MenuSheet({ holdMessage = null }) {
             val redo = canRedo(held)
             if (held.thought.isBlank()) ListItem(
                 headlineContent = { Text("Reply") }, supportingContent = { Text("Quote this in your next message") },
@@ -1800,7 +1779,7 @@ fun ChatScreen(
                 onImport = { cardImporter.launch("*/*") }, onDeleteImage = { image -> scope.launch { runCatching { repo.api.deleteChatImage(image.id) }; save(ws.copy(images = ws.images - image, characters = ws.characters.map { if (it.avatarImageId == image.id) it.copy(avatarImageId = "") else it })) } },
                 onRefreshModels = { scope.launch {
                     models = runCatching { repo.api.chatModels() }.getOrNull()
-                    runCatching { repo.api.chatStatus() }.onSuccess { status = it; message = if (it.enabled) "Connected to ${it.model}." else it.message }
+                    attempt { repo.api.chatStatus() }.onSuccess { status = it; message = if (it.enabled) "Connected to ${it.model}." else it.message }
                         .onFailure { message = it.message ?: "Backend status check failed" }
                 } },
             )
@@ -1861,7 +1840,7 @@ private fun LibbyVideoCall(
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.radialGradient(
-                            listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f), Color(0xFF0B0A0D)),
+                            listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f), Color(0xFF1C0C08)),
                             radius = 1400f,
                         ),
                     ),
@@ -1898,8 +1877,8 @@ private fun LibbyVideoCall(
                 ) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFF04747)))
                     Column(Modifier.padding(start = 8.dp)) {
-                        Text("Libby", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text(if (typing) "typing…" else if (busy) "thinking…" else clock, color = Color.White.copy(alpha = .78f), fontSize = 11.sp)
+                        Text("Libby", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(if (typing) "typing…" else if (busy) "thinking…" else clock, color = Color.White.copy(alpha = .78f), fontSize = 12.5.sp)
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -1913,7 +1892,7 @@ private fun LibbyVideoCall(
                             conversation.activity.ifBlank { null }?.replaceFirstChar(Char::uppercase),
                             place?.name,
                         ).joinToString(" · "),
-                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -1946,7 +1925,7 @@ private fun LibbyVideoCall(
                     Modifier.align(Alignment.BottomEnd).padding(12.dp).widthIn(max = 420.dp).fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp)).background(Color(0xF00E0E12)).padding(12.dp),
                 ) {
-                    Text("WHERE SHE IS", color = Color.White.copy(alpha = .7f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("WHERE SHE IS", color = Color.White.copy(alpha = .7f), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(96.dp), modifier = Modifier.padding(top = 8.dp).heightIn(max = 220.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1965,13 +1944,13 @@ private fun LibbyVideoCall(
                     Text(
                         if (usable.isEmpty()) "No backgrounds yet — add and tag some in Settings, and she'll choose between them."
                         else "She picks a room herself when the scene moves; this overrides her until she moves again.",
-                        color = Color.White.copy(alpha = .6f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
+                        color = Color.White.copy(alpha = .6f), fontSize = 13.5.sp, modifier = Modifier.padding(top = 8.dp),
                     )
                 }
             }
         }
         Row(
-            Modifier.fillMaxWidth().background(Color(0xFF0C0C10)).imePadding().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().background(Color(0xFF2C140E)).imePadding().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -2020,14 +1999,14 @@ private fun CallButton(
 @Composable
 private fun SceneTile(selected: Boolean, name: String, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF26242C))
+        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF573023))
             .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         content()
         Text(
-            name, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            name, color = Color.White, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))).padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 4.dp),
         )
@@ -2067,8 +2046,8 @@ private fun IncomingCallCard(repo: Repository, char: ChatCharacter, onAnswer: ()
     ) {
         ChatAvatar(repo, char, Modifier.size(46.dp).scale(ring).clip(CircleShape))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text("${char.name} is calling", color = ChatColors.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text("Video call", color = ChatColors.muted, fontSize = 12.sp)
+            Text("${char.name} is calling", color = ChatColors.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text("Video call", color = ChatColors.muted, fontSize = 13.5.sp)
         }
         IconButton(onClick = onDecline, modifier = Modifier.size(42.dp).clip(CircleShape).background(ChatColors.danger)) {
             Icon(Icons.Filled.CallEnd, "Decline", tint = MaterialTheme.colorScheme.onError, modifier = Modifier.size(20.dp))
@@ -2109,7 +2088,7 @@ private fun LibraryPickerSheet(repo: Repository, chosen: List<LibbyAttachment>, 
             )
             Text(
                 if (chosen.isEmpty()) "Pick videos, pictures, gifs, comics or games to show her." else "${chosen.size} chosen",
-                color = ChatColors.muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp),
+                color = ChatColors.muted, fontSize = 13.5.sp, modifier = Modifier.padding(vertical = 8.dp),
             )
             when {
                 items == null -> Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -2132,7 +2111,7 @@ private fun LibraryPickerSheet(repo: Repository, chosen: List<LibbyAttachment>, 
                                 Icon(linkIcon(m.kind), null, tint = ChatColors.muted, modifier = Modifier.align(Alignment.Center).size(34.dp))
                             }
                             Text(
-                                m.title.ifBlank { "Item ${m.id}" }, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                m.title.ifBlank { "Item ${m.id}" }, color = Color.White, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
                                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))).padding(start = 6.dp, end = 6.dp, top = 16.dp, bottom = 5.dp),
                             )
@@ -2199,7 +2178,7 @@ private fun ChatInbox(
         }.sortedByDescending { it.updatedAt }
     }
 
-    Column(Modifier.fillMaxSize().background(ChatColors.main).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Column(Modifier.fillMaxSize().background(ChatColors.main).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         Row(
             Modifier.fillMaxWidth().height(58.dp).padding(start = 2.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2208,7 +2187,7 @@ private fun ChatInbox(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the library", tint = ChatColors.text)
             }
             Text(
-                "Chats", color = ChatColors.text, fontWeight = FontWeight.Bold, fontSize = 22.sp,
+                "Chats", color = ChatColors.text, style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
                 modifier = Modifier.weight(1f).padding(start = if (onBack == null) 14.dp else 0.dp),
             )
             IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Chat settings", tint = ChatColors.muted) }
@@ -2225,27 +2204,13 @@ private fun ChatInbox(
                 }
             }
         }
-        TextField(
-            query, onQuery,
-            placeholder = { Text("Search conversations", color = ChatColors.muted) },
-            leadingIcon = { Icon(Icons.Filled.Search, null, tint = ChatColors.muted) },
-            singleLine = true,
-            shape = RoundedCornerShape(22.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = ChatColors.input,
-                unfocusedContainerColor = ChatColors.input,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-            ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-        )
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ws.characters.forEach { friend ->
                 Column(
-                    Modifier.width(66.dp).clip(RoundedCornerShape(12.dp)).clickable { onFriend(friend.id) }.padding(vertical = 4.dp),
+                    Modifier.width(72.dp).clip(RoundedCornerShape(12.dp)).clickable { onFriend(friend.id) }.padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box {
@@ -2260,27 +2225,26 @@ private fun ChatInbox(
                         }
                     }
                     Text(
-                        friend.name, color = ChatColors.text, fontSize = 11.sp, maxLines = 1,
+                        friend.name, color = ChatColors.text, fontSize = 14.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp),
                     )
                 }
             }
             Column(
-                Modifier.width(66.dp).clip(RoundedCornerShape(12.dp)).clickable { onAddFriend() }.padding(vertical = 4.dp),
+                Modifier.width(72.dp).clip(RoundedCornerShape(12.dp)).clickable { onAddFriend() }.padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.size(52.dp).clip(CircleShape).background(ChatColors.input), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.PersonAdd, "Add a friend", tint = ChatColors.muted)
                 }
-                Text("Add", color = ChatColors.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+                Text("Add", color = ChatColors.muted, fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
             }
         }
-        HorizontalDivider(color = ChatColors.input)
         if (rows.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
                     if (terms.isEmpty()) "No conversations yet — tap a friend above to start one." else "Nothing matched that.",
-                    color = ChatColors.muted, fontSize = 13.sp, modifier = Modifier.padding(24.dp),
+                    color = ChatColors.muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(24.dp),
                 )
             }
         } else {
@@ -2302,16 +2266,23 @@ private fun ChatInbox(
             }
         }
         Text(
-            if (online) "● Model online" else "○ Libby answers locally; other friends need a model",
-            color = if (online) ChatColors.accent else ChatColors.muted,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+            if (online) "Model online" else "Libby answers locally; other friends need a model",
+            color = ChatColors.muted,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
         )
+        Dock {
+            DockRow {
+                DockField(query, onQuery, "Search conversations", Modifier.weight(1f), icon = Icons.Filled.Search, clearable = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
+                DockButton(Icons.Filled.PersonAdd, "Add a friend", onAddFriend)
+            }
+        }
     }
 
     holdOn?.let { target ->
         val friend = ws.characters.firstOrNull { it.id == target.characterId }
-        ModalBottomSheet(onDismissRequest = { holdOn = null }) {
+        MenuSheet({ holdOn = null }) {
             Text(
                 target.title, style = MaterialTheme.typography.titleMedium, maxLines = 2,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -2363,17 +2334,17 @@ private fun ChatInboxRow(
                 }
                 Text(
                     friend?.name ?: "Conversation", color = ChatColors.text, fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                Text(chatInboxStamp(convo.updatedAt), color = ChatColors.muted, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp))
+                Text(chatInboxStamp(convo.updatedAt), color = ChatColors.muted, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
             }
             Text(
-                conversationPreview(convo), color = ChatColors.muted, fontSize = 13.sp,
+                conversationPreview(convo), color = ChatColors.muted, fontSize = 16.5.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp),
             )
             if (showTitle) {
                 Text(
-                    convo.title, color = ChatColors.muted.copy(alpha = .65f), fontSize = 11.sp,
+                    convo.title, color = ChatColors.muted.copy(alpha = .85f), fontSize = 14.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -2395,7 +2366,7 @@ private fun OneShotBar(shot: LibbyOneShot, convo: ChatConversation, onEnd: () ->
         Text(
             if (scene.isBlank()) "One-shot · set the scene in your first message. Nothing of it is remembered."
             else "One-shot · ${scene.replace('\n', ' ')}",
-            color = ChatColors.text, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            color = ChatColors.text, fontSize = 13.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 8.dp),
         )
         TextButton(onClick = onEnd) { Text("End", color = ChatColors.accent, fontWeight = FontWeight.SemiBold) }
@@ -2459,7 +2430,7 @@ private fun chatInboxStamp(at: Long): String = when (startOfDay(at)) {
 private fun ChatDaySeparator(at: Long) {
     Box(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
         Text(
-            chatDayLabel(at), color = ChatColors.muted, fontSize = 11.sp,
+            chatDayLabel(at), color = ChatColors.muted, fontSize = 12.5.sp,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(ChatColors.side)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         )
@@ -2545,16 +2516,16 @@ private fun ChatSettings(
                 TextField(char.name, { onCharacter(char.copy(name = it)) }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
                 TextField(char.description, { onCharacter(char.copy(description = it)) }, label = { Text("Description") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
                 TextField(char.appearance, { onCharacter(char.copy(appearance = it)) }, label = { Text("Appearance") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
-                Text("Written as picture tags (\"long orange hair, red eyes\"). Also how they recognise a photo of themselves when you share one.", color = ChatColors.muted, fontSize = 11.sp)
+                Text("Written as picture tags (\"long orange hair, red eyes\"). Also how they recognise a photo of themselves when you share one.", color = ChatColors.muted, fontSize = 12.5.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { TextField(char.personality, { onCharacter(char.copy(personality = it)) }, label = { Text("Personality") }, maxLines = 3, modifier = Modifier.weight(1f)); TextField(char.scenario, { onCharacter(char.copy(scenario = it)) }, label = { Text("Scenario") }, maxLines = 3, modifier = Modifier.weight(1f)) }
                 TextField(char.kinks, { onCharacter(char.copy(kinks = it)) }, label = { Text("Kinks and turn-ons") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
                 TextField(char.systemPrompt, { onCharacter(char.copy(systemPrompt = it)) }, label = { Text("System prompt") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
                 TextField(char.firstMessage, { onCharacter(char.copy(firstMessage = it)) }, label = { Text("First message") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
                 TextField(char.exampleDialogue, { onCharacter(char.copy(exampleDialogue = it)) }, label = { Text("Example dialogue") }, maxLines = 4, modifier = Modifier.fillMaxWidth())
-                Text("{{char}} and {{user}} are filled in with the character's name and your profile name. Examples are used as a voice reference, never replayed as conversation.", color = ChatColors.muted, fontSize = 11.sp)
+                Text("{{char}} and {{user}} are filled in with the character's name and your profile name. Examples are used as a voice reference, never replayed as conversation.", color = ChatColors.muted, fontSize = 12.5.sp)
                 if (char.id == "libby") {
                     Text("Her life", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                    Text("Beyond the card: what she is usually up to, what she reaches for, what you are to each other, how she writes, and her own limits.", color = ChatColors.muted, fontSize = 11.sp)
+                    Text("Beyond the card: what she is usually up to, what she reaches for, what you are to each other, how she writes, and her own limits.", color = ChatColors.muted, fontSize = 12.5.sp)
                     TextField(char.routine, { onCharacter(char.copy(routine = it)) }, label = { Text("Around the place — what she is usually doing") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
                     TextField(char.tastes, { onCharacter(char.copy(tastes = it)) }, label = { Text("Her taste on the shelves") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
                     TextField(char.relationship, { onCharacter(char.copy(relationship = it)) }, label = { Text("What you are to each other") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
@@ -2562,7 +2533,7 @@ private fun ChatSettings(
                     TextField(char.limits, { onCharacter(char.copy(limits = it)) }, label = { Text("Her own limits") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
                 }
                 if (char.id != "libby") {
-                    Text("Default mode", color = ChatColors.muted, fontSize = 12.sp)
+                    Text("Default mode", color = ChatColors.muted, fontSize = 13.5.sp)
                     Row(Modifier.horizontalScroll(rememberScrollState())) { chatModes.forEach { mode -> Text(mode.label, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (char.defaultMode == mode.id) ChatColors.accent else ChatColors.input).clickable { onCharacter(char.copy(defaultMode = mode.id)) }.padding(10.dp, 6.dp)) } }
                 }
                 Text("Card weight ${"%.2f".format(char.promptWeight)}", color = ChatColors.muted); Slider(char.promptWeight.toFloat(), { onCharacter(char.copy(promptWeight = it.toDouble())) }, valueRange = .1f..2f)
@@ -2571,7 +2542,7 @@ private fun ChatSettings(
             "generation" -> Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 ChatModelSection(repo, models, onChanged = onRefreshModels)
                 if (char.id == "libby") {
-                    Text("Libby chooses her own tone, emotion, and intensity from the conversation.", color = ChatColors.muted, fontSize = 12.sp)
+                    Text("Libby chooses her own tone, emotion, and intensity from the conversation.", color = ChatColors.muted, fontSize = 13.5.sp)
                 } else {
                     Text("Mode", color = ChatColors.muted)
                     Row(Modifier.horizontalScroll(rememberScrollState())) { chatModes.forEach { mode -> Text(mode.label, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (convo.mode == mode.id) ChatColors.accent else ChatColors.input).clickable { onConversation(convo.copy(mode = mode.id)) }.padding(10.dp, 6.dp)) } }
@@ -2583,7 +2554,7 @@ private fun ChatSettings(
                 // is not a longer reply: the prompt is fitted to leave exactly the room the
                 // budget reserved, and the server caps this one field at that figure.
                 ChatSlider("Max reply tokens", convo.options, "max_tokens", 64f, 1536f, 512f) { onConversation(convo.copy(options = convo.options.withNumber("max_tokens", it))) }
-                Text("Untouched, these show what the server picked for the last turn — it tunes them to what the turn is for. Moving one pins it for this conversation.", color = ChatColors.muted, fontSize = 11.sp)
+                Text("Untouched, these show what the server picked for the last turn — it tunes them to what the turn is for. Moving one pins it for this conversation.", color = ChatColors.muted, fontSize = 12.5.sp)
                 if (char.id != "libby") {
                     Text("Intensity ${convo.intensity}/5", color = ChatColors.muted)
                     Slider(convo.intensity.toFloat(), { onConversation(convo.copy(intensity = it.toInt(), progress = it.toDouble())) }, valueRange = 1f..5f, steps = 3)
@@ -2592,13 +2563,13 @@ private fun ChatSettings(
                 OutlinedButton(onClick = { runCatching { Json.parseToJsonElement(advancedOptions).jsonObject }.onSuccess { onConversation(convo.copy(options = it)) } }) { Text("Apply advanced options") }
             }
             "images" -> Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text("Uploads are scanned locally and sent only when tags match the chat.", color = ChatColors.muted, fontSize = 12.sp)
+                Text("Uploads are scanned locally and sent only when tags match the chat.", color = ChatColors.muted, fontSize = 13.5.sp)
                 TextField(imageTags, onImageTags, label = { Text("Extra tags: beach, happy…") }, modifier = Modifier.fillMaxWidth())
                 Button(onClick = onPickImage, enabled = !uploading, modifier = Modifier.padding(vertical = 5.dp)) {
                     if (uploading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                     Text(if (uploading) "  Scanning…" else "Upload and scan")
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { ws.images.filter { it.characterId == char.id }.forEach { image -> Column(Modifier.width(110.dp)) { AsyncImage(repo.chatImageUrl(image.id), image.name, imageLoader = repo.imageLoader, modifier = Modifier.size(110.dp).clip(RoundedCornerShape(10.dp))); Text(image.tags.joinToString().ifBlank { "No tags" }, fontSize = 10.sp, maxLines = 2); TextButton(onClick = { onDeleteImage(image) }) { Text("Delete", color = ChatColors.danger) } } } }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { ws.images.filter { it.characterId == char.id }.forEach { image -> Column(Modifier.width(110.dp)) { AsyncImage(repo.chatImageUrl(image.id), image.name, imageLoader = repo.imageLoader, modifier = Modifier.size(110.dp).clip(RoundedCornerShape(10.dp))); Text(image.tags.joinToString().ifBlank { "No tags" }, fontSize = 12.sp, maxLines = 2); TextButton(onClick = { onDeleteImage(image) }) { Text("Delete", color = ChatColors.danger) } } } }
                 ChatGalleryExport(repo, char.id, libby)
             }
             "profile" -> Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2624,15 +2595,15 @@ private fun LibbyMemorySection(repo: Repository) {
     Column(Modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         HorizontalDivider()
         Text("What Libby remembers", fontWeight = FontWeight.SemiBold, color = ChatColors.text)
-        Text("Libby quietly keeps things you tell her and carries them into later chats. Remove any of it, or clear it all.", color = ChatColors.muted, fontSize = 11.sp)
+        Text("Libby quietly keeps things you tell her and carries them into later chats. Remove any of it, or clear it all.", color = ChatColors.muted, fontSize = 12.5.sp)
         val current = memories
         when {
-            current == null -> Text("Loading…", color = ChatColors.muted, fontSize = 12.sp)
-            current.isEmpty() -> Text("Nothing yet. She'll start remembering as you talk.", color = ChatColors.muted, fontSize = 12.sp)
+            current == null -> Text("Loading…", color = ChatColors.muted, fontSize = 13.5.sp)
+            current.isEmpty() -> Text("Nothing yet. She'll start remembering as you talk.", color = ChatColors.muted, fontSize = 13.5.sp)
             else -> {
                 current.forEach { memory ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(ChatColors.input).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(memory.text, color = ChatColors.text, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+                        Text(memory.text, color = ChatColors.text, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
                         IconButton(onClick = { scope.launch { runCatching { repo.api.forgetLibbyMemory(memory.id) }.onSuccess { memories = memories?.filterNot { it.id == memory.id } } } }) {
                             Icon(Icons.Filled.Delete, "Forget this", tint = ChatColors.muted, modifier = Modifier.size(18.dp))
                         }
@@ -2656,7 +2627,7 @@ private fun JsonObject.withNumber(key: String, value: Float) = buildJsonObject {
 @Composable
 private fun ChatSlider(label: String, options: JsonObject, key: String, min: Float, max: Float, fallback: Float, onChange: (Float) -> Unit) {
     val value = options[key]?.jsonPrimitive?.doubleOrNull?.toFloat()?.coerceIn(min, max) ?: fallback
-    Text("$label ${"%.2f".format(value)}", color = ChatColors.muted, fontSize = 12.sp); Slider(value, onChange, valueRange = min..max)
+    Text("$label ${"%.2f".format(value)}", color = ChatColors.muted, fontSize = 13.5.sp); Slider(value, onChange, valueRange = min..max)
 }
 
 @Composable
@@ -2665,8 +2636,8 @@ private fun ChatIntro(repo: Repository, char: ChatCharacter, convo: ChatConversa
         ChatAvatar(repo, char, Modifier.size(54.dp).clip(CircleShape))
         Column(Modifier.padding(start = 12.dp)) {
             Text(char.name, color = ChatColors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(char.description.ifBlank { "This is the beginning of your conversation." }, color = ChatColors.muted, fontSize = 12.sp, maxLines = 2)
-            Text(if (status?.enabled == true) "Running on ${status.model}${if (status.contextLimit > 0) " · ${status.contextLimit} token context" else ""}" else if (char.id == "libby") "Built-in local replies" else "Waiting for a local model", color = if (status?.enabled == true) ChatColors.accent else ChatColors.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(char.description.ifBlank { "This is the beginning of your conversation." }, color = ChatColors.muted, fontSize = 13.5.sp, maxLines = 2)
+            Text(if (status?.enabled == true) "Running on ${status.model}${if (status.contextLimit > 0) " · ${status.contextLimit} token context" else ""}" else if (char.id == "libby") "Built-in local replies" else "Waiting for a local model", color = if (status?.enabled == true) ChatColors.accent else ChatColors.muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -2697,13 +2668,13 @@ private fun ChatThoughtRow(char: ChatCharacter, entry: StoredChatMessage) {
         Column(Modifier.padding(start = 11.dp)) {
             Text(
                 if (aloud) "${char.name}, to herself — you overhear it" else "${char.name} thinks, and doesn't say it",
-                color = ChatColors.muted, fontSize = 11.sp,
+                color = ChatColors.muted, fontSize = 12.5.sp,
             )
             Text(
                 entry.content,
                 color = ChatColors.text.copy(alpha = if (aloud) .85f else .72f),
                 fontStyle = if (aloud) FontStyle.Normal else FontStyle.Italic,
-                fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp),
+                fontSize = 16.5.sp, modifier = Modifier.padding(top = 2.dp),
             )
         }
     }
@@ -2840,16 +2811,16 @@ private fun ChatMessageRow(
                     Column(Modifier.padding(start = 7.dp, top = 3.dp, bottom = 3.dp)) {
                         Text(
                             if (ref.role == "assistant") char.name else ws.profile.displayName.ifBlank { "You" },
-                            color = if (friend) ChatColors.accent else ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (friend) ChatColors.accent else ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
                         )
-                        Text(ref.excerpt, color = ink.copy(alpha = .8f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(ref.excerpt, color = ink.copy(alpha = .8f), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
             if (entry.voice) {
                 ChatVoiceNote(entry, ink) { repo.speech.speak(entry.content, 3) }
             } else if (words) {
-                Text(richChatText(entry.content, entry.links, onOpenMedia, if (friend) ChatColors.accent else ink), color = ink, fontSize = 15.sp)
+                Text(richChatText(entry.content, entry.links, onOpenMedia, if (friend) ChatColors.accent else ink), color = ink, fontSize = 16.5.sp)
             }
             if (entry.snap) {
                 // A snap is a tile, never the picture: tap to open while unopened, and
@@ -2866,8 +2837,8 @@ private fun ChatMessageRow(
                         tint = if (entry.opened) ink.copy(alpha = .5f) else ChatColors.accent, modifier = Modifier.size(26.dp),
                     )
                     Column {
-                        Text(if (entry.opened) "Opened" else "Tap to view", color = ink.copy(alpha = if (entry.opened) .6f else 1f), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        if (!entry.opened) Text("Snap from ${char.name}", color = ink.copy(alpha = .7f), fontSize = 11.sp)
+                        Text(if (entry.opened) "Opened" else "Tap to view", color = ink.copy(alpha = if (entry.opened) .6f else 1f), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        if (!entry.opened) Text("Snap from ${char.name}", color = ink.copy(alpha = .7f), fontSize = 12.5.sp)
                     }
                 }
             } else {
@@ -2890,12 +2861,12 @@ private fun ChatMessageRow(
                     Modifier.clip(CircleShape).background(ChatColors.side)
                         .then(if (friend && reaction.by == "user") Modifier.clickable { onReact(entry, reaction.emoji) } else Modifier)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) { Text(reaction.emoji, fontSize = 13.sp) }
+                ) { Text(reaction.emoji, fontSize = 14.sp) }
             }
         }
         } // Box
         if (receipt.isNotBlank()) Text(
-            receipt, color = if (receipt.startsWith("Read")) ChatColors.accent else ChatColors.muted, fontSize = 10.5.sp,
+            receipt, color = if (receipt.startsWith("Read")) ChatColors.accent else ChatColors.muted, fontSize = 12.5.sp,
             modifier = Modifier.padding(top = if (entry.reactions.isNotEmpty()) 10.dp else 3.dp, end = 6.dp),
         )
         } // Column
@@ -2908,7 +2879,7 @@ private fun ChatMessageRow(
 @Composable
 private fun ChatStamp(at: Long, friend: Boolean, tint: Color, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(timeOf(at), color = tint, fontSize = 10.sp)
+        Text(timeOf(at), color = tint, fontSize = 12.sp)
         if (!friend) Icon(Icons.Filled.DoneAll, null, tint = tint, modifier = Modifier.size(13.dp))
     }
 }
@@ -2949,8 +2920,8 @@ private fun ChatActionCards(
                     modifier = Modifier.size(20.dp).padding(top = 1.dp),
                 )
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text(action.label, color = ChatColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(action.detail, color = ChatColors.muted, fontSize = 12.sp)
+                    Text(action.label, color = ChatColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(action.detail, color = ChatColors.muted, fontSize = 13.5.sp)
                     when (state) {
                         "pending" -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Button(onClick = {
@@ -2969,11 +2940,11 @@ private fun ChatActionCards(
                             }) { Text("Allow") }
                             TextButton(onClick = { state = "declined"; status = "You said no." }) { Text("Not now") }
                         }
-                        "running" -> Text("Working on it…", color = ChatColors.muted, fontSize = 12.sp)
+                        "running" -> Text("Working on it…", color = ChatColors.muted, fontSize = 13.5.sp)
                         else -> Text(
                             status,
                             color = if (state == "failed") ChatColors.danger else ChatColors.muted,
-                            fontSize = 12.sp,
+                            fontSize = 13.5.sp,
                         )
                     }
                 }
@@ -3062,7 +3033,7 @@ private fun ChatAttachments(
                     // out of the collection does: it is a thing that has a name, and the name
                     // is how the user knows which one they are being handed.
                     if (!item.self) Text(
-                        item.title, color = ChatColors.text, fontSize = 12.sp, maxLines = 1,
+                        item.title, color = ChatColors.text, fontSize = 13.5.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                     )
@@ -3082,8 +3053,8 @@ private fun ChatAttachments(
                         contentAlignment = Alignment.Center,
                     ) { Icon(linkIcon(item.kind), null, tint = ChatColors.muted, modifier = Modifier.size(24.dp)) }
                     Column(Modifier.weight(1f).padding(start = 11.dp, end = 6.dp)) {
-                        Text(item.title, color = ChatColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("Tap to open · ${item.kind.replaceFirstChar(Char::uppercase)}", color = ChatColors.muted, fontSize = 11.sp, maxLines = 1)
+                        Text(item.title, color = ChatColors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("Tap to open · ${item.kind.replaceFirstChar(Char::uppercase)}", color = ChatColors.muted, fontSize = 12.5.sp, maxLines = 1)
                     }
                 }
             }
@@ -3119,8 +3090,8 @@ private fun ChatLinkChips(repo: Repository, links: List<LibbyLink>, onOpenMedia:
                     contentAlignment = Alignment.Center,
                 ) { Icon(linkIcon(link.kind), null, tint = ChatColors.muted, modifier = Modifier.size(20.dp)) }
                 Column(Modifier.weight(1f).padding(start = 10.dp, end = 6.dp)) {
-                    Text(link.title, color = ChatColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(link.kind.replaceFirstChar(Char::uppercase), color = ChatColors.muted, fontSize = 11.sp, maxLines = 1)
+                    Text(link.title, color = ChatColors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(link.kind.replaceFirstChar(Char::uppercase), color = ChatColors.muted, fontSize = 12.5.sp, maxLines = 1)
                 }
             }
         }
@@ -3220,7 +3191,7 @@ private fun LibbyChatBanner(
             Text(char.name, color = accent, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
             Text(
                 (if (busy) "Typing…" else status) + " · " + emotion + (if (conversation.activity.isNotBlank()) ", ${conversation.activity}" else ""),
-                color = ChatColors.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = ChatColors.muted, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         Row(
@@ -3230,7 +3201,7 @@ private fun LibbyChatBanner(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(Icons.Filled.Videocam, null, tint = Color.White, modifier = Modifier.size(14.dp))
-            Text("Call", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("Call", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -3297,7 +3268,7 @@ private fun CardExpressionBanner(repo: Repository, char: ChatCharacter, conversa
             Text(char.name, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
             Text(
                 (if (typing) "Typing… · " else "") + label.replace('_', ' ').replaceFirstChar(Char::uppercase),
-                color = ChatColors.muted, fontSize = 12.sp, maxLines = 1,
+                color = ChatColors.muted, fontSize = 13.5.sp, maxLines = 1,
             )
         }
     }
@@ -3387,7 +3358,7 @@ private fun ChatMakingRow(repo: Repository, char: ChatCharacter, work: CameraWor
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.PhotoCamera, null, tint = ChatColors.accent, modifier = Modifier.size(20.dp))
-                    Text(work.label, color = ChatColors.text, fontSize = 13.sp)
+                    Text(work.label, color = ChatColors.text, fontSize = 14.sp)
                 }
                 // Determinate while the generator reports steps; between them (judging,
                 // saving) there is nothing to measure, so it only says it is working.
@@ -3480,7 +3451,7 @@ private fun ChatRating(record: ChatImage, onRate: (ChatImage, String) -> Unit, o
         listOf("love" to "❤️", "like" to "👍", "dislike" to "👎").forEach { (value, emoji) ->
             val on = record.rating == value
             Text(
-                emoji, fontSize = 15.sp,
+                emoji, fontSize = 16.5.sp,
                 modifier = Modifier.clip(CircleShape).clickable { onRate(record, if (on) "" else value) }
                     .alpha(if (on) 1f else .5f).padding(horizontal = 6.dp, vertical = 3.dp),
             )
@@ -3515,7 +3486,7 @@ private fun ChatVoiceNote(entry: StoredChatMessage, ink: Color, onPlay: () -> Un
                 }
             }
         }
-        Text(entry.content, color = ink.copy(alpha = .7f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Text(entry.content, color = ink.copy(alpha = .7f), fontSize = 13.5.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

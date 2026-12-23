@@ -47,6 +47,23 @@ func TestAShareKeyUploadsAfterTheSessionHasEnded(t *testing.T) {
 	}
 }
 
+// A comic saved out of Browse takes the server minutes, and the phone asking again after
+// a dropped connection has usually been put away, and so signed itself out, by then. Only
+// the save is opened: what the source lists stays the session's to look at.
+func TestAShareKeySavesOutOfBrowseButCannotBrowse(t *testing.T) {
+	s, token := newTestServer(t)
+	h := s.Handler()
+	key := shareKey(t, s, token, "Pixel 9")
+	if rec := do(t, h, key, http.MethodPost, "/api/sources/no-such-source/save", `{}`); rec.Code == http.StatusForbidden || rec.Code == http.StatusUnauthorized {
+		t.Fatalf("save on the share key: %d %s", rec.Code, rec.Body)
+	}
+	for _, path := range []string{"/api/sources", "/api/sources/4chan/browse?feed=gif", "/api/sources/4chan/item/1/pages"} {
+		if rec := do(t, h, key, http.MethodGet, path, ""); rec.Code != http.StatusForbidden {
+			t.Fatalf("GET %s with a share key: %d", path, rec.Code)
+		}
+	}
+}
+
 // Whoever has the phone can add through it and see nothing.
 func TestAShareKeyAddsButReadsNothing(t *testing.T) {
 	s, token := newTestServer(t)

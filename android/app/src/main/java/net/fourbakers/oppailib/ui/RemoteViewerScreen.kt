@@ -2,30 +2,26 @@ package net.fourbakers.oppailib.ui
 
 import android.app.Activity
 import android.content.res.Configuration
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,10 +29,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,8 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -62,13 +58,18 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import net.fourbakers.oppailib.data.serverMessage
 import net.fourbakers.oppailib.data.Repository
 import net.fourbakers.oppailib.data.SourceItem
-import net.fourbakers.oppailib.data.SourceSaveRequest
 import net.fourbakers.oppailib.data.errorSentence
+import net.fourbakers.oppailib.work.ImportWorker
+import net.fourbakers.oppailib.work.SourceSaves
 
 /**
  * The viewer for a *remote* item. Same feed gesture as the library's viewer, but
@@ -90,11 +91,10 @@ fun RemoteViewerScreen(
     items: List<SourceItem>,
     startIndex: Int,
     onClose: () -> Unit,
-    onSaved: () -> Unit,
-    onSaveFailed: (String) -> Unit,
+    /** Something to say over the browser once this has closed, or in it if it has not. */
+    onMessage: (String) -> Unit,
 ) {
     if (items.isEmpty()) { onClose(); return }
-    HideNavigationBar()
 
     val feed = rememberPagerState(initialPage = startIndex.coerceIn(0, items.lastIndex)) { items.size }
     var chrome by remember { mutableStateOf(true) }
@@ -111,8 +111,18 @@ fun RemoteViewerScreen(
     }
 
     val settled = items.getOrNull(feed.settledPage)
-    val saving = remember { mutableStateMapOf<String, Boolean>() }
-    val saved = remember { mutableStateMapOf<String, Boolean>() }
+    val context = LocalContext.current
+    val job = settled?.let { SourceSaves.jobFor(sourceId, it.id) }
+    val work by remember(job) {
+        if (job == null) flowOf(null) else WorkManager.getInstance(context).getWorkInfoByIdFlow(job)
+    }.collectAsState(null)
+    val saving = job != null && work?.state?.isFinished != true
+    val saved = work?.state == WorkInfo.State.SUCCEEDED
+    // Why it failed, for as long as you are still looking at the thing it was for. The
+    // notification says it too, for when you are not.
+    LaunchedEffect(work?.state) {
+        if (work?.state == WorkInfo.State.FAILED) Toast.makeText(context, work?.outputData?.getString(ImportWorker.KEY_WHY) ?: "Couldn't save that", Toast.LENGTH_LONG).show()
+    }
 
     val player = rememberRemotePlayer(repo, sourceId, settled)
     // Hoisted like the player, and for the same reason: its page scrubber lives in the
@@ -175,87 +185,17 @@ fun RemoteViewerScreen(
 
         if (chrome && settled != null) {
             Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().background(Color(0x99000000))
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .windowInsetsPadding(WindowInsets.statusBars).padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        settled.title,
-                        color = Color.White,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp),
-                    )
-                    Text(
-                        "${feed.currentPage + 1}/${items.size}",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
+                ViewerTop(settled.title, "${feed.currentPage + 1} of ${items.size}") {
                     // On 4chan the picture is half the post; the thread is the other half.
-                    if (settled.hasComments) {
-                        IconButton(onClick = { commentsFor = settled }) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Comment,
-                                contentDescription = "Read the comments",
-                                tint = Color.White,
-                            )
-                        }
+                    if (settled.hasComments) IconButton(onClick = { commentsFor = settled }) {
+                        Icon(Icons.AutoMirrored.Filled.Comment, contentDescription = "Read the comments")
                     }
-                    IconButton(
-                        enabled = saving[settled.id] != true && saved[settled.id] != true,
-                        onClick = {
-                            saving[settled.id] = true
-                            scope.launch {
-                                runCatching {
-                                    repo.api.saveFromSource(
-                                        sourceId,
-                                        SourceSaveRequest(
-                                            mediaUrl = settled.mediaUrl.ifEmpty { null },
-                                            itemId = settled.id,
-                                            pageUrl = settled.pageUrl.ifEmpty { null },
-                                            title = settled.title.ifEmpty { null },
-                                            kind = settled.kind,
-                                            tags = settled.tags,
-                                        ),
-                                    )
-                                }.onSuccess {
-                                    saved[settled.id] = true
-                                    onSaved()
-                                }.onFailure {
-                                    onSaveFailed(it.message ?: "Couldn't save that")
-                                }
-                                saving[settled.id] = false
-                            }
-                        },
-                    ) {
-                        if (saving[settled.id] == true) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        } else {
-                            Icon(
-                                Icons.Filled.Download,
-                                contentDescription = "Save to library",
-                                tint = if (saved[settled.id] == true) Color(0xFF4CAF50) else Color.White,
-                            )
-                        }
-                    }
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Filled.Close, "Close", tint = Color.White)
-                    }
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
                 }
 
                 Box(Modifier.weight(1f))
 
-                Column(
-                    Modifier.fillMaxWidth().background(Color(0x99000000))
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .windowInsetsPadding(WindowInsets.navigationBars),
-                ) {
+                ViewerDock {
                     // Tapping the video brings the chrome up; the chrome says what's next.
                     if (!isLandscape && settled.kind == "video") {
                         val videoItems = items.mapIndexedNotNull { index, item ->
@@ -294,12 +234,25 @@ fun RemoteViewerScreen(
                             onToggleRtl = { comic.setRtl(!comic.rtl) },
                         )
                     }
-                    Text(
-                        settled.kind + (if (settled.width > 0) " · ${settled.width}×${settled.height}" else ""),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(12.dp),
-                    )
+                    // The save is the one thing this viewer is for, so it is a button with
+                    // words on it rather than a small arrow in the corner.
+                    DockRow {
+                        Text(
+                            settled.kind.replaceFirstChar { it.uppercase() } + (if (settled.width > 0) "  ${settled.width}×${settled.height}" else ""),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f).align(Alignment.CenterVertically).padding(start = 8.dp),
+                        )
+                        DockGo(
+                            when { saved -> "In your library"; saving -> "Saving…"; else -> "Save" },
+                            {
+                                SourceSaves.save(context, sourceId, settled)
+                                onMessage(if (settled.kind == "comic") "Saving the comic. You can close it; it carries on." else "Saving to your library")
+                            },
+                            icon = if (saved) Icons.Filled.Check else Icons.Filled.Download,
+                            enabled = !saving && !saved,
+                            strong = !saved,
+                        )
+                    }
                 }
             }
         }
@@ -362,7 +315,7 @@ private fun rememberRemoteComicReader(repo: Repository, sourceId: String, item: 
     LaunchedEffect(item.id) {
         runCatching { repo.api.sourcePages(sourceId, item.id).pages }
             .onSuccess { pages = it }
-            .onFailure { error = it.message ?: "Couldn't open that gallery" }
+            .onFailure { error = it.serverMessage("Couldn't open that gallery") }
     }
 
     // The pager has to exist before the pages land (it's what the reader renders into),

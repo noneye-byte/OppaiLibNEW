@@ -9,13 +9,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -46,7 +45,6 @@ import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,8 +55,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,8 +62,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,13 +71,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.fourbakers.oppailib.data.GameBrowseAddRequest
@@ -94,8 +92,6 @@ import net.fourbakers.oppailib.data.GameUpdatesResponse
 import net.fourbakers.oppailib.data.Repository
 import net.fourbakers.oppailib.data.isSignedOut
 import net.fourbakers.oppailib.data.serverMessage
-import java.text.DateFormat
-import java.util.Date
 
 /**
  * The game catalogues on the phone: itch.io, F95zone, and the updates waiting.
@@ -128,9 +124,6 @@ fun GameBrowseScreen(
     openAt: String = FACE_F95,
     onBack: () -> Unit,
     onOpenMedia: (Long) -> Unit,
-    // A tab along the bottom has no back arrow: there is nowhere "back" to go that the
-    // bar doesn't already show. System back still leaves, through [onBack].
-    topLevel: Boolean = false,
 ) {
     var face by remember { mutableStateOf(openAt) }
 
@@ -172,7 +165,7 @@ fun GameBrowseScreen(
 
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -230,7 +223,7 @@ fun GameBrowseScreen(
     fun loadUpdates() {
         updatesLoading = true
         scope.launch {
-            runCatching { repo.api.gameUpdates() }
+            attempt { repo.api.gameUpdates() }
                 .onSuccess { updates = it }
                 .onFailure { say(it.serverMessage("Couldn't read the update list")) }
             updatesLoading = false
@@ -291,7 +284,7 @@ fun GameBrowseScreen(
     fun signOut() {
         val site = face
         scope.launch {
-            runCatching { repo.api.gameSiteLogout(site) }
+            attempt { repo.api.gameSiteLogout(site) }
                 .onSuccess { acct ->
                     sites = sites?.let { s -> s.copy(sites = s.sites.map { if (it.site == site) acct else it }) }
                     results = emptyList()
@@ -347,7 +340,7 @@ fun GameBrowseScreen(
 
     fun acknowledge(id: Long) {
         scope.launch {
-            runCatching { repo.api.acknowledgeGameRemote(id) }
+            attempt { repo.api.acknowledgeGameRemote(id) }
                 .onSuccess { loadUpdates(); repo.notifyLibraryChanged() }
                 .onFailure { say(it.serverMessage("Couldn't mark that as installed")) }
         }
@@ -355,7 +348,7 @@ fun GameBrowseScreen(
 
     fun checkAll() {
         scope.launch {
-            runCatching { repo.api.gameUpdatesCheck() }
+            attempt { repo.api.gameUpdatesCheck() }
                 // Re-read rather than trusting the start response: the sweep's own
                 // progress is what the polling effect below keys on.
                 .onSuccess { loadUpdates() }
@@ -366,22 +359,30 @@ fun GameBrowseScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = { Text("Games") },
-                navigationIcon = {
-                    if (!topLevel) IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            PageTop(
+                "Find games",
+                navigation = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+            ) {
+                if (face != FACE_UPDATES && account?.signedIn == true) {
+                    ToolButton(Icons.AutoMirrored.Filled.Logout, "Sign out", { signOut() }, label = "Sign out", bare = true)
+                }
+            }
+        },
+        bottomBar = {
+            Dock(row = if (face == FACE_UPDATES || account?.signedIn != true) null else ({
+                DockRow {
+                    val go = {
+                        focus.clearFocus()
+                        query = draft.trim()
+                        search(1)
                     }
-                },
-                actions = {
-                    if (face != FACE_UPDATES && account?.signedIn == true) {
-                        TextButton(onClick = { signOut() }) {
-                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("  Sign out", maxLines = 1)
-                        }
-                    }
-                },
-            )
+                    DockField(
+                        draft, { draft = it }, "Search ${account.label}", Modifier.weight(1f), icon = Icons.Filled.Search, clearable = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), onDone = go,
+                    )
+                    DockGo("Search", go)
+                }
+            }))
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
@@ -411,25 +412,11 @@ fun GameBrowseScreen(
                     busy = signingIn,
                     error = signInError,
                     onCookie = { cookie = it },
-                    onSubmit = { keyboard?.hide(); signIn() },
+                    onSubmit = { focus.clearFocus(); signIn() },
                     onRetry = { scope.launch { loadSites() } },
                 )
 
                 else -> {
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        label = { Text("Search ${account.label}") },
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
-                            keyboard?.hide()
-                            query = draft.trim()
-                            search(1)
-                        }),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
                     // itch.io's search has no ordering and answers every page with the
                     // same batch, so offering its sorts over a search would be offering
                     // buttons that do nothing.
@@ -515,13 +502,9 @@ private const val FACE_UPDATES = "updates"
 
 @Composable
 private fun FaceRow(face: String, onSelect: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    InkChipRow(Modifier.padding(bottom = 8.dp), padding = PaddingValues(horizontal = 12.dp)) {
         listOf(FACE_ITCH to "itch.io", FACE_F95 to "F95zone", FACE_UPDATES to "Updates").forEach { (id, label) ->
-            FilterChip(selected = face == id, onClick = { onSelect(id) }, label = { Text(label) })
+            InkChip(label, face == id, { onSelect(id) })
         }
     }
 }

@@ -84,8 +84,8 @@ class Prefs(context: Context) {
 
     // ── appearance ───────────────────────────────────────────────────────
 
-    /** Follow the wallpaper's colours instead of the darkroom's. Off by default: the
-     *  app is drawn in the web's ink and coral, and Material You is the opt-in it is
+    /** Follow the wallpaper's colours instead of the app's own. Off by default: the
+     *  app is drawn in the web's brown and tan, and Material You is the opt-in it is
      *  there too. */
     var materialYou: Boolean
         get() = sp.getBoolean(KEY_MATERIAL_YOU, false)
@@ -114,7 +114,7 @@ class Prefs(context: Context) {
 
     /** The studio's last mode — "image", "video" or "sprites" — which Create reopens. */
     var lastCreate: String
-        get() = sp.getString(KEY_LAST_CREATE, "image") ?: "image"
+        get() = sp.getString(KEY_LAST_CREATE, null)?.takeIf { it in listOf("image", "video", "sprites") } ?: "image"
         set(v) = sp.edit().putString(KEY_LAST_CREATE, v).apply()
 
     /**

@@ -70,7 +70,7 @@ fun LibbyBackgroundsSection(repo: Repository) {
         val id = pictureFor ?: return@rememberSystemPickerLauncher
         if (uri == null) return@rememberSystemPickerLauncher
         scope.launch {
-            runCatching { repo.api.setLibbyBackgroundImage(id, LibbyEmotionRequest(uriToDataUrl(context, uri))) }
+            attempt { repo.api.setLibbyBackgroundImage(id, LibbyEmotionRequest(uriToDataUrl(context, uri))) }
                 .onSuccess { version++; reload(); repo.report("Background picture saved.", "happy") }
                 .onFailure { repo.report(it.message ?: "Couldn't save that picture.") }
         }
@@ -142,7 +142,7 @@ fun LibbyBackgroundsSection(repo: Repository) {
                             onClick = {
                                 busy = true
                                 scope.launch {
-                                    runCatching { repo.api.deleteLibbyBackground(target.id) }
+                                    attempt { repo.api.deleteLibbyBackground(target.id) }
                                         .onSuccess { reload(); close() }
                                         .onFailure { repo.report(it.message ?: "Couldn't delete that background.") }
                                     busy = false
@@ -162,7 +162,7 @@ fun LibbyBackgroundsSection(repo: Repository) {
                                 id = target?.id.orEmpty(), name = name.trim(),
                                 tags = tags.split(",").map(String::trim).filter(String::isNotBlank),
                             )
-                            runCatching { repo.api.saveLibbyBackground(body) }
+                            attempt { repo.api.saveLibbyBackground(body) }
                                 .onSuccess { saved ->
                                     reload()
                                     // A new background wants its picture next, so the dialog stays

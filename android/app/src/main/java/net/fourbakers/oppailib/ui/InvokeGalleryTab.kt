@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
@@ -138,7 +137,7 @@ fun InvokeGalleryTab(
 
     fun delete(img: GalleryImage) {
         scope.launch {
-            runCatching { repo.api.deleteGalleryImage(img.name) }
+            attempt { repo.api.deleteGalleryImage(img.name) }
                 .onSuccess {
                     items = items.filter { it.name != img.name }
                     total = maxOf(0, total - 1)
@@ -152,7 +151,7 @@ fun InvokeGalleryTab(
     fun save(img: GalleryImage) {
         if (img.name in savedNames) return
         scope.launch {
-            runCatching { repo.api.saveGalleryImage(GallerySaveRequest(name = img.name)) }
+            attempt { repo.api.saveGalleryImage(GallerySaveRequest(name = img.name)) }
                 .onSuccess {
                     if (own) {
                         // Moved, not copied: it has left the gallery.
@@ -174,7 +173,7 @@ fun InvokeGalleryTab(
         val names = selected.toList()
         if (names.isEmpty()) return
         scope.launch {
-            runCatching { repo.api.deleteGalleryImages(GalleryNamesRequest(names)) }
+            attempt { repo.api.deleteGalleryImages(GalleryNamesRequest(names)) }
                 .onSuccess {
                     items = items.filter { it.name !in selected }
                     total = maxOf(0, total - names.size)
@@ -191,7 +190,7 @@ fun InvokeGalleryTab(
         val names = selected.toList()
         if (names.isEmpty() || targetBoard == board) return
         scope.launch {
-            runCatching { repo.api.addGalleryImagesToBoard(GalleryBoardRequest(targetBoard, names)) }
+            attempt { repo.api.addGalleryImagesToBoard(GalleryBoardRequest(targetBoard, names)) }
                 .onSuccess {
                     items = items.filter { it.name !in selected }
                     total = maxOf(0, total - names.size)
@@ -210,7 +209,7 @@ fun InvokeGalleryTab(
         val before = boards
         boards = boards.map { if (it.id == target) it.copy(cover = img.name) else it }
         scope.launch {
-            runCatching { repo.api.setGalleryBoardCover(target, GalleryBoardCover(img.name)) }
+            attempt { repo.api.setGalleryBoardCover(target, GalleryBoardCover(img.name)) }
                 .onSuccess { repo.report("That's the folder's cover now", "happy") }
                 .onFailure { boards = before; repo.report(it.message ?: "Couldn't set the cover") }
         }
@@ -222,7 +221,7 @@ fun InvokeGalleryTab(
         val target = board
         if (!isFolder) return
         scope.launch {
-            runCatching { repo.api.deleteGalleryBoard(target) }
+            attempt { repo.api.deleteGalleryBoard(target) }
                 .onSuccess {
                     items = emptyList()
                     onBoardChange("none") // triggers the reload that refreshes the board list

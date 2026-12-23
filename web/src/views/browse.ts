@@ -15,6 +15,11 @@ import { runDownload } from "../downloads.js";
 import { profileUpdates } from "../ui-metrics.js";
 import { mergeSourcePage } from "../source-pagination.js";
 import "./add-source.js";
+import { dockStyles, homeMark } from "./dock.js";
+
+/** The site last looked at. The screen is thrown away on leaving it, and coming back to
+ *  whichever site happens to be listed first is starting over. */
+let lastSite = "";
 
 /**
  * Browses a remote catalogue — a 4chan board, a doujin listing — without importing
@@ -79,6 +84,9 @@ export class OppaiBrowse extends LitElement {
   @state() private threadQuery = "";
   @state() private threadDraft = "";
 
+  /** A site to open on, when something elsewhere in the app named one. */
+  @property({ attribute: false }) startAt = "";
+
   // Saved searches. The server re-runs each a few times a day and keeps what it
   // has not shown; this screen lists them, offers to keep the search on screen, and
   // draws the unseen pile as a shelf above the site tabs. See handlers_feeds.go.
@@ -97,6 +105,7 @@ export class OppaiBrowse extends LitElement {
 
   static styles = [
     iconStyles,
+    dockStyles,
     motionStyles,
     css`
       :host {
@@ -202,69 +211,51 @@ export class OppaiBrowse extends LitElement {
       .chip.ghost {
         color: var(--oppai-primary-bright);
       }
-      /* Site strip — one tab per source, identified by its favicon.
-         Scrolls rather than wraps: adding a tenth site must not push the grid down
-         the page. The scrollbar is hidden because the tabs are wide enough to drag
-         and a visible bar under six icons looks like a mistake. */
-      .site-tabs {
+      /* The sites, across the top as the library's kinds are, and kept there while the
+         feed scrolls. They scroll sideways rather than wrap: a tenth site must not push
+         the feed down the page. The icon is kept beside the word because that is how a
+         website is recognised, and left out where it will not load. */
+      header.top {
+        position: sticky;
+        top: 0;
+        z-index: 20;
         display: flex;
-        gap: 6px;
-        margin: 16px 0 18px;
-        overflow-x: auto;
-        scrollbar-width: none;
-        padding-bottom: 2px;
-      }
-      .site-tabs::-webkit-scrollbar {
-        display: none;
-      }
-      .site-tab {
-        flex: 0 0 auto;
-        display: flex;
-        flex-direction: column;
         align-items: center;
-        gap: 5px;
-        width: 76px;
-        padding: 9px 4px 7px;
-        border-radius: 14px;
-        border: 0;
-        background: transparent;
-        color: var(--oppai-text-dim);
-        font: inherit;
-        cursor: pointer;
-        transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+        gap: 14px;
+        margin: 0 -28px 10px;
+        padding: 14px 20px 12px;
+        background: var(--oppai-bg);
       }
-      .site-tab:hover {
-        background: var(--oppai-nav-hover);
+      header.top .words { flex: 0 1 auto; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+      header.top .words::-webkit-scrollbar { display: none; }
+      header.top .word { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; }
+      header.top .word img { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; opacity: 0.72; }
+      header.top .word.on img { opacity: 1; }
+      .add-site {
+        width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 12px; cursor: pointer;
+        display: grid; place-items: center; background: none; color: var(--oppai-text-dim);
       }
-      .site-tab.on {
-        background: var(--oppai-surface-2);
-        color: var(--oppai-text);
+      .add-site .material-symbols-rounded { font-size: 26px; }
+      .add-site:hover { background: var(--oppai-nav-hover); color: var(--oppai-text); }
+      .add-site:focus-visible { outline: 3px solid var(--oppai-primary); outline-offset: -2px; }
+      .browse-dock {
+        position: fixed;
+        left: 50%;
+        bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px));
+        transform: translateX(-50%);
+        z-index: 25;
+        width: min(1000px, calc(100% - 32px));
       }
-      .site-icon,
-      .site-mono {
-        width: 26px;
-        height: 26px;
-        border-radius: 7px;
-        object-fit: contain;
-        background: var(--oppai-surface-2);
-      }
-      .site-mono {
-        display: grid;
-        place-items: center;
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--oppai-text-dim);
-      }
-      .site-name {
-        font-size: 13px;
-        line-height: 1.2;
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .site-tab.add {
-        color: var(--oppai-primary-bright);
+      .browse-dock.short { width: auto; }
+      @media (max-width: 700px) {
+        header.top { margin: 0 -14px 6px; padding: 10px 14px; }
+        .top-home { display: none; }
+        /* Two across. The desktop's 200px minimum left a phone one picture to a screen.
+           Doubled so it outranks the plain rule further down the sheet. */
+        .grid.grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 10px; }
+        .browse-dock, .browse-dock.short { width: calc(100% - 20px); bottom: calc(env(safe-area-inset-bottom) + 10px); }
+        .browse-dock .dock-field { height: 48px; }
+        .browse-dock .dock-go { height: 48px; padding: 0 16px; }
       }
       .feed-select {
         min-width: 190px;
@@ -287,13 +278,6 @@ export class OppaiBrowse extends LitElement {
       .thread-tools .searchbox { max-width: 420px; }
       .add-thread { margin-left: auto; margin-top: 0; margin-bottom: 0; }
 
-      /* Search */
-      .searchbar {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-        margin-bottom: 20px;
-      }
       .searchbox {
         flex: 1;
         max-width: 520px;
@@ -745,7 +729,7 @@ export class OppaiBrowse extends LitElement {
 
       .toast {
         position: fixed;
-        bottom: 24px;
+        bottom: calc(var(--oppai-dock-clear) + 4px);
         left: 50%;
         transform: translateX(-50%);
         background: var(--oppai-surface-2);
@@ -918,6 +902,10 @@ export class OppaiBrowse extends LitElement {
   protected updated(changed: PropertyValues<this>) {
     super.updated(changed);
     const didChange = (key: string) => (changed as unknown as Map<string, unknown>).has(key);
+    // The sites scroll sideways, so the one you are on may start out past the edge.
+    if (didChange("sourceId")) {
+      this.renderRoot.querySelector("header.top .word.on")?.scrollIntoView({ inline: "center", block: "nearest" });
+    }
     if (didChange("active") || didChange("items")) this.centerCurrentInQueue();
     if (["active", "items", "sourceId", "feedId", "container"].some(didChange)) {
       this.announceFrame();
@@ -983,7 +971,7 @@ export class OppaiBrowse extends LitElement {
       // site is added or removed, and snapping back to the first source every time
       // would throw the user out of whatever they were looking at.
       const keep = sources.find((s) => s.id === this.sourceId);
-      const pick = keep ?? sources[0];
+      const pick = keep ?? sources.find((s) => s.id === (this.startAt || lastSite)) ?? sources[0];
       if (pick) {
         this.sourceId = pick.id;
         if (!keep) this.feedId = pick.feeds[0]?.id ?? "";
@@ -1051,59 +1039,9 @@ export class OppaiBrowse extends LitElement {
     void this.load(true);
   }
 
-  /**
-   * The site strip: one tab per source, identified by its own favicon, plus a button
-   * to add another.
-   *
-   * A favicon rather than a name because that is how people recognise a website, and
-   * because the names are long and the strip is horizontal. The name is still there —
-   * as the label under the icon and in the tooltip — so a site whose icon fails to
-   * load, or whose icon is indistinguishable from another's, is never a mystery. The
-   * icon comes from the server, not the site (see api.sourceIconURL), and falls back
-   * to a monogram; a broken image would otherwise leave a hole where the tab is.
-   *
-   * The strip scrolls horizontally instead of wrapping, so adding a tenth site never
-   * pushes the grid down the page.
-   */
-  private renderSiteTabs() {
+  /** What goes with the header's sites: taking one away again, and the add dialog. */
+  private renderSiteTools() {
     return html`
-      <div class="site-tabs" role="tablist" aria-label="Sites">
-        ${this.sources.map((s) => {
-          const on = s.id === this.sourceId;
-          const failed = this.iconFailed.has(s.id);
-          return html`
-            <button
-              class="site-tab ${on ? "on" : ""}"
-              role="tab"
-              aria-selected=${on}
-              title=${s.host ? `${s.name} — ${s.host}` : s.name}
-              @click=${() => this.pickSource(s.id)}
-            >
-              ${failed
-                ? html`<span class="site-mono" aria-hidden="true">${s.name.slice(0, 1).toUpperCase()}</span>`
-                : html`<img
-                    class="site-icon"
-                    src=${api.sourceIconURL(s.id)}
-                    alt=""
-                    loading="lazy"
-                    @error=${() => this.markIconFailed(s.id)}
-                  />`}
-              <span class="site-name">${s.name}</span>
-            </button>
-          `;
-        })}
-        ${this.canAddSites
-          ? html`<button
-              class="site-tab add"
-              title="Add another site to browse"
-              aria-label="Add a site"
-              @click=${() => (this.addingSite = true)}
-            >
-              <span class="material-symbols-rounded">add</span>
-              <span class="site-name">Add</span>
-            </button>`
-          : nothing}
-      </div>
       ${this.removableSource
         ? html`<div class="chips tight">
             <button class="chip" @click=${this.removeCurrentSource}>
@@ -1161,6 +1099,7 @@ export class OppaiBrowse extends LitElement {
   private pickSource(id: string) {
     if (id === this.sourceId) return;
     this.sourceId = id;
+    lastSite = id;
     this.feedId = this.sources.find((s) => s.id === id)?.feeds[0]?.id ?? "";
     this.container = null;
     this.sort = "";
@@ -1233,11 +1172,76 @@ export class OppaiBrowse extends LitElement {
 
   // Committing on submit, not on every keystroke: each commit is a request to
   // someone else's site.
+  /**
+   * The dock's search. From a feed that takes no words it goes to the site's one that
+   * does, so the box is the same box wherever on the site you are.
+   */
   private submitSearch(e: Event) {
     e.preventDefault();
-    this.query = this.draft.trim();
+    const words = this.draft.trim();
+    if (!this.isSearch) {
+      const search = this.searchFeed;
+      if (!words || !search) return;
+      this.feedId = search.id;
+      this.sort = "";
+    }
+    this.query = words;
     this.container = null;
     this.reset();
+  }
+
+  /** The site's feed that takes a search: the one you are on, or its first. */
+  private get searchFeed(): SourceFeed | undefined {
+    return this.feed?.query ? this.feed : this.source?.feeds.find((f) => f.query);
+  }
+
+  /** The sites, as the header's large words, and the way to add another. */
+  private renderSites() {
+    return html`<header class="top">
+      <span class="top-home">${homeMark(this)}</span>
+      <nav class="words" aria-label="Sites">
+        ${this.sources.map((s) => {
+          const on = s.id === this.sourceId;
+          return html`<button class="word ${on ? "on" : ""}" aria-current=${on ? "page" : nothing}
+            title=${s.host ? `${s.name}, ${s.host}` : s.name} @click=${() => this.pickSource(s.id)}>
+            ${this.iconFailed.has(s.id)
+              ? nothing
+              : html`<img src=${api.sourceIconURL(s.id)} alt="" loading="lazy" @error=${() => this.markIconFailed(s.id)} />`}
+            ${s.name}</button>`;
+        })}
+      </nav>
+      ${this.canAddSites
+        ? html`<button class="add-site" title="Add another site to browse" aria-label="Add a site" @click=${() => (this.addingSite = true)}>
+            <span aria-hidden="true" class="material-symbols-rounded">add</span></button>`
+        : nothing}
+    </header>`;
+  }
+
+  /** Browse's dock: the way around, and a search of whichever site you are on — or of the
+   *  thread, once you are inside one. */
+  private renderDock() {
+    const nav = html`<oppai-dock-nav active="browse"></oppai-dock-nav>`;
+    const thread = this.container;
+    if (!thread && !this.searchFeed) return html`<div class="dock browse-dock short">${nav}</div>`;
+    const target = this.isSearch ? this.searchTarget : this.source?.name ?? "";
+    const value = thread ? this.threadQuery : this.draft;
+    const set = (text: string) => {
+      if (thread) this.threadQuery = text;
+      else this.draft = text;
+    };
+    return html`<form class="dock browse-dock" @submit=${thread ? (e: Event) => e.preventDefault() : this.submitSearch}>
+      ${nav}
+      <div class="dock-field">
+        <span aria-hidden="true" class="material-symbols-rounded">search</span>
+        <input type="search" enterkeyhint="search" .value=${value}
+          aria-label=${thread ? "Search files in this thread" : `Search ${target}`}
+          placeholder=${thread ? "Search files in this thread" : `Search ${target}`}
+          @input=${(e: Event) => set((e.target as HTMLInputElement).value)} />
+      </div>
+      ${thread
+        ? nothing
+        : html`<button class="dock-go" type="submit" ?disabled=${!this.draft.trim()}>Search</button>`}
+    </form>`;
   }
 
   private async open(item: SourceItem) {
@@ -1661,26 +1665,15 @@ export class OppaiBrowse extends LitElement {
           </button>
         </div>
       </div>
-      <div class="thread-tools">
-        <label class="searchbox">
-          <span class="material-symbols-rounded" style="font-size:20px; color:var(--oppai-text-dim);">search</span>
-          <input
-            type="search"
-            placeholder="Search files in this thread…"
-            .value=${this.threadQuery}
-            @input=${(e: Event) => (this.threadQuery = (e.target as HTMLInputElement).value)}
-          />
-        </label>
-      </div>
     `;
   }
 
   render() {
     if (this.loadingSources) {
-      return html`<div class="empty"><md-circular-progress indeterminate></md-circular-progress></div>`;
+      return html`<div class="empty"><md-circular-progress indeterminate></md-circular-progress></div>${this.renderDock()}`;
     }
     if (!this.sources.length) {
-      return html`<div class="empty">No remote sources are configured.</div>`;
+      return html`${this.renderSites()}<div class="empty">No remote sources are configured.</div>${this.renderSiteTools()}${this.renderDock()}`;
     }
 
     const sorts = this.feed?.sorts ?? [];
@@ -1693,16 +1686,12 @@ export class OppaiBrowse extends LitElement {
       : this.items;
 
     return html`
+      ${this.renderSites()}
       ${thread
         ? this.renderContainerHead(thread)
         : html`
-            <div class="head">
-              <h2 class="title">${this.source?.name ?? "Browse"}</h2>
-              <span class="count">${this.items.length ? `${this.items.length} shown` : ""}</span>
-            </div>
-
             ${this.renderFeedShelf()}
-            ${this.renderSiteTabs()}
+            ${this.renderSiteTools()}
 
             ${this.isFourChan
               ? html`<div class="thread-tools">
@@ -1742,21 +1731,8 @@ export class OppaiBrowse extends LitElement {
 
             ${this.isSearch
               ? html`
-                  <form class="searchbar" @submit=${this.submitSearch}>
-                    <label class="searchbox">
-                      <span class="material-symbols-rounded" style="font-size:20px; color:var(--oppai-text-dim);"
-                        >search</span
-                      >
-                      <input
-                        type="search"
-                        placeholder="Search ${this.searchTarget}…"
-                        .value=${this.draft}
-                        @input=${(e: Event) => { this.draft = (e.target as HTMLInputElement).value; }}
-                      />
-                    </label>
-                    <button class="chip" type="submit">Search</button>
-                    ${this.query
-                      ? this.watchedHere
+                  ${this.query ? html`<div class="chips tight">
+                      ${this.watchedHere
                         ? html`<button class="chip" type="button" aria-pressed="true" title="Stop watching this search"
                             @click=${() => void this.unwatch(this.watchedHere!)}>
                             <span class="material-symbols-rounded" style="font-size:16px;">check</span>Watching
@@ -1764,9 +1740,8 @@ export class OppaiBrowse extends LitElement {
                         : html`<button class="chip" type="button" ?disabled=${this.feedBusy} title="Check this search a few times a day and shelve what is new"
                             @click=${() => void this.watchThisSearch()}>
                             <span class="material-symbols-rounded" style="font-size:16px;">playlist_add</span>Watch this search
-                          </button>`
-                      : nothing}
-                  </form>
+                          </button>`}
+                  </div>` : nothing}
                   ${sorts.length
                     ? html`<div class="chips tight">
                         ${sorts.map(
@@ -1800,7 +1775,7 @@ export class OppaiBrowse extends LitElement {
               <span class="material-symbols-rounded" style="font-size:40px; display:block; margin-bottom:12px;"
                 >search</span
               >
-              <div style="font-size:14px;">Search ${this.searchTarget} to see results.</div>
+              <div style="font-size:15px;">Type what you want in the bar below to search ${this.searchTarget}.</div>
             </div>`
           : this.loading && !this.items.length
             ? html`<div class="empty"><md-circular-progress indeterminate></md-circular-progress></div>`
@@ -1833,6 +1808,7 @@ export class OppaiBrowse extends LitElement {
                     : nothing}
                 `}
 
+      ${this.renderDock()}
       ${this.active ? this.renderOverlay(this.active) : nothing}
       ${this.commentsFor ? this.renderComments(this.commentsFor) : nothing}
       ${this.toast ? html`<div class="toast">${this.toast}</div>` : nothing}

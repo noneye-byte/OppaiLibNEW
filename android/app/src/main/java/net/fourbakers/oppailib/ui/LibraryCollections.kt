@@ -19,8 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,7 +37,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -77,10 +76,12 @@ internal fun CollectionsPane(
     state: LibraryState,
     onOpenItem: (Media, List<Media>) -> Unit,
     onHold: (Media) -> Unit,
+    /** What the dock covers at the foot of the screen. */
+    bottom: Dp,
 ) {
     val open = state.openCollection
     if (open != null) {
-        CollectionPage(repo, open, onBack = { state.openCollection = null; state.collectionsStale++ }, onOpenItem = onOpenItem, onChanged = { state.openCollection = it })
+        CollectionPage(repo, open, onBack = { state.openCollection = null; state.collectionsStale++ }, onOpenItem = onOpenItem, onChanged = { state.openCollection = it }, bottom = bottom)
         return
     }
     var list by remember { mutableStateOf<List<MediaCollection>?>(null) }
@@ -100,7 +101,7 @@ internal fun CollectionsPane(
         onDone = { name ->
             naming = false
             scope.launch {
-                runCatching { repo.web.createCollection(CollectionName(name)) }
+                attempt { repo.web.createCollection(CollectionName(name)) }
                     .onSuccess { state.collectionsStale++ }
                     .onFailure { repo.report(it.serverMessage("Couldn't make that collection.")) }
             }
@@ -113,7 +114,7 @@ internal fun CollectionsPane(
         else -> LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 156.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom + 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -140,7 +141,7 @@ internal fun CollectionsPane(
 private fun CollectionCard(repo: Repository, c: MediaCollection, onClick: () -> Unit) {
     Column(Modifier.clickable(onClick = onClick)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
+            Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Filled.Bookmarks, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), modifier = Modifier.size(36.dp))
@@ -168,6 +169,7 @@ private fun CollectionPage(
     onBack: () -> Unit,
     onOpenItem: (Media, List<Media>) -> Unit,
     onChanged: (MediaCollection) -> Unit,
+    bottom: Dp,
 ) {
     var items by remember(c.id) { mutableStateOf<List<Media>>(emptyList()) }
     var total by remember(c.id) { mutableIntStateOf(0) }
@@ -176,14 +178,14 @@ private fun CollectionPage(
     var deleting by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<Media?>(null) }
     val scope = rememberCoroutineScope()
-    val grid = rememberLazyGridState()
+    val wall = rememberLazyListState()
     androidx.activity.compose.BackHandler(onBack = onBack)
 
     fun loadMore() {
         if (loading && items.isNotEmpty()) return
         loading = true
         scope.launch {
-            runCatching { repo.web.collectionItems(c.id, 60, items.size) }
+            attempt { repo.web.collectionItems(c.id, 60, items.size) }
                 .onSuccess { page ->
                     val have = items.mapTo(HashSet()) { it.id }
                     items = items + page.items.filter { it.id !in have }
@@ -194,13 +196,13 @@ private fun CollectionPage(
         }
     }
     LaunchedEffect(c.id) { loadMore() }
-    val nearEnd by remember { derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= items.size - 20 } }
+    val nearEnd by remember { derivedStateOf { (wall.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= wall.layoutInfo.totalItemsCount - 6 } }
     LaunchedEffect(nearEnd, items.size) { if (nearEnd && items.size < total && !loading) loadMore() }
 
     if (renaming) NameDialog("Rename collection", c.name, "Rename", onDismiss = { renaming = false }) { name ->
         renaming = false
         scope.launch {
-            runCatching { repo.web.renameCollection(c.id, CollectionName(name)) }
+            attempt { repo.web.renameCollection(c.id, CollectionName(name)) }
                 .onSuccess { onChanged(c.copy(name = name)) }
                 .onFailure { repo.report(it.serverMessage("Couldn't rename it.")) }
         }
@@ -213,7 +215,7 @@ private fun CollectionPage(
             TextButton(onClick = {
                 deleting = false
                 scope.launch {
-                    runCatching { repo.web.deleteCollection(c.id) }
+                    attempt { repo.web.deleteCollection(c.id) }
                         .onSuccess { onBack() }
                         .onFailure { repo.report(it.serverMessage("Couldn't delete it.")) }
                 }
@@ -222,14 +224,14 @@ private fun CollectionPage(
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
     )
     held?.let { m ->
-        ModalBottomSheet(onDismissRequest = { held = null }) {
+        MenuSheet({ held = null }) {
             Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
                 Text(m.title.ifBlank { "Library item ${m.id}" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(12.dp))
                 LitRow(Icons.Filled.OpenInFull, "Open", false, { held = null; onOpenItem(m, items) })
                 LitRow(Icons.Filled.RemoveCircleOutline, "Take it out of “${c.name}”", false, {
                     held = null
                     scope.launch {
-                        runCatching { repo.web.removeFromCollection(c.id, m.id) }
+                        attempt { repo.web.removeFromCollection(c.id, m.id) }
                             .onSuccess { items = items.filterNot { it.id == m.id }; total = (total - 1).coerceAtLeast(0) }
                             .onFailure { repo.report(it.serverMessage("Couldn't take it out.")) }
                     }
@@ -242,7 +244,7 @@ private fun CollectionPage(
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 2.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to collections") }
             Column(Modifier.weight(1f)) {
-                Text(c.name.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.name.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("$total ${if (total == 1) "item" else "items"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             ToolButton(Icons.Filled.Edit, "Rename", { renaming = true })
@@ -252,18 +254,10 @@ private fun CollectionPage(
         when {
             loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
             items.isEmpty() -> EmptyNote("Nothing in here yet. Hold anything in the library and choose “Add to collection”.", icon = Icons.AutoMirrored.Filled.PlaylistAdd)
-            else -> LazyVerticalGrid(
-                state = grid,
-                columns = GridCells.Adaptive(minSize = 132.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                itemsIndexed(items, key = { _, m -> m.id }) { _, m ->
-                    MediaTile(repo, m, onClick = { onOpenItem(m, items) }, onLongClick = { held = m })
-                }
-            }
+            else -> PictureWall(
+                repo, items, wall, density = repo.prefs.density, bottom = bottom,
+                onOpen = { onOpenItem(items[it], items) }, onHold = { held = it }, loadingMore = loading,
+            )
         }
     }
 }
@@ -285,7 +279,7 @@ internal fun AddToCollectionSheet(repo: Repository, ids: List<Long>, onDismiss: 
     }
     fun addTo(id: Long, name: String) {
         scope.launch {
-            runCatching { repo.web.addToCollection(id, CollectionMediaIds(ids)) }
+            attempt { repo.web.addToCollection(id, CollectionMediaIds(ids)) }
                 .onSuccess { r ->
                     repo.report(if (r.added == 0) "Already in “$name”." else "Added to “$name”.", "happy")
                     onAdded()
@@ -297,12 +291,12 @@ internal fun AddToCollectionSheet(repo: Repository, ids: List<Long>, onDismiss: 
     if (naming) NameDialog("New collection", "", "Create and add", onDismiss = { naming = false }) { name ->
         naming = false
         scope.launch {
-            runCatching { repo.web.createCollection(CollectionName(name)) }
+            attempt { repo.web.createCollection(CollectionName(name)) }
                 .onSuccess { addTo(it.id, name) }
                 .onFailure { repo.report(it.serverMessage("Couldn't make that collection.")) }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MenuSheet(onDismiss) {
         Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
             Text(
                 if (ids.size == 1) "Add to collection" else "Add ${ids.size} items to a collection",

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +62,7 @@ import net.fourbakers.oppailib.data.MediaGeneration
 import net.fourbakers.oppailib.data.ProgressRequest
 import net.fourbakers.oppailib.data.Repository
 import net.fourbakers.oppailib.data.serverMessage
+import net.fourbakers.oppailib.ui.theme.LocalInk
 
 /*
  * The viewer's memory, shared with the web through the server: where you were in a
@@ -150,33 +151,33 @@ internal fun VideoMoments(repo: Repository, player: ExoPlayer, mediaId: Long, on
         marks = runCatching { repo.web.bookmarks(mediaId).bookmarks }.getOrDefault(emptyList())
     }
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0x33FFFFFF))
+            Modifier.clip(RoundedCornerShape(10.dp)).background(LocalInk.current.dockButton)
                 .combinedClickable(enabled = !adding, onClick = {
                     onInteract()
                     adding = true
                     val at = player.currentPosition / 1000.0
                     scope.launch {
-                        runCatching { repo.web.addBookmark(mediaId, BookmarkRequest(position = at)) }
+                        attempt { repo.web.addBookmark(mediaId, BookmarkRequest(position = at)) }
                             .onSuccess { b -> marks = (marks + b).sortedBy { it.position }; repo.report("Marked ${clockLabel(at)}.", "happy") }
                             .onFailure { repo.report(it.serverMessage("Couldn't mark that moment.")) }
                         adding = false
                     }
-                }).padding(horizontal = 10.dp, vertical = 5.dp),
+                }).padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (adding) CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
-            else Icon(Icons.Filled.BookmarkAdd, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            if (adding) CircularProgressIndicator(Modifier.size(14.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+            else Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(5.dp))
-            Text("Mark", style = MaterialTheme.typography.labelMedium, color = Color.White)
+            Text("Mark", style = MaterialTheme.typography.labelMedium)
         }
         marks.forEach { mark ->
             Row(
-                Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0x1FFFFFFF))
+                Modifier.clip(RoundedCornerShape(10.dp)).background(LocalInk.current.dockButton)
                     .combinedClickable(
                         onClick = { onInteract(); player.seekTo((mark.position * 1000).toLong()) },
                         onLongClick = {
@@ -185,15 +186,14 @@ internal fun VideoMoments(repo: Repository, player: ExoPlayer, mediaId: Long, on
                                     .onSuccess { marks = marks.filterNot { it.id == mark.id }; repo.report("Took that mark away.", "neutral") }
                             }
                         },
-                    ).padding(horizontal = 10.dp, vertical = 5.dp),
+                    ).padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Bookmarks, contentDescription = null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+                Icon(Icons.Filled.Bookmarks, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(5.dp))
                 Text(
                     clockLabel(mark.position) + if (mark.label.isNotBlank()) " · ${mark.label}" else "",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
                     maxLines = 1,
                 )
             }

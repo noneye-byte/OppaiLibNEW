@@ -19,7 +19,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,7 +39,6 @@ import net.fourbakers.oppailib.data.GpuState
 import net.fourbakers.oppailib.data.GpuSwitchRequest
 import net.fourbakers.oppailib.data.Repository
 import net.fourbakers.oppailib.data.serverMessage
-import net.fourbakers.oppailib.ui.theme.LocalInk
 
 /** The repository, for the few shared pieces of chrome (the GPU switch) that sit deep in
  *  headers which otherwise have no need of it. Provided by MainActivity's root. */
@@ -89,9 +87,9 @@ internal fun GpuSwitchChip() {
     // A server with fewer than two of the three set up has nothing to switch.
     if (state.apps.count { it.set } < 2) return
     val holder = state.apps.firstOrNull { it.holding }?.name ?: state.apps.firstOrNull { it.id == state.holder }?.name
-    ToolButton(Icons.Filled.DeveloperBoard, "Graphics card", { open = true }, label = holder ?: "GPU", on = open)
+    ToolButton(Icons.Filled.DeveloperBoard, "Graphics card" + (holder?.let { ": $it has it" } ?: ""), { open = true }, on = open, bare = true)
 
-    if (open) ModalBottomSheet(onDismissRequest = { open = false }, containerColor = LocalInk.current.nav) {
+    if (open) MenuSheet({ open = false }) {
         Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 18.dp)) {
             Text("The graphics card", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
             Text(
@@ -132,7 +130,7 @@ internal fun GpuHandOffRows(repo: Repository, state: GpuState, onState: (GpuStat
                     moving = app.id
                     problems = emptyList()
                     scope.launch {
-                        runCatching { repo.web.gpuSwitch(GpuSwitchRequest(app.id)) }
+                        attempt { repo.web.gpuSwitch(GpuSwitchRequest(app.id)) }
                             .onSuccess { onState(it.state); problems = it.problems }
                             .onFailure { problems = listOf(it.serverMessage("Couldn't move the card.")) }
                         moving = ""
@@ -173,7 +171,7 @@ internal fun AiRestartRows(repo: Repository, tools: AiRestartState) {
                 restarting = tool.id
                 note = ""
                 scope.launch {
-                    runCatching { repo.web.aiRestart(tool.id) }
+                    attempt { repo.web.aiRestart(tool.id) }
                         .onSuccess { note = it.message.ifBlank { "${tool.name} restarted." } }
                         .onFailure { note = it.serverMessage("Couldn't restart ${tool.name}.") }
                     restarting = ""

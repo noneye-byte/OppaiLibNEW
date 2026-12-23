@@ -4,7 +4,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,7 +45,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import net.fourbakers.oppailib.data.Media
 import net.fourbakers.oppailib.data.Repository
-import net.fourbakers.oppailib.ui.theme.LocalInk
 
 /** The library's kinds in the web's order (media-meta.ts KIND_ORDER), with their names. */
 internal data class KindMeta(val kind: String, val label: String, val noun: String, val icon: ImageVector, val aspect: Float)
@@ -77,7 +75,8 @@ internal fun clockLabel(seconds: Double): String {
 /**
  * One item in a grid or a row. The picture is the tile; its title rides on a fade at the
  * foot, the kind's facts (a duration, "Android") on badges, and safe view veils it when
- * the tagger rated it past "sensitive".
+ * the tagger rated it past "sensitive". With no [aspect] the caller has sized it, as the
+ * wall does.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -86,18 +85,18 @@ internal fun MediaTile(
     m: Media,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    aspect: Float = 4f / 5f,
+    aspect: Float? = 4f / 5f,
     selected: Boolean = false,
     selecting: Boolean = false,
     onLongClick: (() -> Unit)? = null,
-    showTitle: Boolean = true,
+    /** Whether the title is on it; left alone, only the kinds that have a name worth reading. */
+    showTitle: Boolean = m.kind == "game" || m.kind == "comic",
     progress: Float? = null,
 ) {
     val context = LocalContext.current
-    val ink = LocalInk.current
     val hidden = veiled(m.tags)
     Box(
-        modifier.aspectRatio(aspect).clip(RoundedCornerShape(12.dp))
+        modifier.then(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier).clip(RoundedCornerShape(4.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
@@ -127,7 +126,7 @@ internal fun MediaTile(
         if (m.kind == "game" && m.runsOnAndroid == true) {
             TileBadge("Android", Modifier.align(Alignment.TopStart).padding(6.dp), icon = Icons.Filled.Android, color = Color(0xCC2E7D32))
         }
-        if (showTitle && m.title.isNotBlank() && m.kind != "video" && m.kind != "image" && m.kind != "gif") {
+        if (showTitle && m.title.isNotBlank() && !hidden) {
             Text(
                 m.title,
                 maxLines = 2,
@@ -136,7 +135,7 @@ internal fun MediaTile(
                 color = Color.White,
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
-                    .padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 7.dp),
+                    .padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = if (progress != null && progress > 0f) 14.dp else 7.dp),
             )
         }
         if (progress != null && progress > 0f) {
@@ -148,12 +147,9 @@ internal fun MediaTile(
         // The heart marks a favorite from the grid, and gets out of the way while
         // selecting — where the corner it lives in is the checkmark's.
         if (m.favorite && !selecting) {
-            Icon(
-                Icons.Filled.Favorite,
-                contentDescription = "Favorite",
-                tint = ink.fav,
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp),
-            )
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(5.dp).clip(RoundedCornerShape(7.dp)).background(Color(0x99000000)).padding(4.dp),
+            ) { Icon(Icons.Filled.Favorite, contentDescription = "Favorite", tint = Color(0xFFFF9DAE), modifier = Modifier.size(15.dp)) }
         }
         if (selecting) {
             // A scrim, so a picked tile reads as picked at a glance across a full grid.
@@ -164,25 +160,19 @@ internal fun MediaTile(
                 if (selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
                 contentDescription = if (selected) "Selected" else "Not selected",
                 tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
-                    .background(Color(0x66000000), CircleShape),
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp)
+                    .background(Color(0x99000000), CircleShape),
             )
         }
     }
 }
 
-/** A tile in one of Home's rows: a fixed width, its kind's shape, the title under it. */
+/** A tile on a shelf: [height] tall at the picture's own shape, as the wall's are. */
 @Composable
-internal fun RowTile(repo: Repository, m: Media, width: Dp, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, progress: Float? = null) {
-    val aspect = kindMeta(m.kind)?.aspect ?: (4f / 5f)
-    Column(Modifier.width(width)) {
-        MediaTile(repo, m, onClick = onClick, onLongClick = onLongClick, aspect = aspect, showTitle = false, progress = progress)
-        Text(
-            m.title.ifBlank { kindMeta(m.kind)?.noun?.replaceFirstChar { it.uppercase() } ?: "Untitled" },
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
-        )
-    }
+internal fun ShelfTile(repo: Repository, m: Media, height: Dp, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, named: Boolean = false, progress: Float? = null) {
+    MediaTile(
+        repo, m, onClick = onClick, onLongClick = onLongClick, aspect = null,
+        modifier = Modifier.height(height).width(height * tileRatio(m)),
+        showTitle = named || m.kind == "game" || m.kind == "comic", progress = progress,
+    )
 }

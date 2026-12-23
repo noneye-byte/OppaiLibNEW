@@ -7,28 +7,21 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
@@ -37,20 +30,15 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HeartBroken
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.PhotoSizeSelectLarge
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -60,7 +48,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,9 +65,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.fourbakers.oppailib.data.BulkRequest
@@ -93,7 +82,6 @@ import net.fourbakers.oppailib.data.Prefs
 import net.fourbakers.oppailib.data.Repository
 import net.fourbakers.oppailib.data.SortMode
 import net.fourbakers.oppailib.data.serverMessage
-import net.fourbakers.oppailib.ui.theme.Appearance
 import net.fourbakers.oppailib.work.DownloadQueue
 import net.fourbakers.oppailib.work.DownloadWorker
 import net.fourbakers.oppailib.work.UploadQueue
@@ -112,15 +100,10 @@ private const val SEARCH_SETTLE_MS = 300L
 internal const val SCOPE_HOME = "home"
 internal const val SCOPE_FAVORITES = "favorites"
 internal const val SCOPE_COLLECTIONS = "collections"
-internal const val SCOPE_BROWSE = "browse"
 
-private fun scopeLabel(scope: String): String = when (scope) {
-    SCOPE_HOME -> "Overview"
-    SCOPE_FAVORITES -> "Favorites"
-    SCOPE_COLLECTIONS -> "Collections"
-    SCOPE_BROWSE -> "Browse"
-    else -> kindMeta(scope)?.label ?: "Library"
-}
+/** The words across the top, in order. Everything is the library; the rest are parts of it. */
+private val SCOPES: List<Pair<String, String>> =
+    listOf(SCOPE_HOME to "Everything") + KINDS.map { it.kind to it.label } + listOf(SCOPE_FAVORITES to "Favourites", SCOPE_COLLECTIONS to "Collections")
 
 /**
  * The viewer, open on [start]. [only] is set when it was opened on a list that is not
@@ -136,8 +119,9 @@ private data class ViewerOpen(val start: Int, val only: List<Media>? = null, val
  */
 @Stable
 class LibraryState(prefs: Prefs) {
-    /** [SCOPE_HOME], a kind, [SCOPE_FAVORITES], [SCOPE_COLLECTIONS] or [SCOPE_BROWSE]. */
-    var scope by mutableStateOf(prefs.libraryScope)
+    /** [SCOPE_HOME], a kind, [SCOPE_FAVORITES] or [SCOPE_COLLECTIONS]. A scope this app no
+     *  longer has (Browse was one) opens on everything. */
+    var scope by mutableStateOf(prefs.libraryScope.takeIf { s -> SCOPES.any { it.first == s } } ?: SCOPE_HOME)
     var sort by mutableStateOf(prefs.sortMode)
     var minRating by mutableIntStateOf(prefs.minRating)
     /** Favourites only, within a kind: favourite videos are a thing worth asking for. */
@@ -148,7 +132,7 @@ class LibraryState(prefs: Prefs) {
     var asked by mutableStateOf("")
     var items by mutableStateOf<List<Media>>(emptyList())
     var total by mutableIntStateOf(0)
-    val grid = LazyGridState()
+    val grid = LazyListState()
     // The filters [items] answer, so returning to the place knows they are still current.
     internal var loadedFor: List<Any>? = null
     // Something landed in the library while the place was away (or while it was up).
@@ -158,31 +142,38 @@ class LibraryState(prefs: Prefs) {
     internal var home by mutableStateOf<HomeData?>(null)
     internal var openCollection by mutableStateOf<MediaCollection?>(null)
     internal var collectionsStale by mutableIntStateOf(0)
-    /** Bumped by the bar's Add; the library answers with its add sheet. */
-    var addRequest by mutableIntStateOf(0)
-    internal var addSeen = 0
     /** The game sites' browser, opened over Games. */
     var findGames by mutableStateOf(false)
 
     val kind: String get() = if (kindMeta(scope) != null) scope else ""
 
-    /** Whether the body is the paged grid: a kind, Favorites, or any search. */
-    internal val gridShown: Boolean get() = kindMeta(scope) != null || scope == SCOPE_FAVORITES || asked.isNotEmpty()
+    /** Whether the body is the wall: anything but Collections, which a search still leaves. */
+    internal val gridShown: Boolean get() = scope != SCOPE_COLLECTIONS || asked.isNotEmpty()
 
     internal val favoriteFilter: Boolean get() = scope == SCOPE_FAVORITES || (favoritesOnly && kind.isNotEmpty())
+
+    /** Back to the whole library, and to the top of it if that is where you already were. */
+    fun goHome() {
+        if (scope == SCOPE_HOME && query.isEmpty() && !findGames) grid.requestScrollToItem(0)
+        scope = SCOPE_HOME
+        query = ""; asked = ""
+        favoritesOnly = false
+        findGames = false
+        openCollection = null
+    }
 
     internal val filters: List<Any> get() = listOf(kind, favoriteFilter, sort, asked, minRating)
 }
 
 /**
- * The library: Overview, a kind, Favorites, Collections or Browse, chosen by the chips
- * under its search.
+ * The library: everything, a kind, Favourites or Collections, chosen by the words across
+ * the top, as a wall of pictures that runs under the dock.
  *
- * The grid is a server-side query a page at a time — kind, favourites, rating, search and
+ * The wall is a server-side query a page at a time — kind, favourites, rating, search and
  * order — with the next page asked for as you scroll; search has to be the server's
  * anyway, since titles are encrypted at rest and only the process holding the key can
- * match them. Overview is Home's shelves (LibraryHome.kt), Collections the server's lists
- * (LibraryCollections.kt), and Browse the remote sources' own screen.
+ * match them. Everything has the shelves hung between its rows (LibraryHome.kt); it used
+ * to be a page of shelves with the library itself a tap further in.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -193,8 +184,8 @@ fun LibraryScreen(
     openRequest: Long?,
     onOpenRequestTaken: () -> Unit,
     onViewerClosed: () -> Unit,
-    onChat: () -> Unit,
-    onCreate: (String) -> Unit,
+    onCreate: (CreateAsk?) -> Unit,
+    onBrowse: (String?) -> Unit,
     onOpenDownloads: () -> Unit,
 ) {
     var scope by state::scope
@@ -209,7 +200,6 @@ fun LibraryScreen(
     var loading by remember { mutableStateOf(state.loadedFor != state.filters) }
     var loadingMore by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
-    var homeLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // Bumped by every fresh query, so a page that lands after the filters changed is
     // recognised as an answer to a question nobody is asking any more and dropped.
@@ -233,6 +223,7 @@ fun LibraryScreen(
     var pendingOpen by remember { mutableStateOf(state.resumeViewer.also { state.resumeViewer = null }) }
 
     val scope2 = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
     val context = LocalContext.current
     val grid = state.grid
     val selecting = selectMode || selected.isNotEmpty()
@@ -267,12 +258,12 @@ fun LibraryScreen(
         }
     }
 
-    fun reloadHome(pull: Boolean = false) {
-        if (pull) refreshing = true else homeLoading = true
+    fun reloadHome() {
         scope2.launch {
             state.home = loadHome(repo)
-            homeLoading = false
-            refreshing = false
+            // A list holds its place when something is put in above it, which would leave
+            // Keep going just off the top of a wall nobody has scrolled yet.
+            if (grid.firstVisibleItemIndex <= 1) grid.scrollToItem(0)
         }
     }
 
@@ -303,7 +294,7 @@ fun LibraryScreen(
         val i = items.indexOfFirst { it.id == id }
         if (i >= 0 && at == 0.0 && state.gridShown) { viewer = ViewerOpen(i); return }
         scope2.launch {
-            runCatching { repo.api.getMedia(id) }
+            attempt { repo.api.getMedia(id) }
                 .onSuccess { viewer = ViewerOpen(0, listOf(it), at) }
                 .onFailure { repo.report(it.serverMessage("That item isn't in the library any more.")) }
         }
@@ -394,17 +385,14 @@ fun LibraryScreen(
             state.stale = false
             state.home = null
             if (state.gridShown) reload(pull = true)
-            if (scope == SCOPE_HOME) reloadHome(pull = true)
+            if (scope == SCOPE_HOME) reloadHome()
         }
-    }
-    LaunchedEffect(state.addRequest) {
-        if (state.addRequest != state.addSeen) { state.addSeen = state.addRequest; showAdd = true }
     }
     // Scrolling near the end of what's loaded asks for the next page.
     val nearEnd by remember {
         derivedStateOf {
             val last = grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last >= items.size - 30
+            last >= grid.layoutInfo.totalItemsCount - 10
         }
     }
     LaunchedEffect(nearEnd, items.size, total) { if (nearEnd && state.gridShown) loadMore() }
@@ -487,20 +475,13 @@ fun LibraryScreen(
         return
     }
 
-    // The places that are screens of their own: the remote sources, and the game sites
-    // over Games. Back from either is back to the library.
-    if (scope == SCOPE_BROWSE) {
-        BackHandler { go(SCOPE_HOME) }
-        BrowseScreen(repo = repo, onBack = { go(SCOPE_HOME) }, topLevel = false)
-        return
-    }
+    // The game sites are a screen of their own, opened over Games.
     if (state.findGames) {
         BackHandler { state.findGames = false }
         GameBrowseScreen(
             repo = repo,
             onBack = { state.findGames = false },
             onOpenMedia = { id -> state.findGames = false; pendingOpen = id },
-            topLevel = false,
         )
         return
     }
@@ -575,6 +556,7 @@ fun LibraryScreen(
     holdMedia?.let { target ->
         HoldSheet(
             repo = repo,
+            scope = scope2,
             target = target,
             onDismiss = { holdMedia = null },
             onExport = { holdMedia = null; confirmExport = target },
@@ -588,7 +570,7 @@ fun LibraryScreen(
     // Adding is one button with two answers rather than two unlabelled buttons side by
     // side: a link and an arrow, guess which is which.
     if (showAdd) {
-        ModalBottomSheet(onDismissRequest = { showAdd = false }) {
+        MenuSheet({ showAdd = false }) {
             Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
                 Text("Add to the library", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(12.dp))
                 LitRow(Icons.Filled.Upload, "Upload from this phone", false, { showAdd = false; uploadLauncher.launch(arrayOf("*/*")) },
@@ -606,14 +588,26 @@ fun LibraryScreen(
         ScrapeDialog(repo = repo, onDismiss = { showScrape = false }, onImported = { showScrape = false; state.stale = true })
     }
 
-    val focus = remember { FocusRequester() }
-    // A search from Overview or Collections searches everything, and says so.
-    val title = if (asked.isNotEmpty() && state.kind.isEmpty() && scope != SCOPE_FAVORITES) "Search" else scopeLabel(scope)
-    val countLabel = when {
-        state.gridShown && !loading -> "%,d".format(total)
-        scope == SCOPE_HOME -> state.home?.stats?.total?.let { "%,d".format(it) }
-        else -> null
+    val counts = state.home?.stats
+    val words = SCOPES.map { (id, label) ->
+        val n = when (id) {
+            SCOPE_HOME -> counts?.total
+            SCOPE_FAVORITES -> counts?.favorites
+            else -> counts?.byKind?.get(id)
+        }
+        Word(id, label, n?.takeIf { it > 0 }?.let { compactCount(it) })
     }
+    val searching = asked.isNotEmpty()
+    val shelves = homeShelves(
+        repo = repo,
+        home = state.home,
+        onOpen = { m, list -> openList(m, list) },
+        onHold = { holdMedia = it },
+        onMoment = { mark -> openById(mark.mediaId, at = mark.position.coerceAtLeast(0.01)) },
+        onGo = { go(it) },
+        onCreate = onCreate,
+        onBrowse = onBrowse,
+    )
 
     Scaffold(
         topBar = {
@@ -628,26 +622,23 @@ fun LibraryScreen(
                     onCollect = { if (selected.isNotEmpty()) collecting = selected.toList() },
                     onDelete = { if (selected.isNotEmpty()) confirmBulkDelete = true },
                 )
-            } else {
-                Column {
-                    PageTop(title = title, count = countLabel) {
-                        if (uploadItems.isNotEmpty()) {
-                            val live = uploadItems.count { it.live }
-                            BadgedBox(badge = { if (live > 0) Badge { Text("$live") } }) {
-                                ToolButton(Icons.Filled.CloudUpload, "Uploads", { showUploads = true }, bare = true)
-                            }
-                        }
-                        ToolButton(
-                            if (Appearance.safe) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            "Safe view",
-                            { Appearance.safe = !Appearance.safe; repo.prefs.safeView = Appearance.safe },
-                            on = Appearance.safe,
-                            bare = !Appearance.safe,
-                        )
-                        if (state.gridShown) {
-                            ToolButton(Icons.Filled.CheckBoxOutlineBlank, "Select", { selectMode = true })
+            } else Words(words, scope, { if (it == scope && !searching) scope2.launch { grid.animateScrollToItem(0) } else go(it) })
+        },
+        bottomBar = {
+            Dock {
+                DockRow {
+                    DockField(
+                        query, { query = it },
+                        // A search from a kind stays in it; from anywhere else it is of everything.
+                        placeholder = if (state.kind.isNotEmpty()) "Search ${SCOPES.first { it.first == scope }.second.lowercase().replace("gifs", "GIFs")}" else "Search the library",
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Filled.Search,
+                        clearable = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        onDone = { focus.clearFocus() },
+                        trailing = {
                             Box {
-                                ToolButton(Icons.Filled.Tune, "Filters", { filtersMenu = true },
+                                DockInner(Icons.Filled.Tune, "Order and filters", { filtersMenu = true },
                                     on = state.minRating > 0 || state.favoritesOnly || sort != SortMode.NEWEST)
                                 FiltersMenu(
                                     expanded = filtersMenu,
@@ -658,137 +649,91 @@ fun LibraryScreen(
                                     onMinRating = { state.minRating = it },
                                     favoritesOnly = state.favoritesOnly,
                                     onFavoritesOnly = if (state.kind.isNotEmpty()) ({ state.favoritesOnly = it }) else null,
+                                    density = state.density,
+                                    onDensity = { state.density = it; repo.prefs.density = it },
+                                    onSelect = if (items.isNotEmpty()) ({ selectMode = true }) else null,
                                 )
                             }
-                            ToolButton(
-                                when (state.density) { "s" -> Icons.Filled.Apps; "l" -> Icons.Filled.PhotoSizeSelectLarge; else -> Icons.Filled.GridView },
-                                "Tile size",
-                                {
-                                    state.density = when (state.density) { "s" -> "m"; "m" -> "l"; else -> "s" }
-                                    repo.prefs.density = state.density
-                                },
-                            )
-                        }
-                    }
-                    SearchBox(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = if (state.kind.isNotEmpty()) "Search ${scopeLabel(scope).lowercase()}…" else "Search titles, tags, notes…",
-                        focusRequester = focus,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        },
                     )
-                    Spacer(Modifier.height(10.dp))
-                    InkChipRow {
-                        InkChip("Overview", scope == SCOPE_HOME, { go(SCOPE_HOME) })
-                        KINDS.forEach { k ->
-                            InkChip(k.label, scope == k.kind, { go(k.kind) }, count = state.home?.stats?.byKind?.get(k.kind)?.takeIf { it > 0 }?.let { compactCount(it) })
-                        }
-                        InkChip("Favorites", scope == SCOPE_FAVORITES, { go(SCOPE_FAVORITES) }, icon = Icons.Filled.Favorite)
-                        InkChip("Collections", scope == SCOPE_COLLECTIONS, { go(SCOPE_COLLECTIONS) })
-                        InkChip("Browse", false, { go(SCOPE_BROWSE) })
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    if (scope == "game" && query.isEmpty()) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Your games, and the sites to find more on", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                            ToolButton(Icons.Filled.TravelExplore, "Find games", { state.findGames = true }, label = "Find games")
-                        }
-                    }
+                    DockButton(Icons.Filled.Add, "Add media", { showAdd = true }, badge = uploadItems.count { it.live })
                 }
             }
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        // The wall runs under the dock, so the dock's height goes to it as room at the end.
+        val bottom = padding.calculateBottomPadding()
+        Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
             // A new question with the old answer still on screen: say it's coming rather
             // than leave the previous filter's tiles looking like the result.
             if (state.gridShown && loading && items.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
-            when {
-                state.gridShown -> PullToRefreshBox(
-                    isRefreshing = refreshing,
-                    onRefresh = { reload(pull = true) },
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    when {
-                        loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                        error != null && items.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                            EmptyNote(error ?: "", action = { TextButton(onClick = { reload() }) { Text("Try again") } })
-                        }
-                        items.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                            EmptyNote(
-                                when {
-                                    asked.isNotEmpty() -> "No matches for “$asked”."
-                                    state.favoriteFilter -> "No favorites here yet. Tap the heart on anything worth keeping."
-                                    state.minRating > 0 -> "Nothing here is rated ${state.minRating} stars or more."
-                                    else -> "Nothing here yet. Add something with the button below."
-                                },
-                                icon = iconFor(state.kind),
-                            )
-                        }
-                        else -> {
-                            val aspect = kindMeta(state.kind)?.aspect ?: (4f / 5f)
-                            val min = when (state.density) {
-                                "s" -> 100.dp
-                                "l" -> 210.dp
-                                else -> 148.dp
-                            } * (if (state.kind == "video") 1.4f else 1f)
-                            LazyVerticalGrid(
-                                state = grid,
-                                columns = GridCells.Adaptive(minSize = min),
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                itemsIndexed(items, key = { _, m -> m.id }) { index, m ->
-                                    MediaTile(
-                                        repo = repo,
-                                        m = m,
-                                        aspect = aspect,
-                                        selected = m.id in selected,
-                                        selecting = selecting,
-                                        // In selection mode a tap picks rather than opens.
-                                        onClick = {
-                                            if (!selecting) viewer = ViewerOpen(index)
-                                            else selected = if (m.id in selected) selected - m.id else selected + m.id
-                                        },
-                                        // Hold opens the phone's counterpart to the web's context menu.
-                                        onLongClick = { holdMedia = m },
-                                    )
-                                }
-                                if (loadingMore) {
-                                    item(span = { GridItemSpan(maxLineSpan) }) {
-                                        Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
-                                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+            if (!state.gridShown) CollectionsPane(
+                repo = repo,
+                state = state,
+                onOpenItem = { m, list -> openList(m, list) },
+                onHold = { holdMedia = it },
+                bottom = bottom,
+            ) else PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = { reload(pull = true); if (scope == SCOPE_HOME) reloadHome() },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                val center = Modifier.fillMaxSize().padding(bottom = bottom)
+                when {
+                    loading && items.isEmpty() -> Box(center, Alignment.Center) { CircularProgressIndicator() }
+                    error != null && items.isEmpty() -> Box(center, Alignment.Center) {
+                        EmptyNote(error ?: "", action = { TextButton(onClick = { reload() }) { Text("Try again") } })
                     }
-                }
-                scope == SCOPE_COLLECTIONS -> CollectionsPane(
-                    repo = repo,
-                    state = state,
-                    onOpenItem = { m, list -> openList(m, list) },
-                    onHold = { holdMedia = it },
-                )
-                else -> PullToRefreshBox(
-                    isRefreshing = refreshing,
-                    onRefresh = { reloadHome(pull = true) },
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    val home = state.home
-                    if (home == null) Box(Modifier.fillMaxSize(), Alignment.Center) { if (homeLoading) CircularProgressIndicator() }
-                    else LibraryHome(
+                    items.isEmpty() -> Box(center, Alignment.Center) {
+                        EmptyNote(
+                            when {
+                                searching -> "No matches for “$asked”."
+                                state.favoriteFilter -> "No favourites here yet. Tap the heart on anything worth keeping."
+                                state.minRating > 0 -> "Nothing here is rated ${state.minRating} stars or more."
+                                else -> "Nothing here yet. The plus below adds something, and Browse finds it."
+                            },
+                            icon = iconFor(state.kind),
+                            action = if (scope == "game" && !searching) ({ PrimaryButton("Find games", { state.findGames = true }, icon = Icons.Filled.TravelExplore) }) else null,
+                        )
+                    }
+                    else -> PictureWall(
                         repo = repo,
-                        home = home,
-                        onOpen = { m, list -> openList(m, list) },
+                        items = items,
+                        state = grid,
+                        density = state.density,
+                        bottom = bottom,
+                        selected = selected,
+                        selecting = selecting,
+                        // In selection mode a tap picks rather than opens.
+                        onOpen = { index ->
+                            val m = items[index]
+                            if (!selecting) viewer = ViewerOpen(index)
+                            else selected = if (m.id in selected) selected - m.id else selected + m.id
+                        },
+                        // Hold opens the phone's counterpart to the web's context menu.
                         onHold = { holdMedia = it },
-                        onMoment = { mark -> openById(mark.mediaId, at = mark.position.coerceAtLeast(0.01)) },
-                        onGo = { go(it) },
-                        onChat = onChat,
-                        onCreate = onCreate,
+                        // The shelves belong to the library as it stands, not to an answer.
+                        shelves = if (scope == SCOPE_HOME && !searching && state.minRating == 0) shelves else emptyList(),
+                        atEnd = items.size >= total,
+                        loadingMore = loadingMore,
+                        header = when {
+                            searching -> ({
+                                Text(
+                                    if (total == 1) "1 match for “$asked”" else "%,d matches for “$asked”".format(total),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                )
+                            })
+                            scope == "game" -> ({
+                                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Find more on itch.io and F95zone", style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                                    ToolButton(Icons.Filled.TravelExplore, "Find games", { state.findGames = true }, label = "Find games")
+                                }
+                            })
+                            else -> null
+                        },
                     )
                 }
             }
@@ -805,8 +750,9 @@ internal fun compactCount(n: Long): String = when {
 }
 
 /**
- * The Filters menu: the order, a minimum rating, and — on a kind — favourites only. It
- * offers what the screen cannot already say; Favorites is a place of its own.
+ * The menu in the search box: the order, a minimum rating, how large the pictures are, on
+ * a kind favourites only, and picking several. Each was a button of its own in a bar over
+ * the pictures, five of them, for things most visits never touch.
  */
 @Composable
 private fun FiltersMenu(
@@ -818,8 +764,18 @@ private fun FiltersMenu(
     onMinRating: (Int) -> Unit,
     favoritesOnly: Boolean,
     onFavoritesOnly: ((Boolean) -> Unit)?,
+    density: String,
+    onDensity: (String) -> Unit,
+    onSelect: (() -> Unit)?,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (onSelect != null) DropdownMenuItem(
+            text = { Text("Pick several") },
+            leadingIcon = { Icon(Icons.Filled.CheckCircle, contentDescription = null) },
+            onClick = { onSelect(); onDismiss() },
+        )
+        Kicker("Size", Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        Segmented(listOf("s" to "Small", "m" to "Medium", "l" to "Large"), density, onDensity, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp))
         Kicker("Order", Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         SortMode.entries.forEach { mode ->
             DropdownMenuItem(
@@ -854,6 +810,9 @@ private fun FiltersMenu(
 @Composable
 private fun HoldSheet(
     repo: Repository,
+    /** The library's, not the sheet's: the sheet closes as its work starts, and work
+     *  launched in it was cancelled with it. */
+    scope: CoroutineScope,
     target: Media,
     onDismiss: () -> Unit,
     onExport: () -> Unit,
@@ -863,8 +822,7 @@ private fun HoldSheet(
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MenuSheet(onDismiss) {
         Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
             Text(
                 target.title.ifBlank { "Library item ${target.id}" },
@@ -878,7 +836,7 @@ private fun HoldSheet(
                     onDismiss()
                     scope.launch {
                         Toast.makeText(context, "Saving image for Libby…", Toast.LENGTH_SHORT).show()
-                        runCatching { repo.api.uploadChatImage(mediaChatUpload(repo, target, "libby")) }
+                        attempt { repo.api.uploadChatImage(mediaChatUpload(repo, target, "libby")) }
                             .onSuccess { Toast.makeText(context, "Saved for Libby to send later", Toast.LENGTH_LONG).show() }
                             .onFailure { Toast.makeText(context, it.message ?: "Couldn't save for Libby", Toast.LENGTH_LONG).show() }
                     }
@@ -890,7 +848,7 @@ private fun HoldSheet(
                 LitRow(Icons.Filled.Face, "This is a picture of Libby", false, {
                     onDismiss()
                     scope.launch {
-                        runCatching { repo.api.markLibbyIdentity(LibbyIdentityMark(target.id, isLibby = true)) }
+                        attempt { repo.api.markLibbyIdentity(LibbyIdentityMark(target.id, isLibby = true)) }
                             .onSuccess { Toast.makeText(context, "Libby knows this one is her", Toast.LENGTH_LONG).show() }
                             .onFailure { Toast.makeText(context, it.message ?: "Couldn't tag that as her", Toast.LENGTH_LONG).show() }
                     }

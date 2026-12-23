@@ -18,8 +18,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -30,7 +28,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,10 +47,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import net.fourbakers.oppailib.data.ApkInfo
 import net.fourbakers.oppailib.data.Diagnostics
+import net.fourbakers.oppailib.data.LibbyMeter
 import net.fourbakers.oppailib.data.PasswordRequest
 import net.fourbakers.oppailib.data.Prefs
 import net.fourbakers.oppailib.data.Repository
-import net.fourbakers.oppailib.data.LibbyMeter
 import net.fourbakers.oppailib.data.Stats
 import net.fourbakers.oppailib.data.StorageCleanupRequest
 import net.fourbakers.oppailib.data.StorageReport
@@ -116,7 +113,7 @@ fun SettingsScreen(repo: Repository, onBack: () -> Unit, onLogout: () -> Unit) {
         Column(
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         ) {
-            SectionHeader("Appearance")
+            SectionHeader("Appearance", first = true)
             AppearanceSection(repo)
 
             SectionHeader("Video")
@@ -823,9 +820,9 @@ private fun formatBytes(bytes: Long): String = when {
 }
 
 @Composable
-private fun SectionHeader(title: String) {
-    Hairline(Modifier.padding(top = 24.dp))
-    Kicker(title, Modifier.padding(top = 16.dp, bottom = 8.dp))
+private fun SectionHeader(title: String, first: Boolean = false) {
+    if (!first) Hairline(Modifier.padding(top = 24.dp))
+    Kicker(title, Modifier.padding(top = if (first) 0.dp else 16.dp, bottom = 8.dp))
 }
 
 @Composable

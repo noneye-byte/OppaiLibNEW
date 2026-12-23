@@ -1,4 +1,4 @@
-import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y as C,z as F,q}from"./index-DPLraXur.js";import{e as T}from"./query-__j_ZMY6.js";function A(e,t,i,s){const r=t.cursor??"";if(s)return{items:y(t.items),cursor:r,error:""};if(r&&r===i)return{items:e,cursor:"",error:"This source returned the same page cursor twice, so paging was stopped."};const p=new Set(e.map(g=>g.id)),u=y(t.items).filter(g=>!p.has(g.id));return t.items.length>0&&u.length===0?{items:e,cursor:"",error:"This source repeated an earlier page, so paging was stopped."}:{items:[...e,...u],cursor:r,error:""}}function y(e){const t=new Set;return e.filter(i=>t.has(i.id)?!1:(t.add(i.id),!0))}var U=Object.defineProperty,L=Object.getOwnPropertyDescriptor,f=(e,t,i,s)=>{for(var r=s>1?void 0:s?L(t,i):t,p=e.length-1,u;p>=0;p--)(u=e[p])&&(r=(s?u(t,i,r):u(r))||r);return s&&r&&U(t,i,r),r};let m=class extends S{constructor(){super(...arguments),this.existingNames=[],this.url="",this.busy=!1,this.error="",this.proposal=null,this.yaml="",this.showYaml=!1,this.saving=!1,this.analyze=async e=>{e.preventDefault();const t=this.url.trim();if(t){this.busy=!0,this.error="",this.proposal=null;try{const i=await h.analyzeSource(t);this.proposal=i,this.yaml=i.yaml}catch(i){this.error=i.message}finally{this.busy=!1}}},this.save=async()=>{if(this.proposal){this.saving=!0,this.error="";try{const e=await h.saveSource(this.yaml);this.dispatchEvent(new CustomEvent("added",{detail:e,bubbles:!0,composed:!0}))}catch(e){this.error=e.message}finally{this.saving=!1}}},this.close=async()=>{await I(this.sheet),this.dispatchEvent(new CustomEvent("close",{bubbles:!0,composed:!0}))}}render(){return a`
+import{r as $,i as k,w as v,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y as C,z as F,B as T,q,C as A}from"./index-C8sedJOn.js";import{e as U}from"./query-__j_ZMY6.js";function L(e,t,i,s){const r=t.cursor??"";if(s)return{items:y(t.items),cursor:r,error:""};if(r&&r===i)return{items:e,cursor:"",error:"This source returned the same page cursor twice, so paging was stopped."};const d=new Set(e.map(g=>g.id)),c=y(t.items).filter(g=>!d.has(g.id));return t.items.length>0&&c.length===0?{items:e,cursor:"",error:"This source repeated an earlier page, so paging was stopped."}:{items:[...e,...c],cursor:r,error:""}}function y(e){const t=new Set;return e.filter(i=>t.has(i.id)?!1:(t.add(i.id),!0))}var N=Object.defineProperty,_=Object.getOwnPropertyDescriptor,f=(e,t,i,s)=>{for(var r=s>1?void 0:s?_(t,i):t,d=e.length-1,c;d>=0;d--)(c=e[d])&&(r=(s?c(t,i,r):c(r))||r);return s&&r&&N(t,i,r),r};let m=class extends S{constructor(){super(...arguments),this.existingNames=[],this.url="",this.busy=!1,this.error="",this.proposal=null,this.yaml="",this.showYaml=!1,this.saving=!1,this.analyze=async e=>{e.preventDefault();const t=this.url.trim();if(t){this.busy=!0,this.error="",this.proposal=null;try{const i=await h.analyzeSource(t);this.proposal=i,this.yaml=i.yaml}catch(i){this.error=i.message}finally{this.busy=!1}}},this.save=async()=>{if(this.proposal){this.saving=!0,this.error="";try{const e=await h.saveSource(this.yaml);this.dispatchEvent(new CustomEvent("added",{detail:e,bubbles:!0,composed:!0}))}catch(e){this.error=e.message}finally{this.saving=!1}}},this.close=async()=>{await I(this.sheet),this.dispatchEvent(new CustomEvent("close",{bubbles:!0,composed:!0}))}}render(){return a`
       <div class="backdrop" @click=${this.backdropClick}>
         <div class="sheet" role="dialog" aria-modal="true" aria-label="Add a site to browse">
           <header>
@@ -118,7 +118,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
               ></textarea>
             `:o}
       </div>
-    `}backdropClick(e){e.target===e.currentTarget&&this.close()}};m.styles=[w,$`
+    `}backdropClick(e){e.target===e.currentTarget&&this.close()}};m.styles=[$,k`
     :host {
       display: block;
     }
@@ -288,7 +288,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         }
       }
     }
-  `];f([k({attribute:!1})],m.prototype,"existingNames",2);f([n()],m.prototype,"url",2);f([n()],m.prototype,"busy",2);f([n()],m.prototype,"error",2);f([n()],m.prototype,"proposal",2);f([n()],m.prototype,"yaml",2);f([n()],m.prototype,"showYaml",2);f([n()],m.prototype,"saving",2);f([T(".sheet")],m.prototype,"sheet",2);m=f([z("oppai-add-source")],m);var N=Object.defineProperty,_=Object.getOwnPropertyDescriptor,l=(e,t,i,s)=>{for(var r=s>1?void 0:s?_(t,i):t,p=e.length-1,u;p>=0;p--)(u=e[p])&&(r=(s?u(t,i,r):u(r))||r);return s&&r&&N(t,i,r),r};let d=class extends S{constructor(){super(...arguments),this.canAddSites=!1,this.sources=[],this.sourceId="",this.iconFailed=new Set,this.addingSite=!1,this.feedId="",this.container=null,this.sort="",this.query="",this.draft="",this.items=[],this.cursor="",this.loading=!1,this.loadingSources=!0,this.error="",this.active=null,this.pages=[],this.pageAt=0,this.saving=!1,this.toast="",this.commentsFor=null,this.comments=[],this.commentsLoading=!1,this.commentsError="",this.commentQuery="",this.threadQuery="",this.threadDraft="",this.feeds=[],this.feedNew=[],this.feedBusy=!1,this.feedsOpen=!1,this.reqId=0,this.onSiteAdded=async e=>{const t=e.detail;this.addingSite=!1,await this.loadSources(!0),t!=null&&t.id&&this.pickSource(t.id),this.toast=`${(t==null?void 0:t.name)??"Site"} added.`},this.removeCurrentSource=async()=>{const e=this.removableSource;if(e)try{await h.deleteSource(e.id),this.toast=`${e.name} removed.`,this.sourceId="",await this.loadSources(!0)}catch(t){this.error=t.message}},this.leaveContainer=()=>{this.container=null,this.reset()},this.close=()=>{this.active=null,this.pages=[]},this.closeComments=()=>{this.commentsFor=null,this.comments=[],this.commentsError=""}}connectedCallback(){super.connectedCallback(),C(this,"browse"),typeof IntersectionObserver<"u"&&(this.pageObserver=new IntersectionObserver(e=>{e.some(t=>t.isIntersecting)&&this.load(!1)},{rootMargin:"500px 0px"})),this.loadSources(),this.loadFeeds()}async loadFeeds(){try{const[{feeds:e},{items:t}]=await Promise.all([h.savedFeeds(),h.newFromFeeds()]);this.feeds=e,this.feedNew=t}catch{}}get watchedHere(){if(!this.isSearch||!this.query)return;const e=this.sort||"";return this.feeds.find(t=>t.source===this.sourceId&&t.feed===this.feedId&&(t.query??"").toLowerCase()===this.query.toLowerCase()&&(t.sort??"")===e)}async watchThisSearch(){if(!(!this.isSearch||!this.query||this.feedBusy)){this.feedBusy=!0;try{const e=await h.saveFeed({source:this.sourceId,feed:this.feedId,query:this.query,sort:this.sort||void 0});this.feeds.some(t=>t.id===e.id)||(this.feeds=[...this.feeds,e]),this.showToast(`Watching “${e.name}” — new results land on the shelf above.`)}catch(e){this.showToast(e.message)}finally{this.feedBusy=!1}}}async unwatch(e){try{await h.deleteFeed(e.id),this.feeds=this.feeds.filter(t=>t.id!==e.id),this.feedNew=this.feedNew.filter(t=>t.feedId!==e.id)}catch(t){this.showToast(t.message)}}async checkFeedsNow(){if(!this.feedBusy){this.feedBusy=!0;try{const{feeds:e}=await h.checkFeeds();this.feeds=e,this.feedNew=(await h.newFromFeeds()).items;const t=this.feedNew.length;this.showToast(t?`${t} new since you last looked.`:"Nothing new yet.")}catch(e){this.showToast(e.message)}finally{this.feedBusy=!1}}}async markFeedsSeen(){try{await h.markFeedsSeen(),this.feedNew=[],this.feeds=this.feeds.map(e=>({...e,newCount:0}))}catch(e){this.showToast(e.message)}}openFeedItem(e){const t=this.feeds.find(i=>i.id===e.feedId);t&&(t.source!==this.sourceId||t.feed!==this.feedId||t.query!==this.query)&&(this.sourceId=t.source,this.feedId=t.feed,this.container=null,this.sort=t.sort??"",this.query=t.query??"",this.draft=this.query,this.reset()),this.open(e)}renderFeedShelf(){if(!this.feeds.length)return o;const e=this.feedNew;return a`
+  `];f([v({attribute:!1})],m.prototype,"existingNames",2);f([n()],m.prototype,"url",2);f([n()],m.prototype,"busy",2);f([n()],m.prototype,"error",2);f([n()],m.prototype,"proposal",2);f([n()],m.prototype,"yaml",2);f([n()],m.prototype,"showYaml",2);f([n()],m.prototype,"saving",2);f([U(".sheet")],m.prototype,"sheet",2);m=f([z("oppai-add-source")],m);var O=Object.defineProperty,P=Object.getOwnPropertyDescriptor,p=(e,t,i,s)=>{for(var r=s>1?void 0:s?P(t,i):t,d=e.length-1,c;d>=0;d--)(c=e[d])&&(r=(s?c(t,i,r):c(r))||r);return s&&r&&O(t,i,r),r};let w="",l=class extends S{constructor(){super(...arguments),this.canAddSites=!1,this.sources=[],this.sourceId="",this.iconFailed=new Set,this.addingSite=!1,this.feedId="",this.container=null,this.sort="",this.query="",this.draft="",this.items=[],this.cursor="",this.loading=!1,this.loadingSources=!0,this.error="",this.active=null,this.pages=[],this.pageAt=0,this.saving=!1,this.toast="",this.commentsFor=null,this.comments=[],this.commentsLoading=!1,this.commentsError="",this.commentQuery="",this.threadQuery="",this.threadDraft="",this.startAt="",this.feeds=[],this.feedNew=[],this.feedBusy=!1,this.feedsOpen=!1,this.reqId=0,this.onSiteAdded=async e=>{const t=e.detail;this.addingSite=!1,await this.loadSources(!0),t!=null&&t.id&&this.pickSource(t.id),this.toast=`${(t==null?void 0:t.name)??"Site"} added.`},this.removeCurrentSource=async()=>{const e=this.removableSource;if(e)try{await h.deleteSource(e.id),this.toast=`${e.name} removed.`,this.sourceId="",await this.loadSources(!0)}catch(t){this.error=t.message}},this.leaveContainer=()=>{this.container=null,this.reset()},this.close=()=>{this.active=null,this.pages=[]},this.closeComments=()=>{this.commentsFor=null,this.comments=[],this.commentsError=""}}connectedCallback(){super.connectedCallback(),C(this,"browse"),typeof IntersectionObserver<"u"&&(this.pageObserver=new IntersectionObserver(e=>{e.some(t=>t.isIntersecting)&&this.load(!1)},{rootMargin:"500px 0px"})),this.loadSources(),this.loadFeeds()}async loadFeeds(){try{const[{feeds:e},{items:t}]=await Promise.all([h.savedFeeds(),h.newFromFeeds()]);this.feeds=e,this.feedNew=t}catch{}}get watchedHere(){if(!this.isSearch||!this.query)return;const e=this.sort||"";return this.feeds.find(t=>t.source===this.sourceId&&t.feed===this.feedId&&(t.query??"").toLowerCase()===this.query.toLowerCase()&&(t.sort??"")===e)}async watchThisSearch(){if(!(!this.isSearch||!this.query||this.feedBusy)){this.feedBusy=!0;try{const e=await h.saveFeed({source:this.sourceId,feed:this.feedId,query:this.query,sort:this.sort||void 0});this.feeds.some(t=>t.id===e.id)||(this.feeds=[...this.feeds,e]),this.showToast(`Watching “${e.name}” — new results land on the shelf above.`)}catch(e){this.showToast(e.message)}finally{this.feedBusy=!1}}}async unwatch(e){try{await h.deleteFeed(e.id),this.feeds=this.feeds.filter(t=>t.id!==e.id),this.feedNew=this.feedNew.filter(t=>t.feedId!==e.id)}catch(t){this.showToast(t.message)}}async checkFeedsNow(){if(!this.feedBusy){this.feedBusy=!0;try{const{feeds:e}=await h.checkFeeds();this.feeds=e,this.feedNew=(await h.newFromFeeds()).items;const t=this.feedNew.length;this.showToast(t?`${t} new since you last looked.`:"Nothing new yet.")}catch(e){this.showToast(e.message)}finally{this.feedBusy=!1}}}async markFeedsSeen(){try{await h.markFeedsSeen(),this.feedNew=[],this.feeds=this.feeds.map(e=>({...e,newCount:0}))}catch(e){this.showToast(e.message)}}openFeedItem(e){const t=this.feeds.find(i=>i.id===e.feedId);t&&(t.source!==this.sourceId||t.feed!==this.feedId||t.query!==this.query)&&(this.sourceId=t.source,this.feedId=t.feed,this.container=null,this.sort=t.sort??"",this.query=t.query??"",this.draft=this.query,this.reset()),this.open(e)}renderFeedShelf(){if(!this.feeds.length)return o;const e=this.feedNew;return a`
       <section class="feed-shelf">
         <div class="feed-head">
           <span class="material-symbols-rounded" style="font-size:22px; color:var(--oppai-primary-bright);">new_releases</span>
@@ -321,36 +321,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
             </button>`)}
         </div>`:o}
       </section>
-    `}disconnectedCallback(){var e;(e=this.pageObserver)==null||e.disconnect(),super.disconnectedCallback()}updated(e){var s,r;super.updated(e);const t=p=>e.has(p);(t("active")||t("items"))&&this.centerCurrentInQueue(),["active","items","sourceId","feedId","container"].some(t)&&this.announceFrame();const i=this.renderRoot.querySelector("[data-page-sentinel]");i!==this.pageSentinel&&(this.pageSentinel&&((s=this.pageObserver)==null||s.unobserve(this.pageSentinel)),this.pageSentinel=i??void 0,i&&((r=this.pageObserver)==null||r.observe(i)))}announceFrame(){var i,s,r;const e=((i=this.source)==null?void 0:i.name)??"Browse",t=((s=this.container)==null?void 0:s.title)??((r=this.feed)==null?void 0:r.label);this.dispatchEvent(new CustomEvent("browse-frame-changed",{detail:{items:this.items.slice(0,16),focused:this.active,where:t?`${e} · ${t}`:e},bubbles:!0,composed:!0}))}centerCurrentInQueue(){const e=this.renderRoot.querySelector(".upnext .strip"),t=e==null?void 0:e.querySelector(".strip-item.on");!e||!t||(e.scrollLeft=Math.max(0,t.offsetLeft-(e.clientWidth-t.offsetWidth)/2))}get source(){return this.sources.find(e=>e.id===this.sourceId)}get feed(){var e;return(e=this.source)==null?void 0:e.feeds.find(t=>t.id===this.feedId)}get isSearch(){var e;return!this.container&&((e=this.feed)==null?void 0:e.query)===!0}get searchTarget(){var i,s;const e=((i=this.source)==null?void 0:i.name)??"",t=((s=this.feed)==null?void 0:s.label.trim())??"";return t&&t.toLowerCase()!=="search"?`${e} ${t.toLowerCase()}`:e}get activeFeed(){var e;return((e=this.container)==null?void 0:e.feedId)??this.feedId}get isFourChan(){return this.sourceId==="4chan"}async loadSources(e=!1){var t;try{const{sources:i}=await h.sources(e);this.sources=i;const s=i.find(p=>p.id===this.sourceId),r=s??i[0];r?(this.sourceId=r.id,s||(this.feedId=((t=r.feeds[0])==null?void 0:t.id)??"")):(this.sourceId="",this.feedId="")}catch(i){this.error=i instanceof Error?i.message:"Couldn't reach the server"}finally{this.loadingSources=!1}this.sourceId&&this.load(!0)}async load(e){var i;if(!this.sourceId||((i=this.source)==null?void 0:i.authentication)==="required"||!e&&(this.loading||!this.cursor)||this.isSearch&&!this.query)return;const t=++this.reqId;this.loading=!0;try{const s=await h.browseSource(this.sourceId,{feed:this.activeFeed,cursor:e?void 0:this.cursor,q:this.container?void 0:this.query||void 0,sort:this.container?void 0:this.sort||void 0});if(t!==this.reqId)return;const r=A(this.items,s,e?"":this.cursor,e);this.items=r.items,this.cursor=r.cursor,this.error=r.error}catch(s){if(t!==this.reqId)return;this.error=s instanceof Error?s.message:"Couldn't load that feed"}finally{t===this.reqId&&(this.loading=!1)}}reset(){this.items=[],this.cursor="",this.error="",this.load(!0)}renderSiteTabs(){return a`
-      <div class="site-tabs" role="tablist" aria-label="Sites">
-        ${this.sources.map(e=>{const t=e.id===this.sourceId,i=this.iconFailed.has(e.id);return a`
-            <button
-              class="site-tab ${t?"on":""}"
-              role="tab"
-              aria-selected=${t}
-              title=${e.host?`${e.name} — ${e.host}`:e.name}
-              @click=${()=>this.pickSource(e.id)}
-            >
-              ${i?a`<span class="site-mono" aria-hidden="true">${e.name.slice(0,1).toUpperCase()}</span>`:a`<img
-                    class="site-icon"
-                    src=${h.sourceIconURL(e.id)}
-                    alt=""
-                    loading="lazy"
-                    @error=${()=>this.markIconFailed(e.id)}
-                  />`}
-              <span class="site-name">${e.name}</span>
-            </button>
-          `})}
-        ${this.canAddSites?a`<button
-              class="site-tab add"
-              title="Add another site to browse"
-              aria-label="Add a site"
-              @click=${()=>this.addingSite=!0}
-            >
-              <span class="material-symbols-rounded">add</span>
-              <span class="site-name">Add</span>
-            </button>`:o}
-      </div>
+    `}disconnectedCallback(){var e;(e=this.pageObserver)==null||e.disconnect(),super.disconnectedCallback()}updated(e){var s,r,d;super.updated(e);const t=c=>e.has(c);t("sourceId")&&((s=this.renderRoot.querySelector("header.top .word.on"))==null||s.scrollIntoView({inline:"center",block:"nearest"})),(t("active")||t("items"))&&this.centerCurrentInQueue(),["active","items","sourceId","feedId","container"].some(t)&&this.announceFrame();const i=this.renderRoot.querySelector("[data-page-sentinel]");i!==this.pageSentinel&&(this.pageSentinel&&((r=this.pageObserver)==null||r.unobserve(this.pageSentinel)),this.pageSentinel=i??void 0,i&&((d=this.pageObserver)==null||d.observe(i)))}announceFrame(){var i,s,r;const e=((i=this.source)==null?void 0:i.name)??"Browse",t=((s=this.container)==null?void 0:s.title)??((r=this.feed)==null?void 0:r.label);this.dispatchEvent(new CustomEvent("browse-frame-changed",{detail:{items:this.items.slice(0,16),focused:this.active,where:t?`${e} · ${t}`:e},bubbles:!0,composed:!0}))}centerCurrentInQueue(){const e=this.renderRoot.querySelector(".upnext .strip"),t=e==null?void 0:e.querySelector(".strip-item.on");!e||!t||(e.scrollLeft=Math.max(0,t.offsetLeft-(e.clientWidth-t.offsetWidth)/2))}get source(){return this.sources.find(e=>e.id===this.sourceId)}get feed(){var e;return(e=this.source)==null?void 0:e.feeds.find(t=>t.id===this.feedId)}get isSearch(){var e;return!this.container&&((e=this.feed)==null?void 0:e.query)===!0}get searchTarget(){var i,s;const e=((i=this.source)==null?void 0:i.name)??"",t=((s=this.feed)==null?void 0:s.label.trim())??"";return t&&t.toLowerCase()!=="search"?`${e} ${t.toLowerCase()}`:e}get activeFeed(){var e;return((e=this.container)==null?void 0:e.feedId)??this.feedId}get isFourChan(){return this.sourceId==="4chan"}async loadSources(e=!1){var t;try{const{sources:i}=await h.sources(e);this.sources=i;const s=i.find(d=>d.id===this.sourceId),r=s??i.find(d=>d.id===(this.startAt||w))??i[0];r?(this.sourceId=r.id,s||(this.feedId=((t=r.feeds[0])==null?void 0:t.id)??"")):(this.sourceId="",this.feedId="")}catch(i){this.error=i instanceof Error?i.message:"Couldn't reach the server"}finally{this.loadingSources=!1}this.sourceId&&this.load(!0)}async load(e){var i;if(!this.sourceId||((i=this.source)==null?void 0:i.authentication)==="required"||!e&&(this.loading||!this.cursor)||this.isSearch&&!this.query)return;const t=++this.reqId;this.loading=!0;try{const s=await h.browseSource(this.sourceId,{feed:this.activeFeed,cursor:e?void 0:this.cursor,q:this.container?void 0:this.query||void 0,sort:this.container?void 0:this.sort||void 0});if(t!==this.reqId)return;const r=L(this.items,s,e?"":this.cursor,e);this.items=r.items,this.cursor=r.cursor,this.error=r.error}catch(s){if(t!==this.reqId)return;this.error=s instanceof Error?s.message:"Couldn't load that feed"}finally{t===this.reqId&&(this.loading=!1)}}reset(){this.items=[],this.cursor="",this.error="",this.load(!0)}renderSiteTools(){return a`
       ${this.removableSource?a`<div class="chips tight">
             <button class="chip" @click=${this.removeCurrentSource}>
               <span class="material-symbols-rounded" style="font-size:18px;">delete</span>
@@ -361,7 +332,27 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
             @close=${()=>this.addingSite=!1}
             @added=${this.onSiteAdded}
           ></oppai-add-source>`:o}
-    `}get removableSource(){if(!this.canAddSites)return;const e=this.source;return e!=null&&e.userAdded?e:void 0}markIconFailed(e){this.iconFailed=new Set(this.iconFailed).add(e)}pickSource(e){var t,i;e!==this.sourceId&&(this.sourceId=e,this.feedId=((i=(t=this.sources.find(s=>s.id===e))==null?void 0:t.feeds[0])==null?void 0:i.id)??"",this.container=null,this.sort="",this.query="",this.draft="",this.reset())}pickFeed(e){var t,i;e===this.feedId&&!this.container||(this.feedId=e,this.container=null,this.sort="",((i=(t=this.source)==null?void 0:t.feeds.find(s=>s.id===e))==null?void 0:i.query)!==!0&&(this.query="",this.draft=""),this.reset())}addThread(e){var g;e.preventDefault();const t=this.threadDraft.trim(),i=t.match(/^(?:https?:\/\/)?(?:boards\.4chan\.org\/)?\/?([a-z0-9]+)\/?$/i);if(i){this.threadDraft="",this.pickFeed(i[1].toLowerCase());return}const s=t.match(/(?:boards\.4chan\.org\/)?([a-z0-9]+)\/(?:thread\/)?(\d+)/i)??t.match(/^\/?([a-z0-9]+):t?(\d+)$/i);if(!s){this.showToast("Enter a board such as /b/, or a 4chan thread URL");return}const r=s[1].toLowerCase(),p=s[2],u=`${r}:t${p}`;(g=this.source)!=null&&g.feeds.some(b=>b.id===r)&&(this.feedId=r),this.threadDraft="",this.openContainer({id:u,title:`/${r}/ thread No.${p}`,kind:"thread",thumbUrl:"",feedId:u,threadId:u})}pickSort(e){e!==this.sort&&(this.sort=e,this.reset())}openContainer(e){this.container=e,this.threadQuery="",this.reset()}submitSearch(e){e.preventDefault(),this.query=this.draft.trim(),this.container=null,this.reset()}async open(e){var t,i;if(this.active=e,this.pages=[],this.pageAt=0,e.kind==="comic")try{const{pages:s}=await h.sourcePages(this.sourceId,e.id);if(((t=this.active)==null?void 0:t.id)!==e.id)return;this.pages=s,this.warmPages(1)}catch(s){if(((i=this.active)==null?void 0:i.id)!==e.id)return;this.error=s instanceof Error?s.message:"Couldn't open that comic",this.active=null}}warmPages(e){for(let t=e;t<Math.min(e+O,this.pages.length);t++)new Image().src=h.sourceStreamURL(this.pages[t])}goPage(e){const t=Math.min(Math.max(e,0),this.pages.length-1);t!==this.pageAt&&(this.pageAt=t,this.warmPages(t+1))}async openComments(e){var i,s,r;const t=e.threadId;if(t){this.commentsFor=e,this.comments=[],this.commentsError="",this.commentQuery="",this.commentsLoading=!0;try{const{comments:p}=await h.sourceComments(this.sourceId,t);if(((i=this.commentsFor)==null?void 0:i.id)!==e.id)return;this.comments=p}catch(p){if(((s=this.commentsFor)==null?void 0:s.id)!==e.id)return;this.commentsError=p instanceof Error?p.message:"Couldn't load the thread"}finally{((r=this.commentsFor)==null?void 0:r.id)===e.id&&(this.commentsLoading=!1)}}}save(e){if(!e||this.saving)return;const t=e.kind==="comic"||e.kind==="thread";this.saving=!0,F(e.title||"Source download",async i=>{try{i(.08),await h.saveFromSource(this.sourceId,{itemId:t?e.id:void 0,mediaUrl:t?void 0:e.mediaUrl,pageUrl:e.pageUrl,title:e.title,kind:t?"comic":e.kind,tags:e.tags}),i(1),this.dispatchEvent(new CustomEvent("imported",{bubbles:!0,composed:!0}))}finally{this.saving=!1}}),this.showToast(e.kind==="thread"?"Downloading thread in background":"Downloading in background")}showToast(e){this.toast=e,setTimeout(()=>{this.toast=""},2600)}renderTile(e,t){const i=e.kind==="thread",s=i?`${e.count??0}`:e.width&&e.height?`${e.width}×${e.height}`:"";return a`
+    `}get removableSource(){if(!this.canAddSites)return;const e=this.source;return e!=null&&e.userAdded?e:void 0}markIconFailed(e){this.iconFailed=new Set(this.iconFailed).add(e)}pickSource(e){var t,i;e!==this.sourceId&&(this.sourceId=e,w=e,this.feedId=((i=(t=this.sources.find(s=>s.id===e))==null?void 0:t.feeds[0])==null?void 0:i.id)??"",this.container=null,this.sort="",this.query="",this.draft="",this.reset())}pickFeed(e){var t,i;e===this.feedId&&!this.container||(this.feedId=e,this.container=null,this.sort="",((i=(t=this.source)==null?void 0:t.feeds.find(s=>s.id===e))==null?void 0:i.query)!==!0&&(this.query="",this.draft=""),this.reset())}addThread(e){var g;e.preventDefault();const t=this.threadDraft.trim(),i=t.match(/^(?:https?:\/\/)?(?:boards\.4chan\.org\/)?\/?([a-z0-9]+)\/?$/i);if(i){this.threadDraft="",this.pickFeed(i[1].toLowerCase());return}const s=t.match(/(?:boards\.4chan\.org\/)?([a-z0-9]+)\/(?:thread\/)?(\d+)/i)??t.match(/^\/?([a-z0-9]+):t?(\d+)$/i);if(!s){this.showToast("Enter a board such as /b/, or a 4chan thread URL");return}const r=s[1].toLowerCase(),d=s[2],c=`${r}:t${d}`;(g=this.source)!=null&&g.feeds.some(b=>b.id===r)&&(this.feedId=r),this.threadDraft="",this.openContainer({id:c,title:`/${r}/ thread No.${d}`,kind:"thread",thumbUrl:"",feedId:c,threadId:c})}pickSort(e){e!==this.sort&&(this.sort=e,this.reset())}openContainer(e){this.container=e,this.threadQuery="",this.reset()}submitSearch(e){e.preventDefault();const t=this.draft.trim();if(!this.isSearch){const i=this.searchFeed;if(!t||!i)return;this.feedId=i.id,this.sort=""}this.query=t,this.container=null,this.reset()}get searchFeed(){var e,t;return(e=this.feed)!=null&&e.query?this.feed:(t=this.source)==null?void 0:t.feeds.find(i=>i.query)}renderSites(){return a`<header class="top">
+      <span class="top-home">${F(this)}</span>
+      <nav class="words" aria-label="Sites">
+        ${this.sources.map(e=>{const t=e.id===this.sourceId;return a`<button class="word ${t?"on":""}" aria-current=${t?"page":o}
+            title=${e.host?`${e.name}, ${e.host}`:e.name} @click=${()=>this.pickSource(e.id)}>
+            ${this.iconFailed.has(e.id)?o:a`<img src=${h.sourceIconURL(e.id)} alt="" loading="lazy" @error=${()=>this.markIconFailed(e.id)} />`}
+            ${e.name}</button>`})}
+      </nav>
+      ${this.canAddSites?a`<button class="add-site" title="Add another site to browse" aria-label="Add a site" @click=${()=>this.addingSite=!0}>
+            <span aria-hidden="true" class="material-symbols-rounded">add</span></button>`:o}
+    </header>`}renderDock(){var d;const e=a`<oppai-dock-nav active="browse"></oppai-dock-nav>`,t=this.container;if(!t&&!this.searchFeed)return a`<div class="dock browse-dock short">${e}</div>`;const i=this.isSearch?this.searchTarget:((d=this.source)==null?void 0:d.name)??"",s=t?this.threadQuery:this.draft,r=c=>{t?this.threadQuery=c:this.draft=c};return a`<form class="dock browse-dock" @submit=${t?c=>c.preventDefault():this.submitSearch}>
+      ${e}
+      <div class="dock-field">
+        <span aria-hidden="true" class="material-symbols-rounded">search</span>
+        <input type="search" enterkeyhint="search" .value=${s}
+          aria-label=${t?"Search files in this thread":`Search ${i}`}
+          placeholder=${t?"Search files in this thread":`Search ${i}`}
+          @input=${c=>r(c.target.value)} />
+      </div>
+      ${t?o:a`<button class="dock-go" type="submit" ?disabled=${!this.draft.trim()}>Search</button>`}
+    </form>`}async open(e){var t,i;if(this.active=e,this.pages=[],this.pageAt=0,e.kind==="comic")try{const{pages:s}=await h.sourcePages(this.sourceId,e.id);if(((t=this.active)==null?void 0:t.id)!==e.id)return;this.pages=s,this.warmPages(1)}catch(s){if(((i=this.active)==null?void 0:i.id)!==e.id)return;this.error=s instanceof Error?s.message:"Couldn't open that comic",this.active=null}}warmPages(e){for(let t=e;t<Math.min(e+D,this.pages.length);t++)new Image().src=h.sourceStreamURL(this.pages[t])}goPage(e){const t=Math.min(Math.max(e,0),this.pages.length-1);t!==this.pageAt&&(this.pageAt=t,this.warmPages(t+1))}async openComments(e){var i,s,r;const t=e.threadId;if(t){this.commentsFor=e,this.comments=[],this.commentsError="",this.commentQuery="",this.commentsLoading=!0;try{const{comments:d}=await h.sourceComments(this.sourceId,t);if(((i=this.commentsFor)==null?void 0:i.id)!==e.id)return;this.comments=d}catch(d){if(((s=this.commentsFor)==null?void 0:s.id)!==e.id)return;this.commentsError=d instanceof Error?d.message:"Couldn't load the thread"}finally{((r=this.commentsFor)==null?void 0:r.id)===e.id&&(this.commentsLoading=!1)}}}save(e){if(!e||this.saving)return;const t=e.kind==="comic"||e.kind==="thread";this.saving=!0,T(e.title||"Source download",async i=>{try{i(.08),await h.saveFromSource(this.sourceId,{itemId:t?e.id:void 0,mediaUrl:t?void 0:e.mediaUrl,pageUrl:e.pageUrl,title:e.title,kind:t?"comic":e.kind,tags:e.tags}),i(1),this.dispatchEvent(new CustomEvent("imported",{bubbles:!0,composed:!0}))}finally{this.saving=!1}}),this.showToast(e.kind==="thread"?"Downloading thread in background":"Downloading in background")}showToast(e){this.toast=e,setTimeout(()=>{this.toast=""},2600)}renderTile(e,t){const i=e.kind==="thread",s=i?`${e.count??0}`:e.width&&e.height?`${e.width}×${e.height}`:"";return a`
       <button
         class="tile anim-rise"
         style="animation-delay:${Math.min(t,12)*45}ms;"
@@ -457,7 +448,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
             `)}
         </div>
       </div>
-    `}renderComments(e){const t=e.postNo,i=this.commentQuery.trim().toLowerCase(),s=i?this.comments.filter(r=>[String(r.no),r.name,r.subject,r.text].some(p=>(p??"").toLowerCase().includes(i))):this.comments;return a`
+    `}renderComments(e){const t=e.postNo,i=this.commentQuery.trim().toLowerCase(),s=i?this.comments.filter(r=>[String(r.no),r.name,r.subject,r.text].some(d=>(d??"").toLowerCase().includes(i))):this.comments;return a`
       <div
         class="overlay comments"
         @click=${r=>{r.target===r.currentTarget&&this.closeComments()}}
@@ -494,11 +485,11 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
           ${t?a`<span class="cbadge here-badge">This file</span>`:o}
           <span class="cname">${e.name||"Anonymous"}</span>
           <span class="cno">No.${e.no}</span>
-          <span class="ctime">${P(e.time)}</span>
+          <span class="ctime">${E(e.time)}</span>
         </header>
         ${e.subject?a`<div class="csub">${e.subject}</div>`:o}
         ${this.renderAttachment(e)}
-        ${e.text?a`<div class="ctext">${E(e.text,i=>this.goToPost(i))}</div>`:o}
+        ${e.text?a`<div class="ctext">${R(e.text,i=>this.goToPost(i))}</div>`:o}
       </article>
     `}goToPost(e){this.commentQuery="",this.updateComplete.then(()=>{var t;(t=this.renderRoot.querySelector(`#post-${e}`))==null||t.scrollIntoView({behavior:"smooth",block:"center"})})}renderAttachment(e){if(!e.thumbUrl)return o;const t=e.kind==="video";return a`
       <button
@@ -530,35 +521,20 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
           </button>
         </div>
       </div>
-      <div class="thread-tools">
-        <label class="searchbox">
-          <span class="material-symbols-rounded" style="font-size:20px; color:var(--oppai-text-dim);">search</span>
-          <input
-            type="search"
-            placeholder="Search files in this thread…"
-            .value=${this.threadQuery}
-            @input=${i=>this.threadQuery=i.target.value}
-          />
-        </label>
-      </div>
-    `}render(){var r,p,u,g,b,v;if(this.loadingSources)return a`<div class="empty"><md-circular-progress indeterminate></md-circular-progress></div>`;if(!this.sources.length)return a`<div class="empty">No remote sources are configured.</div>`;const e=((r=this.feed)==null?void 0:r.sorts)??[],t=this.container,i=this.threadQuery.trim().toLowerCase(),s=t&&i?this.items.filter(c=>[c.title,String(c.postNo??""),c.kind].some(x=>x.toLowerCase().includes(i))):this.items;return a`
+    `}render(){var r,d,c,g,b;if(this.loadingSources)return a`<div class="empty"><md-circular-progress indeterminate></md-circular-progress></div>${this.renderDock()}`;if(!this.sources.length)return a`${this.renderSites()}<div class="empty">No remote sources are configured.</div>${this.renderSiteTools()}${this.renderDock()}`;const e=((r=this.feed)==null?void 0:r.sorts)??[],t=this.container,i=this.threadQuery.trim().toLowerCase(),s=t&&i?this.items.filter(u=>[u.title,String(u.postNo??""),u.kind].some(x=>x.toLowerCase().includes(i))):this.items;return a`
+      ${this.renderSites()}
       ${t?this.renderContainerHead(t):a`
-            <div class="head">
-              <h2 class="title">${((p=this.source)==null?void 0:p.name)??"Browse"}</h2>
-              <span class="count">${this.items.length?`${this.items.length} shown`:""}</span>
-            </div>
-
             ${this.renderFeedShelf()}
-            ${this.renderSiteTabs()}
+            ${this.renderSiteTools()}
 
             ${this.isFourChan?a`<div class="thread-tools">
                   <select
                     class="feed-select"
                     aria-label="4chan board"
-                    @change=${c=>this.pickFeed(c.target.value)}
+                    @change=${u=>this.pickFeed(u.target.value)}
                   >
-                    ${(((u=this.source)==null?void 0:u.feeds)??[]).map(c=>a`<option value=${c.id} ?selected=${c.id===this.feedId}>${c.label}</option>`)}
-					${(g=this.source)!=null&&g.feeds.some(c=>c.id===this.feedId)?o:a`<option value=${this.feedId} selected>/${this.feedId}/ — Custom board</option>`}
+                    ${(((d=this.source)==null?void 0:d.feeds)??[]).map(u=>a`<option value=${u.id} ?selected=${u.id===this.feedId}>${u.label}</option>`)}
+					${(c=this.source)!=null&&c.feeds.some(u=>u.id===this.feedId)?o:a`<option value=${this.feedId} selected>/${this.feedId}/ — Custom board</option>`}
                   </select>
                   <form class="thread-tools add-thread" @submit=${this.addThread}>
                     <label class="searchbox">
@@ -566,52 +542,40 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
                       <input
                         placeholder="Type /b/ or paste a thread URL"
                         .value=${this.threadDraft}
-                        @input=${c=>this.threadDraft=c.target.value}
+                        @input=${u=>this.threadDraft=u.target.value}
                       />
                     </label>
                     <button class="chip" type="submit">Open</button>
                   </form>
                 </div>`:a`<div class="chips ${this.isSearch?"tight":""}">
-                  ${(((b=this.source)==null?void 0:b.feeds)??[]).map(c=>a`<button
+                  ${(((g=this.source)==null?void 0:g.feeds)??[]).map(u=>a`<button
                       class="chip"
-                      aria-pressed=${c.id===this.feedId}
-                      @click=${()=>this.pickFeed(c.id)}
-                    >${c.label}</button>`)}
+                      aria-pressed=${u.id===this.feedId}
+                      @click=${()=>this.pickFeed(u.id)}
+                    >${u.label}</button>`)}
                 </div>`}
 
             ${this.isSearch?a`
-                  <form class="searchbar" @submit=${this.submitSearch}>
-                    <label class="searchbox">
-                      <span class="material-symbols-rounded" style="font-size:20px; color:var(--oppai-text-dim);"
-                        >search</span
-                      >
-                      <input
-                        type="search"
-                        placeholder="Search ${this.searchTarget}…"
-                        .value=${this.draft}
-                        @input=${c=>{this.draft=c.target.value}}
-                      />
-                    </label>
-                    <button class="chip" type="submit">Search</button>
-                    ${this.query?this.watchedHere?a`<button class="chip" type="button" aria-pressed="true" title="Stop watching this search"
+                  ${this.query?a`<div class="chips tight">
+                      ${this.watchedHere?a`<button class="chip" type="button" aria-pressed="true" title="Stop watching this search"
                             @click=${()=>void this.unwatch(this.watchedHere)}>
                             <span class="material-symbols-rounded" style="font-size:16px;">check</span>Watching
                           </button>`:a`<button class="chip" type="button" ?disabled=${this.feedBusy} title="Check this search a few times a day and shelve what is new"
                             @click=${()=>void this.watchThisSearch()}>
                             <span class="material-symbols-rounded" style="font-size:16px;">playlist_add</span>Watch this search
-                          </button>`:o}
-                  </form>
+                          </button>`}
+                  </div>`:o}
                   ${e.length?a`<div class="chips tight">
-                        ${e.map(c=>a`<button
+                        ${e.map(u=>a`<button
                             class="chip"
-                            aria-pressed=${c.id===(this.sort||e[0].id)}
-                            @click=${()=>this.pickSort(c.id)}
-                          >${c.label}</button>`)}
+                            aria-pressed=${u.id===(this.sort||e[0].id)}
+                            @click=${()=>this.pickSort(u.id)}
+                          >${u.label}</button>`)}
                       </div>`:o}
                 `:o}
           `}
 
-      ${((v=this.source)==null?void 0:v.authentication)==="required"?a`<div class="empty">
+      ${((b=this.source)==null?void 0:b.authentication)==="required"?a`<div class="empty">
             <span class="material-symbols-rounded" style="font-size:40px; display:block; margin-bottom:12px;">lock</span>
             <div style="font-size:14px;">This source requires authentication that its adapter has not configured.</div>
           </div>`:this.error&&!this.items.length?a`<div class="empty">
@@ -624,9 +588,9 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
               <span class="material-symbols-rounded" style="font-size:40px; display:block; margin-bottom:12px;"
                 >search</span
               >
-              <div style="font-size:14px;">Search ${this.searchTarget} to see results.</div>
+              <div style="font-size:15px;">Type what you want in the bar below to search ${this.searchTarget}.</div>
             </div>`:this.loading&&!this.items.length?a`<div class="empty"><md-circular-progress indeterminate></md-circular-progress></div>`:s.length?a`
-                  <div class="grid">${s.map((c,x)=>this.renderTile(c,x))}</div>
+                  <div class="grid">${s.map((u,x)=>this.renderTile(u,x))}</div>
                   ${this.error?a`<div class="feed-error" role="status">
                     <span class="material-symbols-rounded" aria-hidden="true">warning</span><span>${this.error}</span>
                   </div>`:o}
@@ -644,10 +608,11 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
                   </div>
                 </div>`}
 
+      ${this.renderDock()}
       ${this.active?this.renderOverlay(this.active):o}
       ${this.commentsFor?this.renderComments(this.commentsFor):o}
       ${this.toast?a`<div class="toast">${this.toast}</div>`:o}
-    `}};d.styles=[q,w,$`
+    `}};l.styles=[q,A,$,k`
       :host {
         display: block;
         color: var(--oppai-text);
@@ -751,69 +716,51 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
       .chip.ghost {
         color: var(--oppai-primary-bright);
       }
-      /* Site strip — one tab per source, identified by its favicon.
-         Scrolls rather than wraps: adding a tenth site must not push the grid down
-         the page. The scrollbar is hidden because the tabs are wide enough to drag
-         and a visible bar under six icons looks like a mistake. */
-      .site-tabs {
+      /* The sites, across the top as the library's kinds are, and kept there while the
+         feed scrolls. They scroll sideways rather than wrap: a tenth site must not push
+         the feed down the page. The icon is kept beside the word because that is how a
+         website is recognised, and left out where it will not load. */
+      header.top {
+        position: sticky;
+        top: 0;
+        z-index: 20;
         display: flex;
-        gap: 6px;
-        margin: 16px 0 18px;
-        overflow-x: auto;
-        scrollbar-width: none;
-        padding-bottom: 2px;
-      }
-      .site-tabs::-webkit-scrollbar {
-        display: none;
-      }
-      .site-tab {
-        flex: 0 0 auto;
-        display: flex;
-        flex-direction: column;
         align-items: center;
-        gap: 5px;
-        width: 76px;
-        padding: 9px 4px 7px;
-        border-radius: 14px;
-        border: 0;
-        background: transparent;
-        color: var(--oppai-text-dim);
-        font: inherit;
-        cursor: pointer;
-        transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+        gap: 14px;
+        margin: 0 -28px 10px;
+        padding: 14px 20px 12px;
+        background: var(--oppai-bg);
       }
-      .site-tab:hover {
-        background: var(--oppai-nav-hover);
+      header.top .words { flex: 0 1 auto; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+      header.top .words::-webkit-scrollbar { display: none; }
+      header.top .word { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; }
+      header.top .word img { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; opacity: 0.72; }
+      header.top .word.on img { opacity: 1; }
+      .add-site {
+        width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 12px; cursor: pointer;
+        display: grid; place-items: center; background: none; color: var(--oppai-text-dim);
       }
-      .site-tab.on {
-        background: var(--oppai-surface-2);
-        color: var(--oppai-text);
+      .add-site .material-symbols-rounded { font-size: 26px; }
+      .add-site:hover { background: var(--oppai-nav-hover); color: var(--oppai-text); }
+      .add-site:focus-visible { outline: 3px solid var(--oppai-primary); outline-offset: -2px; }
+      .browse-dock {
+        position: fixed;
+        left: 50%;
+        bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px));
+        transform: translateX(-50%);
+        z-index: 25;
+        width: min(1000px, calc(100% - 32px));
       }
-      .site-icon,
-      .site-mono {
-        width: 26px;
-        height: 26px;
-        border-radius: 7px;
-        object-fit: contain;
-        background: var(--oppai-surface-2);
-      }
-      .site-mono {
-        display: grid;
-        place-items: center;
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--oppai-text-dim);
-      }
-      .site-name {
-        font-size: 13px;
-        line-height: 1.2;
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .site-tab.add {
-        color: var(--oppai-primary-bright);
+      .browse-dock.short { width: auto; }
+      @media (max-width: 700px) {
+        header.top { margin: 0 -14px 6px; padding: 10px 14px; }
+        .top-home { display: none; }
+        /* Two across. The desktop's 200px minimum left a phone one picture to a screen.
+           Doubled so it outranks the plain rule further down the sheet. */
+        .grid.grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 10px; }
+        .browse-dock, .browse-dock.short { width: calc(100% - 20px); bottom: calc(env(safe-area-inset-bottom) + 10px); }
+        .browse-dock .dock-field { height: 48px; }
+        .browse-dock .dock-go { height: 48px; padding: 0 16px; }
       }
       .feed-select {
         min-width: 190px;
@@ -836,13 +783,6 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
       .thread-tools .searchbox { max-width: 420px; }
       .add-thread { margin-left: auto; margin-top: 0; margin-bottom: 0; }
 
-      /* Search */
-      .searchbar {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-        margin-bottom: 20px;
-      }
       .searchbox {
         flex: 1;
         max-width: 520px;
@@ -1294,7 +1234,7 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
 
       .toast {
         position: fixed;
-        bottom: 24px;
+        bottom: calc(var(--oppai-dock-clear) + 4px);
         left: 50%;
         transform: translateX(-50%);
         background: var(--oppai-surface-2);
@@ -1313,5 +1253,5 @@ import{r as w,i as $,w as k,v as n,a as S,e as h,x as I,A as o,b as a,t as z,y a
         .thread-tools .searchbox { max-width: none; width: 100%; }
         .add-thread { margin-left: 0; width: 100%; }
       }
-    `];l([k({type:Boolean,attribute:"can-add-sites"})],d.prototype,"canAddSites",2);l([n()],d.prototype,"sources",2);l([n()],d.prototype,"sourceId",2);l([n()],d.prototype,"iconFailed",2);l([n()],d.prototype,"addingSite",2);l([n()],d.prototype,"feedId",2);l([n()],d.prototype,"container",2);l([n()],d.prototype,"sort",2);l([n()],d.prototype,"query",2);l([n()],d.prototype,"draft",2);l([n()],d.prototype,"items",2);l([n()],d.prototype,"cursor",2);l([n()],d.prototype,"loading",2);l([n()],d.prototype,"loadingSources",2);l([n()],d.prototype,"error",2);l([n()],d.prototype,"active",2);l([n()],d.prototype,"pages",2);l([n()],d.prototype,"pageAt",2);l([n()],d.prototype,"saving",2);l([n()],d.prototype,"toast",2);l([n()],d.prototype,"commentsFor",2);l([n()],d.prototype,"comments",2);l([n()],d.prototype,"commentsLoading",2);l([n()],d.prototype,"commentsError",2);l([n()],d.prototype,"commentQuery",2);l([n()],d.prototype,"threadQuery",2);l([n()],d.prototype,"threadDraft",2);l([n()],d.prototype,"feeds",2);l([n()],d.prototype,"feedNew",2);l([n()],d.prototype,"feedBusy",2);l([n()],d.prototype,"feedsOpen",2);d=l([z("oppai-browse")],d);const O=4;function P(e){return e?new Date(e*1e3).toLocaleString(void 0,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):""}function E(e,t){return e.split(`
-`).map(i=>{const s=!/^>>\d+/.test(i)&&i.startsWith(">"),r=i.split(/(>>\d+)/g);return a`<div class=${s?"cgreen":""}>${r.map(p=>{const u=p.match(/^>>(\d+)$/);return u?a`<button class="cquote" @click=${()=>t(Number(u[1]))}>${p}</button>`:p})}</div>`})}export{d as OppaiBrowse};
+    `];p([v({type:Boolean,attribute:"can-add-sites"})],l.prototype,"canAddSites",2);p([n()],l.prototype,"sources",2);p([n()],l.prototype,"sourceId",2);p([n()],l.prototype,"iconFailed",2);p([n()],l.prototype,"addingSite",2);p([n()],l.prototype,"feedId",2);p([n()],l.prototype,"container",2);p([n()],l.prototype,"sort",2);p([n()],l.prototype,"query",2);p([n()],l.prototype,"draft",2);p([n()],l.prototype,"items",2);p([n()],l.prototype,"cursor",2);p([n()],l.prototype,"loading",2);p([n()],l.prototype,"loadingSources",2);p([n()],l.prototype,"error",2);p([n()],l.prototype,"active",2);p([n()],l.prototype,"pages",2);p([n()],l.prototype,"pageAt",2);p([n()],l.prototype,"saving",2);p([n()],l.prototype,"toast",2);p([n()],l.prototype,"commentsFor",2);p([n()],l.prototype,"comments",2);p([n()],l.prototype,"commentsLoading",2);p([n()],l.prototype,"commentsError",2);p([n()],l.prototype,"commentQuery",2);p([n()],l.prototype,"threadQuery",2);p([n()],l.prototype,"threadDraft",2);p([v({attribute:!1})],l.prototype,"startAt",2);p([n()],l.prototype,"feeds",2);p([n()],l.prototype,"feedNew",2);p([n()],l.prototype,"feedBusy",2);p([n()],l.prototype,"feedsOpen",2);l=p([z("oppai-browse")],l);const D=4;function E(e){return e?new Date(e*1e3).toLocaleString(void 0,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):""}function R(e,t){return e.split(`
+`).map(i=>{const s=!/^>>\d+/.test(i)&&i.startsWith(">"),r=i.split(/(>>\d+)/g);return a`<div class=${s?"cgreen":""}>${r.map(d=>{const c=d.match(/^>>(\d+)$/);return c?a`<button class="cquote" @click=${()=>t(Number(c[1]))}>${d}</button>`:d})}</div>`})}export{l as OppaiBrowse};

@@ -26,10 +26,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -67,7 +65,6 @@ import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -75,9 +72,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,7 +94,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -105,11 +101,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -129,6 +126,7 @@ import androidx.media3.ui.PlayerView
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import java.net.URI
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.fourbakers.oppailib.data.ComicInfo
@@ -139,12 +137,11 @@ import net.fourbakers.oppailib.data.LaunchyStatus
 import net.fourbakers.oppailib.data.Media
 import net.fourbakers.oppailib.data.MediaPatch
 import net.fourbakers.oppailib.data.Repository
+import net.fourbakers.oppailib.data.VideoFit
 import net.fourbakers.oppailib.util.copyUriToCache
 import net.fourbakers.oppailib.util.mimeOf
-import net.fourbakers.oppailib.data.VideoFit
 import net.fourbakers.oppailib.work.DownloadQueue
 import net.fourbakers.oppailib.work.DownloadWorker
-import java.net.URI
 
 /**
  * Immersive, full-screen media viewer. Items are paged vertically like a short-video
@@ -172,7 +169,6 @@ fun ViewerScreen(
     onAddToCollection: ((Media) -> Unit)? = null,
 ) {
     if (items.isEmpty()) { onClose(); return }
-    HideNavigationBar()
 
     // The Android back button/gesture leaves the viewer, the same as the chrome's X —
     // without this it would pop the activity and drop the user out of the app instead.
@@ -1097,7 +1093,6 @@ internal fun ComicScrubber(
     ) {
         Text(
             "${page.toInt() + 1} / $pageCount",
-            color = Color.White,
             style = MaterialTheme.typography.labelMedium,
         )
         // The slider is a spatial map of the book, so it has to run the same way the
@@ -1116,18 +1111,12 @@ internal fun ComicScrubber(
                     scrub = null
                 },
                 valueRange = 0f..(pageCount - 1).coerceAtLeast(1).toFloat(),
-                colors = whiteSlider(),
+                colors = dockSlider(),
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
             )
         }
         onToggleRtl?.let { toggle ->
-            IconButton(onClick = toggle) {
-                Icon(
-                    Icons.Filled.SwapHoriz,
-                    contentDescription = if (rtl) "Read left-to-right" else "Read right-to-left",
-                    tint = if (rtl) MaterialTheme.colorScheme.primary else Color.White,
-                )
-            }
+            DockButton(Icons.Filled.SwapHoriz, if (rtl) "Read left-to-right" else "Read right-to-left", toggle, strong = rtl)
         }
     }
 }
@@ -1314,7 +1303,7 @@ internal fun VideoControls(player: ExoPlayer, onInteract: () -> Unit = {}) {
         }
     }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Slider(
             value = scrub ?: position.toFloat(),
             onValueChange = { onInteract(); scrub = it },
@@ -1325,17 +1314,16 @@ internal fun VideoControls(player: ExoPlayer, onInteract: () -> Unit = {}) {
             },
             valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
             enabled = duration > 0L,
-            colors = whiteSlider(),
+            colors = dockSlider(),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onInteract(); if (playing) player.pause() else player.play() }) {
                 if (buffering) {
-                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                    CircularProgressIndicator(color = LocalContentColor.current, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                 } else {
                     Icon(
                         if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (playing) "Pause" else "Play",
-                        tint = Color.White,
                     )
                 }
             }
@@ -1343,15 +1331,14 @@ internal fun VideoControls(player: ExoPlayer, onInteract: () -> Unit = {}) {
                 onInteract()
                 player.seekTo((player.currentPosition - SEEK_STEP_MS).coerceAtLeast(0L))
             }) {
-                Icon(Icons.Filled.Replay10, contentDescription = "Back 10 seconds", tint = Color.White)
+                Icon(Icons.Filled.Replay10, contentDescription = "Back 10 seconds")
             }
             IconButton(onClick = { onInteract(); player.seekTo(player.currentPosition + SEEK_STEP_MS) }) {
-                Icon(Icons.Filled.Forward10, contentDescription = "Forward 10 seconds", tint = Color.White)
+                Icon(Icons.Filled.Forward10, contentDescription = "Forward 10 seconds")
             }
             Text(
                 "${formatTime((scrub?.toLong() ?: position))} / ${formatTime(duration)}",
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(start = 4.dp),
             )
             Spacer(Modifier.weight(1f))
@@ -1360,7 +1347,7 @@ internal fun VideoControls(player: ExoPlayer, onInteract: () -> Unit = {}) {
                 speed = nextSpeed(speed)
                 player.setPlaybackSpeed(speed)
             }) {
-                Text(formatSpeedLabel(speed), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                Text(formatSpeedLabel(speed), color = LocalContentColor.current, style = MaterialTheme.typography.labelLarge)
             }
             IconButton(onClick = {
                 onInteract()
@@ -1370,7 +1357,6 @@ internal fun VideoControls(player: ExoPlayer, onInteract: () -> Unit = {}) {
                 Icon(
                     if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = if (muted) "Unmute" else "Mute",
-                    tint = Color.White,
                 )
             }
         }
@@ -1434,11 +1420,6 @@ private fun Chrome(
         }
     }
 
-    // The bars sit over the media, and a bar is not the media: swallow taps that land
-    // on one. Without this they'd fall through to the page beneath — which for a comic
-    // means brushing the metadata line would turn the page.
-    val swallowTaps = Modifier.pointerInput(Unit) { detectTapGestures { } }
-
     if (editing) {
         EditMediaDialog(
             media = media,
@@ -1449,34 +1430,18 @@ private fun Chrome(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().background(Color(0x99000000)).then(swallowTaps)
-                .windowInsetsPadding(WindowInsets.statusBars).padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                media.title.ifEmpty { media.kind },
-                color = Color.White,
-                maxLines = 1,
-                modifier = Modifier.weight(1f).padding(start = 8.dp),
-            )
-            Text(
-                "${index + 1}/$count",
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(end = 8.dp),
-            )
+        ViewerTop(media.title.ifEmpty { kindMeta(media.kind)?.noun?.replaceFirstChar { it.uppercase() } ?: media.kind }, "${index + 1} of $count") {
             IconButton(onClick = { patch(MediaPatch(favorite = !media.favorite)) }) {
                 Icon(
                     if (media.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                     contentDescription = if (media.favorite) "Remove from favorites" else "Add to favorites",
-                    tint = if (media.favorite) Color(0xFFE91E63) else Color.White,
+                    tint = if (media.favorite) Color(0xFFFF9DAE) else Color.White,
                 )
             }
             IconButton(enabled = !tagging, onClick = {
                 tagging = true
                 scope.launch {
-                    runCatching { repo.api.autotag(media.id) }
+                    attempt { repo.api.autotag(media.id) }
                         .onSuccess {
                             val updated = media.copy(tags = it.tags)
                             onDetail(updated)
@@ -1520,7 +1485,7 @@ private fun Chrome(
                                 menu = false
                                 describing = true
                                 scope.launch {
-                                    runCatching { repo.api.describe(media.id) }
+                                    attempt { repo.api.describe(media.id) }
                                         .onSuccess {
                                             val updated = media.copy(description = it.description)
                                             onDetail(updated)
@@ -1566,10 +1531,7 @@ private fun Chrome(
 
         Box(Modifier.weight(1f))
 
-        Column(
-            Modifier.fillMaxWidth().background(Color(0x99000000)).then(swallowTaps)
-                .windowInsetsPadding(WindowInsets.navigationBars),
-        ) {
+        ViewerDock {
             upNext()
             controls()
             // What the vision model saw, when it has looked: a few lines, the whole
@@ -1580,18 +1542,17 @@ private fun Chrome(
                 var expanded by remember(media.id) { mutableStateOf(false) }
                 Text(
                     if (describing) "Describing…" else description.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = if (expanded) Int.MAX_VALUE else 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { expanded = !expanded }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 0.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Tapping the star you're already on clears the rating — otherwise a
@@ -1603,16 +1564,16 @@ private fun Chrome(
                 TagsDropdown(media, tagging, onSearchTag)
             }
             Row(
-                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val meta = buildString {
-                    append(media.kind)
+                    append(kindMeta(media.kind)?.noun?.replaceFirstChar { it.uppercase() } ?: media.kind)
                     append(" · ${"%.1f".format(media.size / 1_000_000.0)} MB")
                     if (media.width != null) append(" · ${media.width}×${media.height}")
                     if (media.pageCount != null) append(" · ${media.pageCount} pages")
                 }
-                Text(meta, style = MaterialTheme.typography.labelSmall, color = Color.White)
+                Text(meta, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -1623,12 +1584,12 @@ private fun Chrome(
 private fun StarRating(rating: Int, onRate: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         (1..5).forEach { star ->
-            IconButton(onClick = { onRate(star) }, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = { onRate(star) }, modifier = Modifier.size(38.dp)) {
                 Icon(
                     if (star <= rating) Icons.Filled.Star else Icons.Filled.StarBorder,
                     contentDescription = "Rate $star",
-                    tint = if (star <= rating) Color(0xFFFFC107) else Color(0x99FFFFFF),
-                    modifier = Modifier.size(20.dp),
+                    tint = LocalContentColor.current.copy(alpha = if (star <= rating) 1f else 0.6f),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }
@@ -1642,19 +1603,19 @@ private fun TagsDropdown(media: Media, tagging: Boolean, onSearchTag: (String) -
 
     Box {
         TextButton(onClick = { if (media.tags.isNotEmpty()) open = true }, enabled = !tagging) {
-            Icon(Icons.Filled.LocalOffer, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(Icons.Filled.LocalOffer, contentDescription = null, tint = LocalContentColor.current, modifier = Modifier.size(18.dp))
             Text(
                 when {
                     tagging -> "Tagging…"
                     media.tags.isEmpty() -> "No tags"
                     else -> "Tags (${media.tags.size})"
                 },
-                color = Color.White,
+                color = LocalContentColor.current,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(start = 6.dp),
             )
             if (media.tags.isNotEmpty()) {
-                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = Color.White)
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = LocalContentColor.current)
             }
         }
 
@@ -1679,10 +1640,3 @@ private fun TagsDropdown(media: Media, tagging: Boolean, onSearchTag: (String) -
         }
     }
 }
-
-@Composable
-private fun whiteSlider() = SliderDefaults.colors(
-    thumbColor = Color.White,
-    activeTrackColor = Color.White,
-    inactiveTrackColor = Color(0x66FFFFFF),
-)

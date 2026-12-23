@@ -324,10 +324,12 @@ class Repository(private val appContext: Context, val prefs: Prefs) {
                 }
                 try {
                     var response = chain.proceed(req.build())
-                    if (usedShareKey && response.code == 401) {
+                    if (usedShareKey && (response.code == 401 || response.code == 403)) {
                         // Revoked from another device: forget it, and try the session once,
-                        // which is what the phone used before it had a key.
-                        prefs.shareKey = null
+                        // which is what the phone used before it had a key. A 403 is a
+                        // server from before a key could save out of Browse; the key is
+                        // still good there for what it was made for, so it is kept.
+                        if (response.code == 401) prefs.shareKey = null
                         val token = prefs.token
                         if (token != null) {
                             response.close()
@@ -430,7 +432,7 @@ class Repository(private val appContext: Context, val prefs: Prefs) {
         private const val PAGE_PREFETCH = 4
 
         /** The routes a share key opens, as the server's shareKeyPath has them. */
-        private val SHARE_PATH = Regex("^/api/(uploads(/[A-Za-z0-9_-]+(/chunk/[0-9]+|/complete)?)?|scrape|scrape/import)$")
+        private val SHARE_PATH = Regex("^/api/(uploads(/[A-Za-z0-9_-]+(/chunk/[0-9]+|/complete)?)?|scrape|scrape/import|sources/[^/]+/save)$")
 
         /** From its /api/ on, so a server behind a path prefix is matched the same. */
         internal fun isSharePath(path: String): Boolean {

@@ -3,156 +3,145 @@ package net.fourbakers.oppailib.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.FaceRetouchingNatural
-import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Style
-import androidx.compose.material.icons.filled.TravelExplore
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import net.fourbakers.oppailib.data.PromptComplete
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Accessibility
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Replay
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.FaceRetouchingNatural
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
-import net.fourbakers.oppailib.data.PromptSettings
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import net.fourbakers.oppailib.data.DetailerRequest
 import net.fourbakers.oppailib.data.GenCharacter
 import net.fourbakers.oppailib.data.GenDraft
-import net.fourbakers.oppailib.data.GenSession
-import net.fourbakers.oppailib.data.VideoSession
-import net.fourbakers.oppailib.data.GenWildcard
-import net.fourbakers.oppailib.data.DetailerRequest
-import net.fourbakers.oppailib.data.LoraCategories
-import net.fourbakers.oppailib.data.baseGroup
-import net.fourbakers.oppailib.data.baseGroups
-import net.fourbakers.oppailib.data.LoraCategoryAssign
-import net.fourbakers.oppailib.data.UpscaleRequest
 import net.fourbakers.oppailib.data.GenLoraPick
 import net.fourbakers.oppailib.data.GenModel
-import net.fourbakers.oppailib.data.GenPreview
 import net.fourbakers.oppailib.data.GenSaveRequest
-import net.fourbakers.oppailib.data.LibbySendRequest
-import androidx.compose.material.icons.automirrored.filled.Send
-import net.fourbakers.oppailib.data.LibbyMeter
-import net.fourbakers.oppailib.data.LibbyVoice
+import net.fourbakers.oppailib.data.GenSession
 import net.fourbakers.oppailib.data.GenTemplate
+import net.fourbakers.oppailib.data.GenWildcard
+import net.fourbakers.oppailib.data.GenerateRequest
+import net.fourbakers.oppailib.data.ImageGenStatus
+import net.fourbakers.oppailib.data.LibbyMeter
+import net.fourbakers.oppailib.data.LibbySendRequest
+import net.fourbakers.oppailib.data.LibbyVoice
+import net.fourbakers.oppailib.data.LoraCategories
+import net.fourbakers.oppailib.data.LoraCategoryAssign
+import net.fourbakers.oppailib.data.PromptComplete
+import net.fourbakers.oppailib.data.PromptSettings
+import net.fourbakers.oppailib.data.Repository
+import net.fourbakers.oppailib.data.UpscaleRequest
+import net.fourbakers.oppailib.data.VideoSession
+import net.fourbakers.oppailib.data.baseGroup
+import net.fourbakers.oppailib.data.baseGroups
 import net.fourbakers.oppailib.data.fragmentWords
 import net.fourbakers.oppailib.data.joinPrompt
 import net.fourbakers.oppailib.data.readsProse
-import net.fourbakers.oppailib.data.GenProgress
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.drop
-import net.fourbakers.oppailib.data.GenerateRequest
-import net.fourbakers.oppailib.data.ImageGenStatus
-import net.fourbakers.oppailib.data.Repository
+import net.fourbakers.oppailib.ui.theme.LocalInk
 
 /** Resolution presets: SD 1.x sizes first, SDXL sizes after. */
 private data class SizePreset(val label: String, val w: Int, val h: Int)
@@ -210,6 +199,9 @@ fun ImageGenScreen(
     /** "image", "video" or "sprites": the studio Create is in. */
     mode: String = "image",
     onMode: (String) -> Unit = {},
+    /** What the library's wall asked for on the way here, taken once. */
+    ask: CreateAsk? = null,
+    onAskTaken: () -> Unit = {},
 ) {
     var status by remember { mutableStateOf<ImageGenStatus?>(null) }
     var statusError by remember { mutableStateOf("") }
@@ -367,6 +359,13 @@ fun ImageGenScreen(
      * checkpoint is never switched: theirs is on their box. The template and
      * triggers are cleared, since the text is already the finished prompt.
      */
+    LaunchedEffect(ask) {
+        val a = ask ?: return@LaunchedEffect
+        page = if (a.gallery) "gallery" else null
+        if (a.prompt.isNotBlank()) { prompt = a.prompt; promptSel = TextRange(a.prompt.length) }
+        onAskTaken()
+    }
+
     fun usePrompt(p: PromptSettings) {
         prompt = p.prompt
         negative = p.negativePrompt
@@ -557,7 +556,7 @@ fun ImageGenScreen(
         if (before.loras.find { it.name == name }?.categoryKey == category) return
         status = before.copy(loras = before.loras.map { if (it.name == name) it.copy(categoryKey = category) else it })
         scope.launch {
-            runCatching { repo.api.assignLoraCategory(LoraCategoryAssign(category, listOf(name))) }
+            attempt { repo.api.assignLoraCategory(LoraCategoryAssign(category, listOf(name))) }
                 .onFailure { status = before; repo.report(it.message ?: "Couldn't move that LoRA") }
         }
     }
@@ -565,7 +564,7 @@ fun ImageGenScreen(
     fun save(shot: ShotState) {
         if (shot.saved) return
         scope.launch {
-            runCatching {
+            attempt {
                 // Titled from what actually made it — after wildcards — not the reference.
                 val title = session.positive.ifBlank { prompt }.trim().take(80).ifBlank { "Generated image" }
                 repo.api.imageGenSave(GenSaveRequest(id = shot.preview.id, title = title))
@@ -587,7 +586,7 @@ fun ImageGenScreen(
      */
     fun sendAsLibby(shot: ShotState) {
         scope.launch {
-            runCatching {
+            attempt {
                 val title = session.positive.ifBlank { prompt }.trim().take(80).ifBlank { "Generated image" }
                 val saved = repo.api.imageGenSave(GenSaveRequest(id = shot.preview.id, title = title, tags = listOf("libby")))
                 repo.api.libbySend(LibbySendRequest(mediaId = saved.id))
@@ -602,7 +601,10 @@ fun ImageGenScreen(
     // Back from a page goes to the studio; back from the studio leaves (the shell's).
     androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
 
-    Scaffold(topBar = {
+    val ready = status?.let { it.enabled && it.reachable } == true
+    // The Image and Video studios bring a dock of their own, with the prompt in it.
+    val ownDock = ready && page == null && (mode == "image" || (mode == "video" && status?.clips?.let { it.image != null || it.text != null } == true))
+    Scaffold(contentWindowInsets = WindowInsets(0), bottomBar = { if (!ownDock) Dock() }, topBar = {
         val st = status
         StudioHeader(
             mode = mode,
@@ -743,8 +745,8 @@ fun ImageGenScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .aspectRatio(3f / 4f)
-                                                    .clip(RoundedCornerShape(18.dp))
-                                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(MaterialTheme.colorScheme.surfaceContainer)
                                                     .clickable { expandedShot = shot },
                                             )
                                             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -791,9 +793,9 @@ fun ImageGenScreen(
                         }
 
                         // ── the composer: what to draw ─────────────────────────
-                        // Pinned under the canvas rather than at the end of a form: the
-                        // prompt is what is changed between runs, and the button that
-                        // matters is never a scroll away.
+                        // On the dock rather than at the end of a form: the prompt is what
+                        // is changed between runs, and the button that matters is never a
+                        // scroll away.
                         Composer(
                             prompt = TextFieldValue(prompt, promptSel.coerceTo(prompt.length)),
                             negative = TextFieldValue(negative, negativeSel.coerceTo(negative.length)),
@@ -1320,7 +1322,7 @@ private fun GenerationCard(repo: Repository, session: GenSession.State, onCancel
     val elapsed = ((now - session.startedAt) / 1000).coerceAtLeast(0)
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -1537,26 +1539,26 @@ private fun SetupRail(badges: Map<SetupSheet, Int>, onPick: (SetupSheet) -> Unit
                     .clip(RoundedCornerShape(16.dp))
                     .clickable { onPick(s) }
                     .padding(horizontal = 6.dp, vertical = 4.dp)
-                    .width(58.dp),
+                    .width(66.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Box {
                     Box(
                         Modifier
-                            .size(width = 48.dp, height = 30.dp)
-                            .clip(RoundedCornerShape(15.dp))
+                            .size(width = 50.dp, height = 36.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(
                                 if (badge > 0) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceVariant,
+                                else MaterialTheme.colorScheme.surfaceContainer,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             s.icon,
                             contentDescription = null,
-                            tint = if (badge > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                            tint = if (badge > 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                     if (badge > 0) {
@@ -1609,8 +1611,7 @@ private fun RecipeStrip(
         Surface(
             onClick = onModels,
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
             Row(Modifier.padding(5.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1630,7 +1631,7 @@ private fun RecipeStrip(
                     }
                 }
                 Column {
-                    Text(backendLabel.uppercase() + (model?.base?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                    Text(backendLabel + (model?.base?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     Text(model?.modelName?.ifBlank { model.title } ?: fallbackName.ifBlank { "Choose a model" },
                         style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1641,14 +1642,13 @@ private fun RecipeStrip(
         }
         loras.forEach { (label, pick) ->
             val (name, weight) = pick
-            InputChip(
+            FilterChip(
                 selected = true,
                 onClick = onLoras,
                 label = { Text("$label  ${"%.2f".format(weight).trimEnd('0').trimEnd('.')}") },
-                leadingIcon = { Icon(Icons.Filled.Style, contentDescription = null, Modifier.size(16.dp)) },
                 trailingIcon = {
                     Icon(Icons.Filled.Close, contentDescription = "Take $label off",
-                        modifier = Modifier.size(18.dp).clip(RoundedCornerShape(9.dp)).clickable { onRemoveLora(name) })
+                        modifier = Modifier.size(20.dp).clip(RoundedCornerShape(9.dp)).clickable { onRemoveLora(name) })
                 },
             )
         }
@@ -1675,18 +1675,17 @@ private fun EmptyCanvas(invoke: Boolean) {
         Modifier
             .fillMaxWidth()
             .padding(top = 24.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 24.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(Icons.Filled.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
-        Text("Your canvas", style = MaterialTheme.typography.titleMedium)
+        Text("What are we making?", style = MaterialTheme.typography.titleLarge)
         Text(
-            "Pick a model from the row above, write a prompt below and press ${if (invoke) "Invoke" else "Generate"}. " +
-                "Tags complete as you type.",
-            style = MaterialTheme.typography.bodySmall,
+            "Pick a model above, write a prompt below and press ${if (invoke) "Invoke" else "Generate"}.",
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
@@ -1740,21 +1739,12 @@ private fun Composer(
     var countOpen by remember { mutableStateOf(false) }
     val typing = WindowInsets.isImeVisible
     val negativeTerms = negative.text.split(',').count { it.isNotBlank() }
-    Surface(
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().imePadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+    Dock {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (error.isNotEmpty()) {
                 Text(
                     error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable { GenSession.clearError() },
@@ -1768,11 +1758,14 @@ private fun Composer(
                 }
                 Box(Modifier.weight(1f))
                 Box {
-                    AssistChip(
-                        onClick = { countOpen = true },
-                        label = { Text("×$count") },
-                        leadingIcon = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null, Modifier.size(16.dp)) },
-                    )
+                    Row(
+                        Modifier.height(38.dp).clip(RoundedCornerShape(11.dp)).background(LocalInk.current.dockButton)
+                            .clickable { countOpen = true }.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.PhotoLibrary, contentDescription = "How many pictures", modifier = Modifier.size(18.dp))
+                        Text("  $count", style = MaterialTheme.typography.labelLarge)
+                    }
                     DropdownMenu(expanded = countOpen, onDismissRequest = { countOpen = false }) {
                         (1..4).forEach { n ->
                             DropdownMenuItem(
@@ -1799,40 +1792,33 @@ private fun Composer(
                     typing -> 1 to 3
                     else -> 2 to 4
                 }
-                OutlinedTextField(
-                    value = if (onPromptTab) prompt else negative,
-                    onValueChange = if (onPromptTab) onPrompt else onNegative,
-                    placeholder = {
-                        Text(
-                            if (onPromptTab) "Describe it — tags complete as you type, and so do <lora: and __"
-                            else "What to keep out — bad hands, blurry, watermark…",
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    minLines = lines.first,
-                    maxLines = lines.second,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.weight(1f),
-                )
-                if (generating) {
-                    FilledTonalIconButton(onClick = onCancel, enabled = !cancelling, modifier = Modifier.size(52.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(40.dp), strokeWidth = 2.dp)
-                            Icon(Icons.Filled.Stop, contentDescription = if (cancelling) "Stopping" else "Cancel", Modifier.size(20.dp))
-                        }
-                    }
-                } else {
-                    FilledIconButton(onClick = onGenerate, enabled = canGenerate, modifier = Modifier.size(52.dp)) {
-                        Icon(Icons.Filled.AutoAwesome, contentDescription = generateLabel)
-                    }
+                val value = if (onPromptTab) prompt else negative
+                DockFieldBox(
+                    Modifier.weight(1f),
+                    empty = value.text.isEmpty(),
+                    placeholder = if (onPromptTab) "Describe the picture. Tags complete as you type" else "What to keep out: bad hands, blurry, watermark",
+                ) { interaction ->
+                    BasicTextField(
+                        value = value,
+                        onValueChange = if (onPromptTab) onPrompt else onNegative,
+                        minLines = lines.first,
+                        maxLines = lines.second,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = LocalInk.current.onDockField),
+                        cursorBrush = SolidColor(LocalInk.current.onDockField),
+                        interactionSource = interaction,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
+                if (generating) Box(contentAlignment = Alignment.Center) {
+                    DockButton(Icons.Filled.Stop, if (cancelling) "Stopping" else "Cancel", onCancel, enabled = !cancelling, strong = true)
+                    CircularProgressIndicator(Modifier.size(38.dp), color = LocalInk.current.dock, strokeWidth = 2.dp)
+                } else DockButton(Icons.Filled.AutoAwesome, generateLabel, onGenerate, enabled = canGenerate, strong = true)
             }
             // The trigger words are for choosing between runs, not while typing one.
             if (triggers.isNotEmpty() && !typing) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(triggers) { phrase ->
-                        FilterChip(selected = phrase in selectedTriggers, onClick = { onToggleTrigger(phrase) }, label = { Text(phrase) })
+                        ComposerTab(phrase, phrase in selectedTriggers) { onToggleTrigger(phrase) }
                     }
                 }
             }
@@ -1840,21 +1826,16 @@ private fun Composer(
     }
 }
 
-/** One of the composer's two tabs: which text the box is holding. */
+/** A pill on the composer: which text the box is holding, or a trigger word that is on. */
 @Composable
 private fun ComposerTab(label: String, on: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+    val ink = LocalInk.current
+    Box(
+        Modifier.height(38.dp).clip(RoundedCornerShape(11.dp)).background(if (on) ink.dockPill else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-        )
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) ink.onDockPill else ink.onDock, maxLines = 1)
     }
 }
 
@@ -1890,8 +1871,9 @@ private fun CompletionList(
             items(suggestions.distinctBy { it.kind.name + it.insert }.take(12), key = { it.kind.name + it.insert }) { c ->
                 Surface(
                     onClick = { onAccept(c) },
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shape = RoundedCornerShape(11.dp),
+                    color = MaterialTheme.colorScheme.background,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
                 ) {
                     Row(
                         Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

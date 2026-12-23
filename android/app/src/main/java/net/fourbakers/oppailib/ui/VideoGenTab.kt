@@ -31,13 +31,11 @@ import androidx.compose.material.icons.filled.Loop
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -47,9 +45,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,8 +97,9 @@ fun VideoGenTab(repo: Repository, status: ImageGenStatus, board: String, onKept:
     }
     LaunchedEffect(s.finished) { if (s.finished > 0) onKept() }
 
+    Column(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -114,21 +113,6 @@ fun VideoGenTab(repo: Repository, status: ImageGenStatus, board: String, onKept:
             StartPicture(repo, s.picture, s.reading, onChoose = { phonePicker.launch("image/*") },
                 onClear = { VideoSession.update { it.copy(picture = null) } })
         }
-
-        OutlinedTextField(
-            value = s.prompt,
-            onValueChange = { v -> VideoSession.update { it.copy(prompt = v) } },
-            label = { Text(if (s.from == "image") "What happens" else "What it shows") },
-            placeholder = {
-                Text(if (s.from == "image") "She turns to the camera, smiles and waves"
-                else "A woman with silver hair in a red dress turns to the camera and waves")
-            },
-            minLines = 3,
-            // Grows with what is written, up to a point, then scrolls inside itself; the
-            // form under it stays where it was.
-            maxLines = 7,
-            modifier = Modifier.fillMaxWidth(),
-        )
 
         if (s.from == "image") {
             val on = MotionPresets.isShowcase(s.prompt)
@@ -160,7 +144,7 @@ fun VideoGenTab(repo: Repository, status: ImageGenStatus, board: String, onKept:
         for (group in listOf("camera", "her", "scene")) {
             Text(
                 when (group) { "camera" -> "Camera"; "her" -> "Her"; else -> "Scene" },
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -217,17 +201,6 @@ fun VideoGenTab(repo: Repository, status: ImageGenStatus, board: String, onKept:
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        if (s.error.isNotEmpty()) {
-            Text(s.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-        Button(
-            onClick = { VideoSession.make(repo, board, loopable) },
-            enabled = workflow != null && workflow.needsModel != true && !s.reading && (s.from == "text" || s.picture != null),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(Icons.Filled.Movie, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("  Make the clip")
-        }
         Text(
             "A clip takes minutes. It carries on if you leave this tab, and lands in the gallery when it's done.",
             style = MaterialTheme.typography.bodySmall,
@@ -235,7 +208,27 @@ fun VideoGenTab(repo: Repository, status: ImageGenStatus, board: String, onKept:
         )
 
         s.runs.forEach { run -> RunCard(repo, run) }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
+    }
+    // What happens is what is changed from one clip to the next, so it is on the dock with
+    // the button, as the prompt is in Image, and the form scrolls behind it.
+    Dock {
+        if (s.error.isNotEmpty()) Text(s.error, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        DockRow {
+            DockField(
+                s.prompt,
+                { v -> VideoSession.update { it.copy(prompt = v) } },
+                placeholder = if (s.from == "image") "What happens: she turns to the camera and waves" else "What it shows",
+                modifier = Modifier.weight(1f),
+                minLines = 2,
+                maxLines = 5,
+            )
+            DockButton(
+                Icons.Filled.Movie, "Make the clip", { VideoSession.make(repo, board, loopable) }, strong = true,
+                enabled = workflow != null && workflow.needsModel != true && !s.reading && (s.from == "text" || s.picture != null),
+            )
+        }
+    }
     }
 }
 
@@ -246,7 +239,7 @@ private fun StartPicture(repo: Repository, pic: VideoSession.Picture?, reading: 
             .fillMaxWidth()
             .heightIn(min = 120.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable(onClick = onChoose),
         contentAlignment = Alignment.Center,
     ) {

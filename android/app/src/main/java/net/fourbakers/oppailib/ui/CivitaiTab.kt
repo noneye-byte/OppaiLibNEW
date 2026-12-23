@@ -6,21 +6,25 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
@@ -38,56 +41,39 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.runtime.derivedStateOf
-import net.fourbakers.oppailib.data.civitaiSized
-import net.fourbakers.oppailib.data.civitaiVideoBases
-import net.fourbakers.oppailib.data.compactNumber
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.height
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import net.fourbakers.oppailib.data.serverMessage
 import net.fourbakers.oppailib.data.CivitaiCategory
 import net.fourbakers.oppailib.data.CivitaiCollection
 import net.fourbakers.oppailib.data.CivitaiCoverRequest
@@ -97,15 +83,17 @@ import net.fourbakers.oppailib.data.CivitaiInstalled
 import net.fourbakers.oppailib.data.CivitaiMe
 import net.fourbakers.oppailib.data.CivitaiModel
 import net.fourbakers.oppailib.data.CivitaiPost
-import net.fourbakers.oppailib.data.CivitaiPrompt
 import net.fourbakers.oppailib.data.CivitaiSyncRequest
 import net.fourbakers.oppailib.data.CivitaiUpdateRequest
 import net.fourbakers.oppailib.data.CivitaiVersion
-import net.fourbakers.oppailib.data.dateLabel
-import net.fourbakers.oppailib.data.mergeCivitaiPosts
 import net.fourbakers.oppailib.data.InstallJob
 import net.fourbakers.oppailib.data.PromptSettings
 import net.fourbakers.oppailib.data.Repository
+import net.fourbakers.oppailib.data.civitaiSized
+import net.fourbakers.oppailib.data.civitaiVideoBases
+import net.fourbakers.oppailib.data.compactNumber
+import net.fourbakers.oppailib.data.dateLabel
+import net.fourbakers.oppailib.data.mergeCivitaiPosts
 
 private val civitaiTypes = listOf(
     "" to "All", "checkpoint" to "Checkpoints", "lora" to "LoRAs", "embedding" to "Embeddings",
@@ -187,12 +175,12 @@ private fun CivitaiTabBody(repo: Repository, onUsePrompt: (PromptSettings) -> Un
         scope.launch {
             val req = if (video) CivitaiInstallRequest(v.downloadUrl, m.id, v.id, target = "comfy", pair = true)
                 else CivitaiInstallRequest(v.downloadUrl, m.id, v.id)
-            runCatching { repo.api.civitaiInstall(req) }
+            attempt { repo.api.civitaiInstall(req) }
                 .onSuccess {
                     repo.report(if (video) "ComfyUI is downloading it — both halves of the pair when it has two" else target.installing)
                     pollJobs()
                 }
-                .onFailure { repo.report(it.message ?: "Couldn't start the install") }
+                .onFailure { repo.report(it.serverMessage("Couldn't start the install")) }
         }
     }
 
@@ -294,7 +282,7 @@ private fun CivitaiBrowse(
             // can hand back a model already shown — a repeat key crashes the app.
             items = (if (reset) res.items else items + res.items).distinctBy { it.id }
             cursor = res.nextCursor
-        }.onFailure { error = it.message ?: "Civitai is unreachable" }
+        }.onFailure { error = it.serverMessage("Civitai is unreachable") }
         loading = false
     }
 
@@ -517,7 +505,7 @@ private fun CivitaiAccount(repo: Repository, onUsePrompt: (PromptSettings) -> Un
         loading = true
         runCatching { repo.api.civitaiSearch(creator = user, sort = "newest", cursor = if (reset) null else modelsCursor.ifBlank { null }) }
             .onSuccess { res -> models = (if (reset) res.items else models + res.items).distinctBy { it.id }; modelsCursor = res.nextCursor }
-            .onFailure { error = it.message ?: "Couldn't load the models" }
+            .onFailure { error = it.serverMessage("Couldn't load the models") }
         loading = false
     }
     suspend fun loadPosts(reset: Boolean) {
@@ -525,7 +513,7 @@ private fun CivitaiAccount(repo: Repository, onUsePrompt: (PromptSettings) -> Un
         loading = true
         runCatching { repo.api.civitaiPosts(username = user, cursor = if (reset) null else postsCursor.ifBlank { null }) }
             .onSuccess { res -> posts = if (reset) res.items.distinctBy { it.id } else mergeCivitaiPosts(posts, res.items); postsCursor = res.nextCursor }
-            .onFailure { error = it.message ?: "Couldn't load the posts" }
+            .onFailure { error = it.serverMessage("Couldn't load the posts") }
         loading = false
     }
     suspend fun loadImages(reset: Boolean) {
@@ -533,21 +521,21 @@ private fun CivitaiAccount(repo: Repository, onUsePrompt: (PromptSettings) -> Un
         loading = true
         runCatching { repo.api.civitaiImages(username = user, sort = "newest", cursor = if (reset) null else imagesCursor.ifBlank { null }) }
             .onSuccess { res -> images = (if (reset) res.items else images + res.items).distinctBy { it.id }; imagesCursor = res.nextCursor }
-            .onFailure { error = it.message ?: "Couldn't load the pictures" }
+            .onFailure { error = it.serverMessage("Couldn't load the pictures") }
         loading = false
     }
     suspend fun loadCollections(reset: Boolean) {
         loading = true
         runCatching { repo.api.civitaiCollections(q = collectionQuery.ifBlank { null }, sort = collectionSort, cursor = if (reset) null else collectionsCursor.ifBlank { null }) }
             .onSuccess { res -> collections = (if (reset) res.items else collections + res.items).distinctBy { it.id }; collectionsCursor = res.nextCursor }
-            .onFailure { error = it.message ?: "Couldn't load the collections" }
+            .onFailure { error = it.serverMessage("Couldn't load the collections") }
         loading = false
     }
     suspend fun loadCollectionImages(c: CivitaiCollection, reset: Boolean) {
         loading = true
         runCatching { repo.api.civitaiImages(collectionId = c.id, sort = "newest", cursor = if (reset) null else collectionImagesCursor.ifBlank { null }) }
             .onSuccess { res -> collectionImages = (if (reset) res.items else collectionImages + res.items).distinctBy { it.id }; collectionImagesCursor = res.nextCursor }
-            .onFailure { error = it.message ?: "Couldn't load the collection" }
+            .onFailure { error = it.serverMessage("Couldn't load the collection") }
         loading = false
     }
     suspend fun loadTab() {
@@ -563,7 +551,7 @@ private fun CivitaiAccount(repo: Repository, onUsePrompt: (PromptSettings) -> Un
     LaunchedEffect(Unit) {
         runCatching { repo.api.civitaiMe() }
             .onSuccess { me = it }
-            .onFailure { error = it.message ?: "No account to show" }
+            .onFailure { error = it.serverMessage("No account to show") }
         loadingMe = false
         // The newest picture stands in for a cover the API keeps to itself.
         loadImages(reset = true)
@@ -783,9 +771,9 @@ private fun CivitaiAccount(repo: Repository, onUsePrompt: (PromptSettings) -> Un
             repo = repo, id = detailId, seed = detailSeed, nsfw = true,
             onInstall = { mod, v ->
                 scope.launch {
-                    runCatching { repo.api.civitaiInstall(CivitaiInstallRequest(v.downloadUrl, mod.id, v.id)) }
+                    attempt { repo.api.civitaiInstall(CivitaiInstallRequest(v.downloadUrl, mod.id, v.id)) }
                         .onSuccess { repo.report(target.installing) }
-                        .onFailure { repo.report(it.message ?: "Couldn't start the install") }
+                        .onFailure { repo.report(it.serverMessage("Couldn't start the install")) }
                 }
             },
             onUsePrompt = onUsePrompt,
@@ -885,7 +873,7 @@ private fun CivitaiInstalledList(repo: Repository, onJobs: () -> Unit) {
         error = ""
         runCatching { repo.api.civitaiInstalled(if (refresh) "1" else null) }
             .onSuccess { models = it.models.distinctBy { m -> m.key } }
-            .onFailure { error = it.message ?: "Couldn't read the studio's models" }
+            .onFailure { error = it.serverMessage("Couldn't read the studio's models") }
         loading = false
     }
     LaunchedEffect(Unit) { load(refresh = false) }
@@ -893,7 +881,7 @@ private fun CivitaiInstalledList(repo: Repository, onJobs: () -> Unit) {
     fun sync(m: CivitaiInstalled, versionId: Long = 0) {
         scope.launch {
             syncing = m.key
-            runCatching { repo.api.civitaiSync(CivitaiSyncRequest(m.key, versionId)) }
+            attempt { repo.api.civitaiSync(CivitaiSyncRequest(m.key, versionId)) }
                 .onSuccess { link ->
                     repo.report(
                         if (link.modelId > 0) "${m.name}: cover, description and trigger words set from “${link.modelName}”"
@@ -901,20 +889,20 @@ private fun CivitaiInstalledList(repo: Repository, onJobs: () -> Unit) {
                     )
                     load(refresh = false)
                 }
-                .onFailure { repo.report(it.message ?: "Couldn't fetch from Civitai") }
+                .onFailure { repo.report(it.serverMessage("Couldn't fetch from Civitai")) }
             syncing = ""
         }
     }
 
     fun delete(m: CivitaiInstalled) {
         scope.launch {
-            runCatching { repo.api.deleteModel(m.key) }
+            attempt { repo.api.deleteModel(m.key) }
                 .onSuccess {
                     repo.report("${m.name} deleted")
                     models = models.filter { it.key != m.key }
                     if (managing?.key == m.key) managing = null
                 }
-                .onFailure { repo.report(it.message ?: "Couldn't delete the model") }
+                .onFailure { repo.report(it.serverMessage("Couldn't delete the model")) }
             deleting = null
         }
     }
@@ -1071,7 +1059,7 @@ private fun CivitaiManageDialog(
     LaunchedEffect(c.modelId) {
         runCatching { repo.api.civitaiModel(c.modelId) }
             .onSuccess { page = it }
-            .onFailure { error = it.message ?: "Couldn't load the model page" }
+            .onFailure { error = it.serverMessage("Couldn't load the model page") }
     }
 
     fun setCover(url: String) {
@@ -1080,7 +1068,7 @@ private fun CivitaiManageDialog(
         scope.launch {
             runCatching { repo.api.civitaiCover(CivitaiCoverRequest(model.key, url)) }
                 .onSuccess { cover = url; repo.report("${model.name}: cover set"); onCoverSet() }
-                .onFailure { error = it.message ?: "Couldn't set the cover" }
+                .onFailure { error = it.serverMessage("Couldn't set the cover") }
             working = false
         }
     }
@@ -1091,7 +1079,7 @@ private fun CivitaiManageDialog(
         scope.launch {
             runCatching { repo.api.civitaiUpdate(CivitaiUpdateRequest(model.key, v.id)) }
                 .onSuccess { repo.report("${model.name}: downloading ${v.name}; the current file goes once it is in"); onUpdated() }
-                .onFailure { error = it.message ?: "Couldn't start the update" }
+                .onFailure { error = it.serverMessage("Couldn't start the update") }
             working = false
             confirmUpdate = null
         }

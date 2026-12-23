@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -83,7 +82,7 @@ fun CharacterEditorDialog(
         if (uri == null || scanBusy) return@rememberSystemPickerLauncher
         scanBusy = true
         scope.launch {
-            runCatching {
+            attempt {
                 val data = uriToDataUrl(context, uri)
                 repo.api.scanImage(ScanImageRequest(data))
             }.onSuccess { res ->
@@ -111,7 +110,7 @@ fun CharacterEditorDialog(
         if (name.isBlank() || saveBusy) return
         saveBusy = true
         scope.launch {
-            runCatching {
+            attempt {
                 val imageData = pickedThumb?.let { uriToDataUrl(context, it) }
                 val body = SaveCharacterRequest(
                     id = character.id.ifEmpty { null },
@@ -195,7 +194,7 @@ fun CharacterEditorDialog(
             } else {
                 TextButton(onClick = {
                     scope.launch {
-                        runCatching { if (pose) repo.api.deletePose(character.id) else repo.api.deleteCharacter(character.id) }
+                        attempt { if (pose) repo.api.deletePose(character.id) else repo.api.deleteCharacter(character.id) }
                             .onSuccess {
                                 LibbyVoice.react(LibbyVoice.Event.LIBRARY_DELETE)
                                     .let { repo.report(it.message, it.emotion) }

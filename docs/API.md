@@ -819,7 +819,8 @@ Libby's turn calls in-process (`backend/internal/mcp`, `api/library_mcp.go`).
 The phone ends its session whenever the app leaves the screen, which is exactly when a
 share from another app is being uploaded. A share key (`api/share_keys.go`) opens what
 adding needs and nothing that shows anything: `/api/uploads` and every route under it,
-`POST /api/scrape` and `POST /api/scrape/import` — and `/api/appearance`, which is how
+`POST /api/scrape`, `POST /api/scrape/import` and `POST /api/sources/{id}/save` (a comic
+saved out of Browse outlives the visit it was asked for in) — and `/api/appearance`, which is how
 Koko, holding a share key, wears the colour picked here. Anything else answers 403.
 
 | Method | Path | Notes |

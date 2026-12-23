@@ -1,16 +1,17 @@
 package net.fourbakers.oppailib.ui
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,12 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -31,26 +31,21 @@ import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -65,12 +60,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -196,10 +192,10 @@ internal object BrowseMemory {
 fun BrowseScreen(
     repo: Repository,
     openAt: PinnedFeed? = null,
+    /** A site picked by name on the library's wall, taken once. */
+    startAt: String? = null,
+    onStarted: () -> Unit = {},
     onBack: () -> Unit,
-    // As a tab along the bottom, the board has no back arrow — only a thread does, to
-    // step back out to its board. System back still leaves through [onBack].
-    topLevel: Boolean = false,
 ) {
     var sources by remember { mutableStateOf<List<RemoteSource>>(emptyList()) }
     var source by remember { mutableStateOf<RemoteSource?>(null) }
@@ -254,7 +250,7 @@ fun BrowseScreen(
 
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
 
     // The chip-level feed, which is what search and pinning are about. Inside a thread
     // there is no chip selected, so neither applies.
@@ -264,6 +260,23 @@ fun BrowseScreen(
         ?.takeUnless { it.equals("Search", ignoreCase = true) }
         ?.let { "${source?.name.orEmpty()} ${it.lowercase()}" }
         ?: source?.name.orEmpty()
+
+    /** Goes to a site, on its first feed and with nothing searched for. */
+    fun openSource(it: RemoteSource) {
+        container = null
+        source = it
+        boardFeed = it.feeds.firstOrNull()?.id ?: ""
+        query = ""
+        draft = ""
+        sort = ""
+    }
+
+    LaunchedEffect(startAt, sources) {
+        val want = startAt ?: return@LaunchedEffect
+        if (sources.isEmpty()) return@LaunchedEffect
+        sources.firstOrNull { it.id == want }?.let { if (it.id != source?.id) openSource(it) }
+        onStarted()
+    }
 
     LaunchedEffect(Unit) {
         runCatching { repo.api.sources().sources }
@@ -443,11 +456,7 @@ fun BrowseScreen(
             items = viewable,
             startIndex = start,
             onClose = { viewerAt = null },
-            onSaved = {
-                repo.notifyLibraryChanged()
-                scope.launch { snackbar.showSnackbar("Saved to library") }
-            },
-            onSaveFailed = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
+            onMessage = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
         )
         return
     }
@@ -467,89 +476,126 @@ fun BrowseScreen(
             sort = sort,
         )
     }
+    /**
+     * A whole thread saves as one comic: its images, in post order. A worker's job and not
+     * this screen's: the server pulls every image with a delay between them and answers
+     * only when it is done, which for a long thread is minutes.
+     */
+    fun saveThread(thread: SourceItem) {
+        ImportWorker.saveFromSource(
+            context,
+            sourceId = source?.id.orEmpty(),
+            req = SourceSaveRequest(
+                itemId = thread.id,
+                pageUrl = thread.pageUrl.ifEmpty { null },
+                title = thread.title.ifEmpty { null },
+                kind = "comic",
+                tags = thread.tags,
+            ),
+            label = thread.title.ifEmpty { "Thread" },
+        )
+        scope.launch { snackbar.showSnackbar("Saving the thread in the background") }
+    }
+
     val isPinned = pin != null && pinned.any {
         it.sourceId == pin.sourceId && it.feedId == pin.feedId && it.query == pin.query
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(container?.title ?: source?.name ?: "Browse", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    if (container != null || !topLevel) IconButton(onClick = { if (container != null) container = null else onBack() }) {
+            val actions: @Composable RowScope.() -> Unit = {
+                if (pin != null) {
+                    IconButton(
+                        onClick = {
+                            repo.prefs.togglePin(pin)
+                            pinned = repo.prefs.pinnedFeeds
+                            scope.launch {
+                                snackbar.showSnackbar(
+                                    if (repo.prefs.isPinned(pin.sourceId, pin.feedId)) {
+                                        "Pinned to the top of Browse"
+                                    } else {
+                                        "Unpinned"
+                                    },
+                                )
+                            }
+                        },
+                    ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = if (container != null) "Back to the board" else "Back",
+                            if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = if (isPinned) "Unpin this feed" else "Pin this feed",
+                            tint = if (isPinned) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                     }
-                },
-                actions = {
-                    // Inside a thread, the conversation is a tap away — the files are
-                    // only half of what a thread is.
-                    container?.takeIf { it.hasComments }?.let { thread ->
-                        IconButton(onClick = { commentsFor = thread }) {
-                            Icon(Icons.AutoMirrored.Filled.Comment, contentDescription = "Read the comments")
-                        }
-                    }
-                    // A whole thread saves as one comic: its images, in post order.
-                    //
-                    // Handed to a worker rather than run here: the server pulls every
-                    // image with a delay between them and answers only when it's done,
-                    // which for a long thread is minutes. Backing out of this screen used
-                    // to abandon that halfway through. Now the notification owns it, and
-                    // this screen is free to leave.
-                    container?.let { thread ->
-                        IconButton(
-                            onClick = {
-                                ImportWorker.saveFromSource(
-                                    context,
-                                    sourceId = source?.id.orEmpty(),
-                                    req = SourceSaveRequest(
-                                        itemId = thread.id,
-                                        pageUrl = thread.pageUrl.ifEmpty { null },
-                                        title = thread.title.ifEmpty { null },
-                                        kind = "comic",
-                                        tags = thread.tags,
-                                    ),
-                                    label = thread.title.ifEmpty { "Thread" },
-                                )
-                                scope.launch {
-                                    snackbar.showSnackbar("Saving the thread in the background")
-                                }
-                            },
-                        ) {
-                            Icon(Icons.Filled.Download, contentDescription = "Save this whole thread")
-                        }
-                    }
-                    if (pin != null) {
-                        IconButton(
-                            onClick = {
-                                repo.prefs.togglePin(pin)
-                                pinned = repo.prefs.pinnedFeeds
-                                scope.launch {
-                                    snackbar.showSnackbar(
-                                        if (repo.prefs.isPinned(pin.sourceId, pin.feedId)) {
-                                            "Pinned to the top of Browse"
-                                        } else {
-                                            "Unpinned"
-                                        },
-                                    )
-                                }
-                            },
-                        ) {
-                            Icon(
-                                if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                contentDescription = if (isPinned) "Unpin this feed" else "Pin this feed",
-                                tint = if (isPinned) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                    }
-                },
+                }
+            }
+            val thread = container
+            if (thread != null) PageTop(
+                thread.title.ifBlank { "Thread" },
+                navigation = { IconButton(onClick = { container = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to the board") } },
+                actions = actions,
+            ) else Words(
+                sources.map { Word(it.id, it.name) }.ifEmpty { listOf(Word("", "Browse")) },
+                source?.id ?: "",
+                { id -> sources.firstOrNull { it.id == id }?.let { if (it.id != source?.id) openSource(it) else scope.launch { grid.animateScrollToItem(0) } } },
+                actions = actions,
             )
+        },
+        bottomBar = {
+            val src = source
+            val thread = container
+            val finder = src?.feeds?.firstOrNull { it.query }
+            Dock(row = when {
+                thread != null -> ({
+                    DockRow {
+                        if (thread.hasComments) DockGo("Read the posts", { commentsFor = thread }, Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.Comment, strong = false)
+                        DockGo("Save it all", { saveThread(thread) }, Modifier.weight(1f), icon = Icons.Filled.Download)
+                    }
+                })
+                src != null && finder != null -> ({
+                    DockRow {
+                        // Committing on Search, not on every keystroke: each commit is a
+                        // request to someone else's site.
+                        val go = {
+                            focus.clearFocus()
+                            val term = draft.trim()
+                            if (term.isNotEmpty()) {
+                                // From any other feed this is the way into the search.
+                                if (!isSearch) { boardFeed = finder.id; sort = "" }
+                                query = term
+                            }
+                        }
+                        DockField(
+                            draft, { draft = it }, "Search ${if (isSearch) searchTarget else src.name}", Modifier.weight(1f), icon = Icons.Filled.Search,
+                            clearable = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), onDone = go,
+                        )
+                        DockGo("Search", go, enabled = draft.isNotBlank())
+                    }
+                })
+                // 4chan has no search, but any board can be opened by name.
+                src?.id == "4chan" -> ({
+                    DockRow {
+                        val go: () -> Unit = {
+                            normalizeBoardInput(boardDraft)?.let {
+                                focus.clearFocus()
+                                boardFeed = it
+                                boardDraft = ""
+                                query = ""
+                                sort = ""
+                            }
+                        }
+                        DockField(
+                            boardDraft, { boardDraft = it }, "Open a board, like /b/", Modifier.weight(1f), icon = Icons.Filled.Tag,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), onDone = go,
+                        )
+                        DockGo("Open", go, enabled = boardDraft.isNotBlank())
+                    }
+                })
+                else -> null
+            })
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -610,51 +656,33 @@ fun BrowseScreen(
             }
         }
 
-        Column(Modifier.padding(padding).fillMaxSize().then(swipeModifier)) {
+        // The feed runs under the dock; what is said in place of one is centred above it.
+        val bottom = padding.calculateBottomPadding()
+        val center = Modifier.fillMaxSize().padding(bottom = bottom)
+        Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize().then(swipeModifier)) {
             // Inside a thread the pickers would be lying about what's on screen, so the
             // thread's own header replaces them.
             if (container == null) {
                 // Pinned feeds, one tap from anywhere in Browse. They lived in the
                 // library's drawer, which the bottom bar replaced; here they sit beside
                 // the pickers they are shortcuts through.
-                if (pinned.isNotEmpty()) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                            .padding(start = 12.dp, end = 12.dp, top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        pinned.forEach { p ->
-                            FilterChip(
-                                selected = source?.id == p.sourceId && boardFeed == p.feedId && query == p.query,
-                                onClick = {
-                                    sources.firstOrNull { it.id == p.sourceId }?.let {
-                                        source = it
-                                        boardFeed = p.feedId
-                                        query = p.query
-                                        draft = p.query
-                                        sort = p.sort
-                                    }
-                                },
-                                leadingIcon = { Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text(p.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            )
-                        }
+                if (pinned.isNotEmpty()) InkChipRow(Modifier.padding(bottom = 8.dp), padding = PaddingValues(horizontal = 12.dp)) {
+                    pinned.forEach { p ->
+                        InkChip(
+                            p.label,
+                            source?.id == p.sourceId && boardFeed == p.feedId && query == p.query,
+                            {
+                                sources.firstOrNull { it.id == p.sourceId }?.let {
+                                    source = it
+                                    boardFeed = p.feedId
+                                    query = p.query
+                                    draft = p.query
+                                    sort = p.sort
+                                }
+                            },
+                            icon = Icons.Filled.PushPin,
+                        )
                     }
-                }
-                if (sources.size > 1) {
-                    ChipRow(
-                        options = sources.map { it.id to it.name },
-                        selected = source?.id,
-                        onSelect = { id ->
-                            sources.firstOrNull { it.id == id }?.let {
-                                source = it
-                                boardFeed = it.feeds.firstOrNull()?.id ?: ""
-                                query = ""
-                                draft = ""
-                                sort = ""
-                            }
-                        },
-                    )
                 }
                 source?.let { src ->
                     ChipRow(
@@ -672,25 +700,6 @@ fun BrowseScreen(
                             }
                         },
                     )
-                    if (src.id == "4chan") {
-                        OutlinedTextField(
-                            value = boardDraft,
-                            onValueChange = { boardDraft = it },
-                            label = { Text("Open another board (for example /b/)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = {
-                                normalizeBoardInput(boardDraft)?.let {
-                                    keyboard?.hide()
-                                    boardFeed = it
-                                    boardDraft = ""
-                                    query = ""
-                                    sort = ""
-                                }
-                            }),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        )
-                    }
                 }
             } else {
                 Text(
@@ -698,28 +707,13 @@ fun BrowseScreen(
                         append(items.size).append(" files in this thread")
                         if (container?.hasComments == true) append("  ·  swipe right to read the posts")
                     },
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 )
             }
 
             if (isSearch) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    label = { Text("Search $searchTarget") },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    // Committing on Search, not on every keystroke: each commit is a
-                    // request to someone else's site.
-                    keyboardActions = KeyboardActions(onSearch = {
-                        keyboard?.hide()
-                        query = draft.trim()
-                    }),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                )
                 currentFeed?.sorts?.takeIf { it.isNotEmpty() }?.let { sorts ->
                     ChipRow(
                         options = sorts.map { it.id to it.label },
@@ -730,37 +724,32 @@ fun BrowseScreen(
             }
 
             when {
-                error != null && items.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text(error ?: "", Modifier.padding(24.dp))
-                }
+                error != null && items.isEmpty() -> Box(center, Alignment.Center) { EmptyNote(error ?: "") }
                 loadingSources || (items.isEmpty() && loading) ->
-                    Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                    Box(center, Alignment.Center) { CircularProgressIndicator() }
                 // A search that hasn't been run yet isn't an empty feed — say so.
-                isSearch && query.isBlank() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text("Search $searchTarget to see results.", Modifier.padding(24.dp))
-                }
-                source?.authentication == "required" -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text(
+                isSearch && query.isBlank() -> Box(center, Alignment.Center) { EmptyNote("Search $searchTarget to see results.") }
+                source?.authentication == "required" -> Box(center, Alignment.Center) {
+                    EmptyNote(
                         "This source requires authentication that its adapter has not configured.",
-                        Modifier.padding(24.dp),
                     )
                 }
-                items.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text(
+                items.isEmpty() -> Box(center, Alignment.Center) {
+                    EmptyNote(
                         when {
                             container != null -> "Nothing left in this thread — it may have 404'd."
                             isSearch -> "Nothing matched “$query”."
                             else -> "Nothing on this feed."
                         },
-                        Modifier.padding(24.dp),
                     )
                 }
                 else -> LazyVerticalGrid(
                     state = grid,
                     columns = GridCells.Adaptive(minSize = 150.dp),
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottom + 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(WALL_GAP.dp),
+                    verticalArrangement = Arrangement.spacedBy(WALL_GAP.dp),
                 ) {
                     items(items, key = { it.id }) { item ->
                         RemoteTile(repo, item) {
@@ -830,18 +819,8 @@ private fun normalizeBoardInput(raw: String): String? {
 
 @Composable
 private fun ChipRow(options: List<Pair<String, String>>, selected: String?, onSelect: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        options.forEach { (id, label) ->
-            FilterChip(
-                selected = selected == id,
-                onClick = { onSelect(id) },
-                label = { Text(label) },
-            )
-        }
+    InkChipRow(Modifier.padding(bottom = 8.dp), padding = PaddingValues(horizontal = 12.dp)) {
+        options.forEach { (id, label) -> InkChip(label, selected == id, { onSelect(id) }) }
     }
 }
 
@@ -849,8 +828,8 @@ private fun ChipRow(options: List<Pair<String, String>>, selected: String?, onSe
 private fun RemoteTile(repo: Repository, item: SourceItem, onClick: () -> Unit) {
     val context = LocalContext.current
     Box(
-        Modifier.aspectRatio(0.75f).clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick),
+        Modifier.aspectRatio(0.75f).clip(RoundedCornerShape(4.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onClick),
     ) {
         if (item.thumbUrl.isNotEmpty()) {
             AsyncImage(
@@ -914,7 +893,8 @@ private fun RemoteTile(repo: Repository, item: SourceItem, onClick: () -> Unit) 
             style = MaterialTheme.typography.labelMedium,
             color = Color.White,
             modifier = Modifier.align(Alignment.BottomStart)
-                .background(Color(0x99000000)).fillMaxWidth().padding(6.dp),
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000)))).fillMaxWidth()
+                .padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 8.dp),
         )
     }
 }
