@@ -75,7 +75,9 @@ jobs:
         shell: bash
         run: |
           export ANDROID_VERSION_CODE=$((1000000 + $(git rev-list --count HEAD)))
-          gradle --no-daemon :app:assembleRelease
+          # The project asks for a 2 GB heap, for the sake of whoever builds it on a
+          # laptop. The runner has 16, so R8 is given more room to work in.
+          gradle --no-daemon "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" :app:assembleRelease
 
       - name: Stage APK
         shell: bash

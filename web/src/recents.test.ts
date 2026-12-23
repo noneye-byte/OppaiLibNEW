@@ -13,7 +13,7 @@ const store = new Map<string, string>();
   get length() { return store.size; },
 } as Storage;
 
-const { loadRecents, noteOpened, forgetOpened, recentlyOpened } = await import("./recents.ts");
+const { loadRecents, noteOpened, forgetOpened } = await import("./recents.ts");
 
 beforeEach(() => store.clear());
 
@@ -57,18 +57,4 @@ test("corrupt or foreign stored values read as empty rather than throwing", () =
   // A list whose entries are the wrong shape keeps only the usable ones.
   store.set("oppai.recents.v1", JSON.stringify([{ id: 1, at: 5 }, { id: "x", at: 6 }, null]));
   assert.deepEqual(loadRecents().map((entry) => entry.id), [1]);
-});
-
-test("items are ordered by when they were opened, and unopened ones are left out", () => {
-  noteOpened(3, 3000);
-  noteOpened(1, 1000);
-  const items = [{ id: 1 }, { id: 2 }, { id: 3 }];
-  // 2 was never opened, so it is not in a row that means "carry on with this".
-  assert.deepEqual(recentlyOpened(items).map((item) => item.id), [3, 1]);
-});
-
-test("an id whose item is gone from the library is skipped", () => {
-  noteOpened(99, 5000);
-  noteOpened(1, 1000);
-  assert.deepEqual(recentlyOpened([{ id: 1 }]).map((item) => item.id), [1]);
 });

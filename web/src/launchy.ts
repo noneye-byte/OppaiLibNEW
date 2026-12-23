@@ -17,6 +17,16 @@ export function launchyLink(origin: string, code: string): string {
   return `launchy://link?server=${encodeURIComponent(origin.replace(/\/+$/, ""))}&code=${encodeURIComponent(code)}`;
 }
 
+/**
+ * The link that opens a game in Launchy on this PC, by its id here. Launchy looks up which
+ * of its own it is, brings itself to the front on that game, and says so if it has none
+ * paired with it. It works whether or not the launcher is connected to the server at the
+ * moment: opening it is one way of connecting it.
+ */
+export function launchyGameLink(gameId: number): string {
+  return `launchy://game?oppai=${gameId}`;
+}
+
 /** Whether the launcher is connected and says it can do this. An older launcher
  *  reports nothing, and can only launch. */
 export function launchyCan(st: LaunchyStatus | null | undefined, capability: string): boolean {

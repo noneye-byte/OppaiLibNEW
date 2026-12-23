@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -142,6 +143,7 @@ func (s *Server) ingestBlob(ctx context.Context, src io.Reader, meta ingestMeta)
 //	kind=video       one kind, or every kind when absent
 //	favorite=1       favourites only
 //	minRating=4      rated four stars or more
+//	tag=beach        carrying this tag; sent more than once, carrying all of them
 //	q=blue hair      words that must all match a title, note or tag
 //	sort=newest      newest (default) | oldest | rating | largest | shuffle | foryou
 //	seed=123         the shuffle's seed: the same seed is the same order, page to page
@@ -192,7 +194,7 @@ func (s *Server) handleListMedia(w http.ResponseWriter, r *http.Request) {
 			terms:        terms,
 			kind:         filter.Kind,
 			favoriteOnly: filter.FavoriteOnly,
-			tag:          filter.Tag,
+			tags:         filter.Tags,
 			minRating:    filter.MinRating,
 			sort:         filter.Sort,
 			seed:         filter.Seed,
@@ -241,8 +243,14 @@ func isTruthy(v string) bool {
 	}
 }
 
+// chipSkipTags are never offered as chips. They are on nearly everything, because the
+// tagger puts them there, so a chip for one narrows a library to most of itself while
+// taking the place of a tag that would have told something apart. Searching for one still
+// finds it.
+var chipSkipTags = []string{"1girl", "1boy", "photo"}
+
 // handleTopTags is the tags worth offering as filter chips: the most-used ones,
-// optionally within one kind. ?kind=video&limit=12
+// optionally within one kind. ?kind=video&limit=12, and &q= to search the rest of them.
 //
 // /api/tags has been in ARCHITECTURE.md since the first commit and was never routed.
 // This is the part of it the UI actually needs — the client used to work the same list
@@ -251,10 +259,20 @@ func isTruthy(v string) bool {
 func (s *Server) handleTopTags(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	tags, err := s.db.TopTags(r.Context(), q.Get("kind"), limit)
+	// Tags are written with underscores by the tagger and with spaces by people, so what is
+	// typed is matched as words with either between them.
+	words := strings.Fields(strings.ReplaceAll(q.Get("q"), "_", " "))
+	skip := chipSkipTags
+	if len(words) > 0 {
+		skip = nil
+	}
+	tags, err := s.db.TopTags(r.Context(), q.Get("kind"), words, skip, limit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "db error")
 		return
+	}
+	if tags == nil {
+		tags = []db.TagCount{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": tags})
 }
@@ -303,6 +321,19 @@ func (s *Server) handleMediaStats(w http.ResponseWriter, r *http.Request) {
 
 // mediaFilterFrom reads what narrows a library query, shared by the list and its months
 // so the two cannot disagree about which rows they are counting.
+// tagsParam reads the tags a list is narrowed to: `tag`, once for each. Bounded, because
+// every one is another subquery on every row.
+func tagsParam(q url.Values) []string {
+	const most = 8
+	var out []string
+	for _, tag := range q["tag"] {
+		if tag = strings.TrimSpace(tag); tag != "" && len(out) < most && !slices.Contains(out, tag) {
+			out = append(out, tag)
+		}
+	}
+	return out
+}
+
 func mediaFilterFrom(q url.Values) db.MediaFilter {
 	minRating, _ := strconv.Atoi(q.Get("minRating"))
 	if minRating < 0 || minRating > 5 {
@@ -311,7 +342,7 @@ func mediaFilterFrom(q url.Values) db.MediaFilter {
 	return db.MediaFilter{
 		Kind:         q.Get("kind"),
 		FavoriteOnly: isTruthy(q.Get("favorite")),
-		Tag:          q.Get("tag"),
+		Tags:         tagsParam(q),
 		MinRating:    minRating,
 	}
 }

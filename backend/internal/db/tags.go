@@ -243,18 +243,38 @@ type TagCount struct {
 // at every row it had downloaded, which meant the chips were a property of how much
 // had loaded rather than of the library — and which only worked because it had
 // downloaded all of it.
-func (d *DB) TopTags(ctx context.Context, kind string, limit int) ([]TagCount, error) {
-	if limit <= 0 || limit > 100 {
+//
+// words narrows it to tags with every one of them somewhere in the name, for the box that
+// searches the rest of them; skip leaves tags out by name, spelled without spaces or
+// underscores.
+func (d *DB) TopTags(ctx context.Context, kind string, words, skip []string, limit int) ([]TagCount, error) {
+	if limit <= 0 {
 		limit = 12
 	}
+	limit = min(limit, 200)
 	q := `SELECT t.name, COUNT(*) AS n
 	      FROM media_tags mt
 	      JOIN tags t ON t.id = mt.tag_id
 	      JOIN media m ON m.id = mt.media_id`
 	args := []any{}
+	clauses := []string{}
 	if kind != "" {
-		q += ` WHERE m.kind = ?`
+		clauses = append(clauses, `m.kind = ?`)
 		args = append(args, kind)
+	}
+	for _, word := range words {
+		// The word as typed, not a pattern: "100%" is a tag, and so is "o_o".
+		clauses = append(clauses, `t.name LIKE ? ESCAPE '\'`)
+		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(word)+"%")
+	}
+	if len(skip) > 0 {
+		clauses = append(clauses, `REPLACE(REPLACE(LOWER(t.name), ' ', ''), '_', '') NOT IN (`+placeholderList(len(skip))+`)`)
+		for _, name := range skip {
+			args = append(args, name)
+		}
+	}
+	if len(clauses) > 0 {
+		q += ` WHERE ` + strings.Join(clauses, ` AND `)
 	}
 	q += ` GROUP BY t.id ORDER BY n DESC, t.name ASC LIMIT ?`
 	args = append(args, limit)

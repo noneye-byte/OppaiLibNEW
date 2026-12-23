@@ -13,10 +13,10 @@ const isKind = (s: string): s is Kind => (KINDS as readonly string[]).includes(s
  * The button was in the header from the first design and did nothing for a year: no
  * handler, no menu, a `tune` icon and the word "Filters" over every screen including
  * the ones with nothing to filter. What it should have opened is the part of the
- * server's query the grid never exposed — the chips narrow by one tag and the sort
+ * server's query the grid never exposed — the chips narrow by tag and the sort
  * menu orders, but "my favourite videos rated four or more" needed three screens and
  * still could not be asked. So this is that: the narrowing that sits beside the
- * section, the search box and the chip, folded into one query by `buildQuery`.
+ * section, the search box and the chips, folded into one query by `buildQuery`.
  *
  * Pure so it can be tested without the shell: which controls a screen may use, how
  * the pieces combine, and how many are active for the badge.
@@ -62,7 +62,7 @@ export function filterScope(section: string, search: string): FilterScope {
 export function buildQuery(
   section: string,
   search: string,
-  chipTag: string | undefined,
+  chipTags: readonly string[] | undefined,
   filters: LibraryFilters,
   sort: MediaSort,
 ): MediaQuery {
@@ -73,7 +73,7 @@ export function buildQuery(
   else if (section === "favorites") q.favorite = true;
   else if (isKind(section)) {
     q.kind = section;
-    if (chipTag && chipTag !== "All") q.tag = chipTag;
+    if (chipTags?.length) q.tags = [...chipTags];
   }
   if (scope.kind && filters.kind) q.kind = filters.kind;
   if (scope.favorite && filters.favorite) q.favorite = true;

@@ -416,6 +416,70 @@ func TestTagFilterNarrowsExactly(t *testing.T) {
 	}
 }
 
+// Two chips at once: carrying both, in the plain list and in a search alike.
+func TestTwoTagsMeanBothOfThem(t *testing.T) {
+	s, token := newTestServer(t)
+	for title, tags := range map[string]map[string]string{
+		"Beach day":    {"beach": "general", "sunset": "general"},
+		"Beach noon":   {"beach": "general"},
+		"City evening": {"sunset": "general"},
+	} {
+		seedFull(t, s, seedRow{title: title, kind: "image", at: 100, tags: tags})
+	}
+	for _, query := range []string{"tag=beach&tag=sunset", "q=beach&tag=beach&tag=sunset"} {
+		rec := do(t, s.Handler(), token, http.MethodGet, "/api/media?"+query, "")
+		var got struct {
+			Items []struct {
+				Title string `json:"title"`
+			} `json:"items"`
+			Total int `json:"total"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Total != 1 || len(got.Items) != 1 || got.Items[0].Title != "Beach day" {
+			t.Errorf("%s: %+v, want the one with both", query, got)
+		}
+	}
+}
+
+// What the tagger puts on everything is no way to narrow anything.
+func TestTheTagsOnEverythingAreNotChipsButCanBeSearchedFor(t *testing.T) {
+	s, token := newTestServer(t)
+	seedFull(t, s, seedRow{title: "One", kind: "image", at: 100, tags: map[string]string{
+		"1girl": "general", "1boy": "general", "photo": "general", "long_hair": "general", "photo_frame": "general",
+	}})
+	names := func(query string) []string {
+		rec := do(t, s.Handler(), token, http.MethodGet, "/api/tags/top?limit=50"+query, "")
+		var got struct {
+			Items []struct {
+				Name string `json:"name"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Items == nil {
+			t.Fatalf("%s: %v in %s", query, err, rec.Body)
+		}
+		out := []string{}
+		for _, item := range got.Items {
+			out = append(out, item.Name)
+		}
+		return out
+	}
+	for query, want := range map[string][]string{
+		"":              {"long_hair", "photo_frame"},
+		"&q=photo":      {"photo", "photo_frame"},
+		"&q=hair+long":  {"long_hair"},
+		"&q=long_hair":  {"long_hair"},
+		"&q=100%25":     {},
+		"&kind=video":   {},
+		"&q=1girl":      {"1girl"},
+	} {
+		if got := names(query); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%q gave %v, want %v", query, got, want)
+		}
+	}
+}
+
 // The chips themselves: most-used first, and countable per kind.
 func TestTopTagsRanksByUse(t *testing.T) {
 	s, token := newTestServer(t)

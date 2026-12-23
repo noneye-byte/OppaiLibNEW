@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -428,6 +429,26 @@ private fun GamePage(repo: Repository, media: Media) {
         }
     }
 
+    // The game's own picture, replaced with one off the phone. The address stays the same,
+    // so the stamp is what makes the new one be asked for.
+    var coverBusy by remember(media.id) { mutableStateOf(false) }
+    var coverStamp by remember(media.id) { mutableLongStateOf(0L) }
+    val coverLauncher = rememberSystemPickerLauncher(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null || coverBusy) return@rememberSystemPickerLauncher
+        coverBusy = true
+        scope.launch {
+            try {
+                val (file, _) = copyUriToCache(context, uri)
+                try {
+                    repo.web.setGameCover(media.id, repo.filePart(file, mimeOf(context, uri), "cover"))
+                    coverStamp = System.currentTimeMillis()
+                } finally { file.delete() }
+            } catch (_: Exception) {
+                // The shared client already surfaced the failure through the mascot.
+            } finally { coverBusy = false }
+        }
+    }
+
     if (playing) {
         GamePlayerScreen(repo, media.id, playInfo?.embedUrl, onClose = { playing = false })
         return
@@ -459,19 +480,37 @@ private fun GamePage(repo: Repository, media: Media) {
     ) {
         Spacer(Modifier.height(72.dp)) // clear the chrome's top bar
 
-        AsyncImage(
-            model = ImageRequest.Builder(context).data(repo.thumbUrl(media.id)).crossfade(true).build(),
-            imageLoader = repo.imageLoader,
-            contentDescription = media.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)),
-        )
+        // The whole of it, at its own shape: a cover is a poster or a banner about as often
+        // as it is the 200dp band these were all cut to.
+        var coverShape by remember(media.id, coverStamp) { mutableFloatStateOf(tileRatio(media).coerceIn(0.6f, 4f)) }
+        val hasCover = media.hasThumb || coverStamp > 0
+        Box(
+            Modifier.heightIn(max = 420.dp).aspectRatio(if (hasCover) coverShape else 16f / 9f, matchHeightConstraintsFirst = coverShape < 1f)
+                .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
+            Alignment.Center,
+        ) {
+            if (!hasCover) Icon(iconFor("game"), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(52.dp))
+            else AsyncImage(
+                model = ImageRequest.Builder(context).data(repo.thumbUrl(media.id) + if (coverStamp > 0) "?v=$coverStamp" else "").crossfade(true).build(),
+                imageLoader = repo.imageLoader,
+                contentDescription = media.title,
+                contentScale = ContentScale.Fit,
+                onSuccess = { s ->
+                    val d = s.result.drawable
+                    if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) coverShape = (d.intrinsicWidth.toFloat() / d.intrinsicHeight).coerceIn(0.6f, 4f)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        TextButton(enabled = !coverBusy, onClick = { coverLauncher.launch(arrayOf("image/*")) }) {
+            Text(if (coverBusy) "Saving…" else if (hasCover) "Change the picture" else "Add a picture", color = Color.White)
+        }
 
         Text(
             media.title.ifEmpty { "Untitled game" },
             color = Color.White,
             style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 6.dp),
         )
 
         AndroidSupport(media)

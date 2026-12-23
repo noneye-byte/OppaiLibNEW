@@ -264,7 +264,7 @@ func (s *Server) trainSourceRows(ctx context.Context, src trainSource) ([]*db.Me
 			}
 		}
 	case strings.TrimSpace(src.Tag) != "":
-		rows, err := s.db.MediaPage(ctx, db.MediaFilter{Kind: string(models.KindImage), Tag: strings.TrimSpace(src.Tag)}, trainMaxPictures+len(src.Exclude), 0)
+		rows, err := s.db.MediaPage(ctx, db.MediaFilter{Kind: string(models.KindImage), Tags: []string{strings.TrimSpace(src.Tag)}}, trainMaxPictures+len(src.Exclude), 0)
 		if err != nil {
 			return nil, err
 		}

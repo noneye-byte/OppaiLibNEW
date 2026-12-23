@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -9,8 +11,10 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/youruser/oppailib/internal/thumbnail"
@@ -35,6 +39,20 @@ func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A stored file is named after its contents, so its path is its version: a browser
+	// that already has this picture is told so, instead of being sent it again tomorrow. A
+	// game's cover can be changed (game_cover.go), so that one is always asked about.
+	tag := `"` + path.Base(filepath.ToSlash(cmp.Or(row.ThumbPath.String, row.BlobPath))) + `"`
+	w.Header().Set("ETag", tag)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	if row.Kind == "game" {
+		w.Header().Set("Cache-Control", "private, no-cache")
+	}
+	if r.Header.Get("If-None-Match") == tag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+
 	// Prefer the generated thumbnail blob.
 	if row.ThumbPath.Valid && row.ThumbPath.String != "" {
 		rc, err := s.store.Open(row.ThumbPath.String)
@@ -43,9 +61,16 @@ func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer rc.Close()
-		w.Header().Set("Content-Type", "image/jpeg")
-		w.Header().Set("Cache-Control", "private, max-age=86400")
-		_, _ = io.Copy(w, rc)
+		// Named after what it is. It is a JPEG when it was drawn here, and a game's cover
+		// is whatever the site or the launcher had: PNG, WebP, AVIF.
+		peek := bufio.NewReaderSize(rc, 512)
+		head, _ := peek.Peek(512)
+		ct := pictureType(head)
+		if !strings.HasPrefix(ct, "image/") {
+			ct = "image/jpeg"
+		}
+		w.Header().Set("Content-Type", ct)
+		_, _ = io.Copy(w, peek)
 		return
 	}
 
@@ -63,11 +88,12 @@ func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 			ct = contentTypeForKind(row.Kind)
 		}
 		w.Header().Set("Content-Type", ct)
-		w.Header().Set("Cache-Control", "private, max-age=86400")
 		_, _ = io.Copy(w, rc)
 		return
 	}
 
+	w.Header().Del("ETag")
+	w.Header().Set("Cache-Control", "no-store")
 	writeErr(w, http.StatusNotFound, "no thumbnail")
 }
 
@@ -131,28 +157,14 @@ func (s *Server) generateImageThumbAsync(id int64, blobPath string, size int64) 
 	}()
 }
 
-func (s *Server) generateImageThumb(ctx context.Context, id int64, blobPath string) error {
+// renderStill draws a smaller JPEG of a stored picture, recording its size on the way.
+func (s *Server) renderStill(ctx context.Context, id int64, blobPath string, width int) ([]byte, error) {
 	// Same reason as the video path: ffmpeg needs a real file, and the store holds
 	// the bytes encrypted.
-	tmp, err := os.CreateTemp("", "oppai-imgthumb-*")
+	tmpPath, cleanup, err := s.decryptToTemp(blobPath)
+	defer cleanup()
 	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
-
-	rc, err := s.store.Open(blobPath)
-	if err != nil {
-		tmp.Close()
-		return err
-	}
-	_, copyErr := io.Copy(tmp, rc)
-	rc.Close()
-	if cerr := tmp.Close(); cerr != nil && copyErr == nil {
-		copyErr = cerr
-	}
-	if copyErr != nil {
-		return copyErr
+		return nil, err
 	}
 
 	// For what Go cannot read the header of, an AVIF above all. A no-op on a picture
@@ -161,7 +173,11 @@ func (s *Server) generateImageThumb(ctx context.Context, id int64, blobPath stri
 		_ = s.db.UpdateMediaDimensions(ctx, id, meta.Width, meta.Height)
 	}
 
-	jpeg, err := thumbnail.Image(ctx, tmpPath, 640)
+	return thumbnail.Image(ctx, tmpPath, width)
+}
+
+func (s *Server) generateImageThumb(ctx context.Context, id int64, blobPath string) error {
+	jpeg, err := s.renderStill(ctx, id, blobPath, 640)
 	if err != nil {
 		return err
 	}

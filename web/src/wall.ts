@@ -136,8 +136,12 @@ function blockAt(
  * at most the next few pictures, so when the next page of the library arrives everything
  * already on screen keeps its place and only the foot of the wall changes. A cleverer
  * balance would move pictures under the reader's eye.
+ *
+ * `mayLead` says whether the tile at an index may be the tall one of a block.
  */
-export function layoutWall(ratios: readonly number[], width: number, target: number, gap = WALL_GAP): WallRow[] {
+export function layoutWall(
+  ratios: readonly number[], width: number, target: number, gap = WALL_GAP, mayLead: (index: number) => boolean = () => true,
+): WallRow[] {
   const rows: WallRow[] = [];
   if (width <= 0) return rows;
   let start = 0;
@@ -146,7 +150,7 @@ export function layoutWall(ratios: readonly number[], width: number, target: num
   const heightOf = (ratioSum: number, count: number) => (width - gap * (count - 1)) / ratioSum;
   for (let i = 0; i < ratios.length; i++) {
     // At the start of a row, and the last thing hung was not a block.
-    if (i === start && !rows[rows.length - 1]?.block) {
+    if (i === start && !rows[rows.length - 1]?.block && mayLead(i)) {
       const block = blockAt(ratios, i, width, target, gap, side);
       if (block) {
         rows.push(block);

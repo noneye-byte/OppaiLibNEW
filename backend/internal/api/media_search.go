@@ -33,7 +33,7 @@ type librarySearch struct {
 	terms        []string
 	kind         string
 	favoriteOnly bool
-	tag          string
+	tags         []string
 	minRating    int
 	sort         db.MediaSort
 	// seed is the shuffle's; forYou is who For-you is for, read only for that sort.
@@ -116,7 +116,7 @@ func (s *Server) searchLibraryPage(ctx context.Context, q librarySearch, limit, 
 			continue
 		case q.favoriteOnly && !entry.favorite:
 			continue
-		case q.tag != "" && !hasTag(entry, q.tag):
+		case !hasTags(entry, q.tags):
 			continue
 		case q.minRating > 0 && entry.rating < q.minRating:
 			continue
@@ -152,6 +152,16 @@ func (s *Server) searchLibraryPage(ctx context.Context, q librarySearch, limit, 
 		ids = append(ids, entry.link.ID)
 	}
 	return ids, total
+}
+
+// hasTags reports whether an indexed row carries every one of some tags.
+func hasTags(entry *libraryEntry, tags []string) bool {
+	for _, tag := range tags {
+		if !hasTag(entry, tag) {
+			return false
+		}
+	}
+	return true
 }
 
 // hasTag reports whether an indexed row carries a tag exactly. Exact, unlike the

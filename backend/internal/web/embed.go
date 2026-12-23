@@ -75,6 +75,7 @@ func Handler(incognito func() bool) http.Handler {
 		incognito = func() bool { return false }
 	}
 	fileServer := http.FileServer(http.FS(sub))
+	pack := &packer{files: sub, done: map[string]*packed{}}
 	isAsset := func(p string) bool { return strings.HasPrefix(p, "/assets/") }
 	// A font asked for by its content hash (?v=, stamped into index.html at build) is
 	// as immutable as a hashed bundle: a changed font is a different URL.
@@ -128,7 +129,7 @@ func Handler(incognito func() bool) http.Handler {
 			serveShell(w, r, sub, hidden, fileServer)
 			return
 		}
-		fileServer.ServeHTTP(w, r)
+		pack.serve(w, r, fileServer)
 	})
 }
 

@@ -169,8 +169,8 @@ func TestLaunchyEntryBecomesAGameAndSyncsBothSides(t *testing.T) {
 	if created.Remote == nil || created.Remote.ID != "123" || created.Remote.HasUpdate {
 		t.Fatalf("remote = %+v", created.Remote)
 	}
-	if !created.HasThumb {
-		t.Fatal("a game with no cover gets a placeholder so its tile is not blank")
+	if created.HasThumb {
+		t.Fatal("a game with no cover claims to have one, so the apps show a blank tile instead of their own")
 	}
 
 	// The same entry sent again is the same game, not a second one.

@@ -423,6 +423,8 @@ function linked(part: string, links?: LibbyLink[], open?: (id: number) => void):
 @customElement("oppai-chat")
 export class OppaiChat extends LitElement {
   @property({ attribute: false }) user?: User;
+  /** Comes up on Libby's settings, for the row in Settings that says they are here. */
+  @property({ attribute: false }) startInSettings = false;
 
   @state() private status: ChatStatus | null = null;
   @state() private workspace: ChatWorkspace = emptyWorkspace();
@@ -1730,6 +1732,9 @@ export class OppaiChat extends LitElement {
         setIntensity(Math.min(Math.max(1, Math.round(bond.value.heatNow || 1)), AMBIENT_MAX_INTENSITY));
       }
       this.characterID = this.workspace.characters[0]?.id ?? "libby";
+      if (this.startInSettings && this.workspace.characters.some((c) => c.id === "libby")) {
+        this.characterID = "libby"; this.editorTab = "character"; this.settingsOpen = true;
+      }
       const existing = this.conversationsFor(this.characterID)[0];
       if (existing) this.activateConversation(existing.id);
       else this.newConversation(false);

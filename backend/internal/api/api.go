@@ -359,6 +359,7 @@ func (s *Server) StartBackgroundJobs() {
 	go s.startReflecting()
 	go s.startStories()
 	go s.backfillMediaSizes()
+	go s.backfillGameCovers()
 	go s.backfillThumbnails()
 	go s.backfillImageThumbs()
 	go s.backfillGenUpscaled()
@@ -433,6 +434,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/media/stats", s.requireAuth(s.handleMediaStats))
 	mux.HandleFunc("GET /api/media/months", s.requireAuth(s.handleMediaMonths))
 	mux.HandleFunc("GET /api/media/suggested", s.requireAuth(s.handleSuggestedMedia))
+	mux.HandleFunc("GET /api/media/fresh", s.requireAuth(s.handleFreshMedia))
 	mux.HandleFunc("GET /api/media/rediscover", s.requireAuth(s.handleRediscoverMedia))
 	mux.HandleFunc("GET /api/media/{id}/similar", s.requireAuth(s.handleSimilarMedia))
 	// The filter chips' tags, most-used first. See handleTopTags.
@@ -460,6 +462,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/media/{id}/thumb", s.requireAuth(s.handleThumb))
 	mux.HandleFunc("GET /api/media/{id}/frames", s.requireAuth(s.handlePosterFrames))
 	mux.HandleFunc("PUT /api/media/{id}/thumb", s.requireAuth(s.handleSetPoster))
+	mux.HandleFunc("PUT /api/media/{id}/cover", s.requireAuth(s.handleSetGameCover))
 	mux.HandleFunc("POST /api/media/{id}/autotag", s.requireAuth(s.handleAutotag))
 	mux.HandleFunc("POST /api/ai/scan-image", s.requireAuth(s.handleScanImage))
 
@@ -962,7 +965,7 @@ func (s *Server) Handler() http.Handler {
 	// nextcloudHeaders sits inside securityHeaders so it can never weaken it: the
 	// CSP, nosniff and framing rules are written first and the disguise only adds
 	// the headers a PHP stack would send alongside them.
-	return securityHeaders(s.nextcloudHeaders(s.observe(mux)))
+	return securityHeaders(s.nextcloudHeaders(s.observe(mux, compressJSON)))
 }
 
 // ── middleware ─────────────────────────────────────────────────────────

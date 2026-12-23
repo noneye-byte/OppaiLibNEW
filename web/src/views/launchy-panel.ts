@@ -17,6 +17,7 @@ import {
   launchyLink,
   sinceLabel,
 } from "../launchy.js";
+import { settingsStyles } from "./settings-styles.js";
 
 const SITE_LABELS: Record<GameSite, string> = { itch: "itch.io", f95: "F95zone" };
 
@@ -56,69 +57,14 @@ export class OppaiLaunchyPanel extends LitElement {
   static styles = [
     iconStyles,
     motionStyles,
+    settingsStyles,
     css`
-      :host { display: block; }
-      .card {
-        border-top: 1px solid var(--oppai-border);
-        padding: 20px 0 4px;
-        margin-bottom: 12px;
-        animation: oppai-fade-in-up 0.28s var(--oppai-ease-emphasized) both;
-      }
-      .card:first-of-type { border-top: 0; padding-top: 0; }
-      h3 {
-        display: flex; align-items: center; gap: 10px;
-        font-size: 13px; font-weight: 700;
-        color: var(--oppai-text-dim); margin: 0 0 4px;
-      }
-      h3 .material-symbols-rounded { font-size: 17px; color: var(--oppai-primary-bright); }
-      .sub { font-size: 13px; color: var(--oppai-text-muted); margin: 0 0 14px; }
-      .row {
-        display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-        padding: 10px 0; border-top: 1px solid var(--oppai-border);
-      }
-      .row:first-of-type { border-top: 0; }
-      .row .grow { flex: 1; min-width: 180px; }
-      .label { font-size: 14px; font-weight: 500; }
-      .help { font-size: 12px; color: var(--oppai-text-muted); margin-top: 2px; }
-      .warn { color: var(--oppai-fav); }
-      .dot {
-        width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto;
-        background: var(--oppai-text-muted);
-      }
-      .dot.on { background: var(--oppai-primary-bright); }
-      .dot.warn { background: var(--oppai-fav); }
-      .btn-primary, .btn-inline {
-        display: inline-flex; align-items: center; gap: 6px;
-        font: inherit; cursor: pointer; text-decoration: none;
-      }
-      .btn-primary {
-        height: 40px; padding: 0 20px; border-radius: 20px; border: none;
-        background: var(--oppai-primary); color: var(--oppai-on-primary);
-        font-size: 14px; font-weight: 600;
-      }
-      .btn-inline {
-        border: 1px solid var(--oppai-border-strong); border-radius: 10px;
-        background: transparent; color: var(--oppai-text-dim);
-        font-size: 12px; padding: 7px 10px;
-      }
-      .btn-primary[disabled], .btn-inline[disabled] { opacity: 0.5; cursor: default; }
-      .btn-primary .material-symbols-rounded, .btn-inline .material-symbols-rounded { font-size: 17px; }
       .linkbox {
         display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-        margin: 12px 0 4px; padding: 12px; border-radius: 12px; background: var(--oppai-surface-2);
+        margin: 0 0 14px; padding: 12px; border-radius: 14px; background: var(--oppai-surface-2);
       }
-      .linkbox input {
-        flex: 1; min-width: 200px;
-        background: var(--oppai-surface); border: 1px solid var(--oppai-border-strong);
-        border-radius: 10px; color: var(--oppai-text); font: inherit; font-size: 12px; padding: 8px 10px;
-      }
-      .banner {
-        display: flex; align-items: center; gap: 8px; font-size: 13px;
-        border-radius: 12px; padding: 10px 14px; margin-bottom: 16px;
-      }
-      .banner.error { background: color-mix(in srgb, var(--oppai-fav) 18%, transparent); color: var(--oppai-fav); }
-      .banner.info { background: var(--oppai-surface-2); color: var(--oppai-text-dim); }
-      .empty { font-size: 13px; color: var(--oppai-text-muted); padding: 6px 0 10px; }
+      .linkbox input { flex: 1; min-width: 200px; background: var(--oppai-surface); font-size: 13px; }
+      .linkbox .field-help { flex-basis: 100%; }
     `,
   ];
 
@@ -251,18 +197,16 @@ export class OppaiLaunchyPanel extends LitElement {
     const keys = this.keys ?? [];
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">link</span>Link</h3>
-        <p class="sub">
-          Launchy is the desktop launcher. Linked, it keeps its games and this library in step,
-          backs saves up here, and lets this app start, close and download games on the PC —
-          and OppaiLib reads F95zone through it, because that site now only shows itself to a
-          person at a real browser. Open this page on the PC and press the button; Launchy asks
-          there before it links.
+        <h3>Link</h3>
+        <p class="card-sub">
+          Linked, Launchy keeps its games and this library in step, backs saves up here, and lets
+          you start, close and download games on the PC from OppaiLib. F95zone is read through it
+          too. Open this page on the PC and press the button; Launchy asks there before it links.
         </p>
-        <div class="row">
-          <div class="grow">
-            <div class="label">${keys.length ? "Link another PC, or this one again" : "Link Launchy"}</div>
-            <div class="help">The link works once, for ten minutes. Linking a PC again replaces its old key.</div>
+        <div class="field">
+          <div class="field-text">
+            <div class="field-label">${keys.length ? "Link another PC, or this one again" : "Link Launchy"}</div>
+            <div class="field-help">The link works once, for ten minutes. Linking a PC again replaces its old key.</div>
           </div>
           <button class="btn-primary" ?disabled=${this.linking} @click=${() => void this.makeLink()}>
             <span class="material-symbols-rounded">link</span>${this.linking ? "Making a link…" : "Link Launchy"}
@@ -275,18 +219,18 @@ export class OppaiLaunchyPanel extends LitElement {
               <button class="btn-inline" @click=${(e: Event) => void this.copyLink(e)}>
                 <span class="material-symbols-rounded">content_copy</span>Copy
               </button>
-              <div class="help" style="flex-basis:100%;">
+              <div class="field-help" style="flex-basis:100%;">
                 Nothing happened? Launchy 0.5 or newer registers the link when it is installed — or paste it
                 into Launchy under Settings → OppaiLib.
               </div>
             </div>`
           : nothing}
         ${keys.map(
-          (k) => html`<div class="row">
+          (k) => html`<div class="field">
             <span class="material-symbols-rounded" style="font-size:18px; color:var(--oppai-text-muted);">key</span>
-            <div class="grow">
-              <div class="label">${k.name}</div>
-              <div class="help">
+            <div class="field-text">
+              <div class="field-label">${k.name}</div>
+              <div class="field-help">
                 Key …${k.hint} · linked ${new Date(k.createdAt * 1000).toLocaleDateString()} ·
                 ${k.lastUsedAt ? `last used ${sinceLabel(k.lastUsedAt)}` : "not used yet"}
               </div>
@@ -306,13 +250,13 @@ export class OppaiLaunchyPanel extends LitElement {
     const reported = !!st.reportedAt;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">sports_esports</span>The PC</h3>
-        <div class="row">
+        <h3>The PC</h3>
+        <div class="field">
           <span class="dot ${st.connected ? "on" : ""}"></span>
-          <div class="grow">
-            <div class="label">${st.connected ? `Launchy is running on ${st.name || "the PC"}` : "Launchy is offline"}</div>
-            <div class="help">
-              ${st.version ? `Version ${st.version} · ` : ""}last checked in ${sinceLabel(st.lastSeen)}
+          <div class="field-text">
+            <div class="field-label">${st.connected ? `Launchy is running on ${st.name || "the PC"}` : "Launchy is offline"}</div>
+            <div class="field-help">
+              ${st.version ? `Version ${st.version} · ` : ""}${st.lastSeen ? `last checked in ${sinceLabel(st.lastSeen)}` : "It hasn't checked in yet"}
               ${st.connected && !reported ? html` · <span class="warn">an older Launchy — update it to control it from here</span>` : nothing}
             </div>
           </div>
@@ -324,9 +268,9 @@ export class OppaiLaunchyPanel extends LitElement {
             : nothing}
         </div>
         ${st.sync?.lastSync || st.sync?.lastError
-          ? html`<div class="row"><div class="grow">
-              <div class="label">Library sync</div>
-              <div class="help">
+          ? html`<div class="field"><div class="field-text">
+              <div class="field-label">Library sync</div>
+              <div class="field-help">
                 ${st.sync.lastSync ? `Last synced ${sinceLabel(st.sync.lastSync)}` : "Not synced yet"}
                 ${st.sync.lastError ? html` · <span class="warn">${st.sync.lastError}</span>` : nothing}
               </div>
@@ -334,11 +278,11 @@ export class OppaiLaunchyPanel extends LitElement {
           : nothing}
         ${this.renderRemovals()}
         ${(st.accounts ?? []).map(
-          (a) => html`<div class="row">
-            <span class="dot ${a.challenged ? "warn" : a.signedIn ? "on" : ""}"></span>
-            <div class="grow">
-              <div class="label">${SITE_LABELS[a.site] ?? a.site}</div>
-              <div class="help">
+          (a) => html`<div class="field">
+            <span class="dot ${a.challenged ? "bad" : a.signedIn ? "on" : ""}"></span>
+            <div class="field-text">
+              <div class="field-label">${SITE_LABELS[a.site] ?? a.site}</div>
+              <div class="field-help">
                 ${a.challenged
                   ? html`<span class="warn">Wants a person to prove they are one — press Verify next to it in Launchy on the PC.</span>`
                   : a.signedIn
@@ -361,10 +305,10 @@ export class OppaiLaunchyPanel extends LitElement {
       r.removed ? `${r.removed} deleted here` : "",
       r.declined ? `${r.declined} removed from Launchy` : "",
     ].filter(Boolean);
-    return html`<div class="row">
-      <div class="grow">
-        <div class="label">Kept out of the sync</div>
-        <div class="help">${parts.join(" · ")} — the sync won't bring ${r.removed + r.declined === 1 ? "it" : "them"} back</div>
+    return html`<div class="field">
+      <div class="field-text">
+        <div class="field-label">Kept out of the sync</div>
+        <div class="field-help">${parts.join(" · ")} — the sync won't bring ${r.removed + r.declined === 1 ? "it" : "them"} back</div>
       </div>
       <button class="btn-inline" ?disabled=${this.busy.removals} @click=${() => void this.letRemovalsBack()}>
         <span class="material-symbols-rounded">undo</span>Let them back
@@ -378,14 +322,14 @@ export class OppaiLaunchyPanel extends LitElement {
     const sessions = st.sessions ?? [];
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">play_arrow</span>Running</h3>
-        ${sessions.length === 0 ? html`<div class="empty">Nothing is running on the PC.</div>` : nothing}
+        <h3>Running</h3>
+        ${sessions.length === 0 ? html`<div class="card-sub">Nothing is running on the PC.</div>` : nothing}
         ${sessions.map((s) => {
           const key = `stop:${s.gameId}`;
-          return html`<div class="row">
-            <div class="grow">
-              <div class="label">${s.title || "A game"}</div>
-              <div class="help">Started ${sinceLabel(s.startedAt)}</div>
+          return html`<div class="field">
+            <div class="field-text">
+              <div class="field-label">${s.title || "A game"}</div>
+              <div class="field-help">Started ${sinceLabel(s.startedAt)}</div>
             </div>
             ${launchyCan(st, "stop")
               ? html`<button class="btn-inline" ?disabled=${this.busy[key]}
@@ -410,13 +354,13 @@ export class OppaiLaunchyPanel extends LitElement {
     if (!downloads.length) return nothing;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">download</span>Downloads on the PC</h3>
+        <h3>Downloads on the PC</h3>
         ${downloads.map((d) => {
           const key = `cancel:${d.id}`;
-          return html`<div class="row">
-            <div class="grow">
-              <div class="label">${d.title}${d.label ? html` <span class="help">· ${d.label}</span>` : nothing}</div>
-              <div class="help">
+          return html`<div class="field">
+            <div class="field-text">
+              <div class="field-label">${d.title}${d.label ? html` <span class="field-help">· ${d.label}</span>` : nothing}</div>
+              <div class="field-help">
                 ${DOWNLOAD_STATUS_LABELS[d.status] ?? d.status}${d.message ? ` — ${d.message}` : ""}
               </div>
             </div>

@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { guard } from "lit/directives/guard.js";
 import { keyed } from "lit/directives/keyed.js";
 import {
   api,
@@ -7,10 +8,10 @@ import {
   MEDIA_PAGE_SIZE,
   type ChatCharacter,
   type Collection,
+  type FreshPick,
   type LibraryStats,
   type Media,
   type MediaQuery,
-  type MediaProgress,
   type MediaSort,
   type MonthCount,
   type Bookmark,
@@ -29,18 +30,18 @@ import {
   activeFilterCount, buildQuery, filterScope, filtersApply, NO_FILTERS, type LibraryFilters,
 } from "../library-filters.js";
 import { libbyReact, type LibbyItemFacts } from "../libby-voice.js";
-import { DEFAULT_LIBBY_PFP, libbyHidden } from "../libby.js";
+import { libbyHidden } from "../libby.js";
 import {
   compactCount, DENSITY_LABEL, DENSITY_MIN, DENSITY_PHONE_COLUMNS, dockPlaceFor, isLibrarySection, loadDensity,
   saveDensity, type Density,
 } from "../shell-prefs.js";
-import { boxed, layoutWall, railStops, rowTarget, shapeDiffers, stopAt, tileRatio, WALL_GAP, type RailStop, type WallRow } from "../wall.js";
+import { boxed, layoutWall, railStops, rowTarget, shapeDiffers, stopAt, tileRatio, type RailStop, type WallRow } from "../wall.js";
 import { GO_LINK_PARAMS, readGoLink } from "../deep-link.js";
-import type { SettingsTab } from "./settings.js";
+import type { SettingsPart, SettingsTab } from "./settings.js";
 import { iconStyles, motionStyles, loadTheme, saveTheme, applyTheme } from "../theme.js";
 import { dismissDownload, downloadTasks, type DownloadTask } from "../downloads.js";
 import { uploads } from "../uploads.js";
-import { withViewTransition } from "../motion.js";
+import { fadeIn } from "../motion.js";
 import { profileUpdates } from "../ui-metrics.js";
 import { menuDivider, nativeMenuWanted, openMenu, type MenuItem } from "../context-menu.js";
 import { saveToPC } from "../save-to-pc.js";
@@ -54,10 +55,14 @@ import {
   loadFavorites,
   saveFavorites,
   isTypingTarget,
+  coverURL,
   formatBytes,
   studioEditable,
 } from "../media-meta.js";
-import { loadRecents, noteOpened, recentlyOpened } from "../recents.js";
+import { loadRecents, noteOpened } from "../recents.js";
+import { freshLine } from "../fresh.js";
+import { launchyGameLink } from "../launchy.js";
+import { chipRow, CHIPS_SHOWN, tagLabel, toggleTag } from "../tag-chips.js";
 import { newShuffleSeed, suggestionLine } from "../suggested.js";
 import "../context-menu.js";
 import { DOCK_GO, dockStyles, homeMark, type DockPlace } from "./dock.js";
@@ -200,9 +205,9 @@ export class OppaiLibrary extends LitElement {
   @state() private stats: LibraryStats | null = null;
   /** Home's shelves, each a bounded query rather than a slice of everything. */
   @state() private home: {
-    resume: Media[];
-    /** How far into each of those you were. */
-    progress: MediaProgress[];
+    /** Fresh finds: the videos to put on next, and why each is there (media_fresh.go). */
+    fresh: Media[];
+    picks: Map<number, FreshPick>;
     /** Libby Suggested: what she picked, and the tags that did the most to pick it. */
     suggested: Media[];
     because: string[];
@@ -215,6 +220,9 @@ export class OppaiLibrary extends LitElement {
     made: GalleryImage[];
     sources: RemoteSource[];
   } | null = null;
+  /** Which of the day's rows of Fresh finds is up: the first, or one asked for after it. */
+  private freshTurn = 0;
+  @state() private freshBusy = false;
   /** A moment to open the next viewer at — a bookmark handed over in chat, or one
       picked off the Moments row. Cleared once the viewer has it. */
   @state() private viewerStartAt = 0;
@@ -222,6 +230,10 @@ export class OppaiLibrary extends LitElement {
   @state() private safe = loadSafeMode();
   /** The filter chips for the current kind, counted by the server. */
   @state() private chipTags: TagCount[] = [];
+  /** The menu that searches the rest of them, when it is open. `items` is null until the
+   *  first answer. */
+  @state() private tagMenu: { words: string; items: TagCount[] | null } | null = null;
+  private tagSearch?: { timer: number; abort?: AbortController };
   /** Named, ordered lists. The tables were in the schema from the first commit with
    *  nothing to reach them; see handlers_collections.go. */
   @state() private collections: Collection[] = [];
@@ -233,7 +245,7 @@ export class OppaiLibrary extends LitElement {
 
   /** Which collection is open, when the section is "collections". */
   @state() private openCollection: Collection | null = null;
-  /** What has been opened on this device, newest first. Feeds Home's hero, and tells
+  /** What has been opened on this device, newest first. Tells Fresh finds and
       Libby Suggested what has been seen. Per-device and client-owned; see recents.ts. */
   @state() private recents = loadRecents();
   @state() private loading = false;
@@ -281,8 +293,13 @@ export class OppaiLibrary extends LitElement {
   @state() private editMediaId = 0;
   /** The Settings panel to open on, when another screen sends someone to one. */
   @state() private settingsTab: SettingsTab | "" = "";
+  /** And which part of it, for a page that has parts: the Video studio's setup is one. */
+  @state() private settingsPart: SettingsPart | "" = "";
+  /** The chat is being opened for Libby's settings rather than to talk. */
+  @state() private chatSettings = false;
   @state() private search = "";
-  @state() private filters: Record<string, string> = {};
+  /** The tags picked over each kind's wall. */
+  @state() private filters: Record<string, string[]> = {};
   /** The header's Filters menu: kind, favourites and a minimum rating, on top of
    *  whatever the section and the chip decide. See library-filters.ts. */
   @state() private refine: LibraryFilters = NO_FILTERS;
@@ -550,27 +567,31 @@ export class OppaiLibrary extends LitElement {
       }
 
       /* ── Home ───────────────────────────────────────────────────────────
-         One wall. It opens on the thing you were in the middle of, hung large with what
-         comes after it and what she suggests, and then it is everything, newest first,
-         with a row of something else hung between the rows now and then. */
-      .feature { display: flex; flex-wrap: wrap; gap: var(--wall-gap); margin-bottom: var(--wall-gap); }
-      .feature-row { display: flex; gap: var(--wall-gap); flex: 1 0 100%; min-width: 0; }
-      .carry { position: relative; }
-      .carry-over {
+         One wall. It opens on something to watch, a row of videos hung larger than the
+         rest, and then it is everything, newest first, with a row of something else hung
+         between the rows now and then. */
+      /* Fresh finds. The titles are always there: a row to choose from is read, not
+         hovered over. */
+      .strip.fresh { margin: 0 0 var(--wall-gap); }
+      .strip.fresh .strip-title { font-size: 25px; font-weight: 700; letter-spacing: -0.02em; }
+      .strip.fresh .strip-head { align-items: center; padding-bottom: 12px; }
+      .strip.fresh .strip-row { scroll-snap-type: x proximity; scroll-padding-left: 0; }
+      .strip.fresh .tile { scroll-snap-align: start; }
+      .find-over {
         position: absolute;
         inset: auto 0 0 0;
         z-index: 1;
         display: flex;
         align-items: flex-end;
-        gap: 16px;
-        padding: 90px 24px 22px;
+        gap: 14px;
+        padding: 80px 18px 16px;
         color: var(--oppai-on-pic);
         background: linear-gradient(transparent, var(--oppai-pic-veil));
         pointer-events: none;
       }
-      .carry-play {
-        width: 56px;
-        height: 56px;
+      .find-play {
+        width: 46px;
+        height: 46px;
         flex-shrink: 0;
         border-radius: 50%;
         display: grid;
@@ -578,49 +599,12 @@ export class OppaiLibrary extends LitElement {
         background: var(--oppai-on-pic);
         color: #3D1F17;
       }
-      .carry-play .material-symbols-rounded { font-size: 30px; }
-      .carry-text { min-width: 0; display: grid; gap: 2px; }
-      .carry-title {
-        font-size: clamp(20px, 1.9vw, 28px);
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        line-height: 1.15;
-        overflow: hidden;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-      }
-      .carry-sub { font-size: 15px; }
-      .carry-bar { position: absolute; left: 0; bottom: 0; z-index: 2; height: 5px; background: var(--oppai-on-pic); }
-      /* Her tile is the one that is not a picture, so it is the dock's colour. */
-      .ask {
-        position: relative;
-        overflow: hidden;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 20px 22px;
-        border: 0;
-        background: var(--oppai-dock);
-        color: var(--oppai-dock-ink);
-        font: inherit;
-        text-align: left;
-        cursor: pointer;
-      }
-      .ask-line {
-        max-width: 320px;
-        font-size: clamp(17px, 1.55vw, 23px);
-        font-weight: 600;
-        letter-spacing: -0.015em;
-        line-height: 1.22;
-      }
-      .ask-why { display: block; margin-top: 6px; font-size: 14px; font-weight: 500; letter-spacing: 0; }
-      .ask-go { font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
-      .ask img { position: absolute; right: -6px; bottom: 0; height: 62%; image-rendering: pixelated; pointer-events: none; }
-      .ask:hover .ask-go { text-decoration-thickness: 2px; }
-      .ask:focus-visible { outline: 3px solid var(--oppai-dock-ink); outline-offset: -6px; }
+      .find-play .material-symbols-rounded { font-size: 26px; }
+      .find-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+      .find-title { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; }
+      .find-title, .find-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .find-why { font-size: 14px; }
+      .find-long { flex-shrink: 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
       /* A row hung between the wall's own: its own heading, scrolled sideways. */
       .strip { margin: 22px 0 26px; }
@@ -699,7 +683,10 @@ export class OppaiLibrary extends LitElement {
 
       /* ── The wall ────────────────────────────────────────────────────── */
       .wall { display: flex; flex-direction: column; gap: var(--wall-gap); }
-      .wall-row { display: flex; gap: var(--wall-gap); }
+      /* A row off the screen is not laid out or painted until it is near it. Its height is
+         written on it, so the scrollbar and the month rail are none the wiser, and a wall
+         of a thousand pictures scrolls like one of thirty. */
+      .wall-row { display: flex; gap: var(--wall-gap); content-visibility: auto; }
       /* One picture as tall as two rows, and the two rows. */
       .wall-row.right { flex-direction: row-reverse; }
       .block-hero { display: flex; flex: 0 0 auto; }
@@ -708,6 +695,42 @@ export class OppaiLibrary extends LitElement {
       /* Above a wall: its tag chips, or how many a search found. */
       .wall-bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 0 16px 12px; }
       .wall-bar .chips { margin: 0; }
+      /* The tags: a menu that searches all of them, and two rows of the most used. What
+         does not fit in two rows is in the menu, so nothing is lost by cutting there. */
+      .wall-bar.tags { flex-wrap: nowrap; align-items: flex-start; gap: 6px; }
+      .wall-bar.tags .chips { flex: 1; min-width: 0; max-height: 78px; overflow: hidden; }
+      .tag-wrap { position: relative; flex-shrink: 0; }
+      .tag-open { background: var(--oppai-surface-2); color: var(--oppai-text); }
+      .tag-menu {
+        position: absolute; left: 0; top: calc(100% + 6px); z-index: 40;
+        width: min(340px, calc(100vw - 32px)); box-sizing: border-box;
+        padding: 10px; border-radius: 16px;
+        background: var(--oppai-surface-2); color: var(--oppai-text);
+        box-shadow: var(--oppai-shadow-pop);
+        animation: fpop .16s var(--oppai-ease-spring, ease-out);
+      }
+      .tag-field { position: relative; display: block; }
+      .tag-field .material-symbols-rounded {
+        position: absolute; left: 12px; top: 12px; font-size: 20px; color: var(--oppai-field-dim); pointer-events: none;
+      }
+      .tag-field input {
+        width: 100%; box-sizing: border-box; height: 44px; padding: 0 12px 0 40px; border: 0; border-radius: 12px;
+        background: var(--oppai-field); color: var(--oppai-field-ink); font: inherit; font-size: 16px; outline: none;
+      }
+      .tag-field input::placeholder { color: var(--oppai-field-dim); opacity: 1; }
+      .tag-field input:focus-visible { box-shadow: 0 0 0 3px var(--oppai-primary); }
+      .tag-list { margin-top: 8px; max-height: min(340px, 46dvh); overflow-y: auto; scrollbar-width: thin; }
+      .tag-list button {
+        width: 100%; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 10px; cursor: pointer;
+        display: flex; align-items: center; gap: 10px; background: none; color: inherit;
+        font: inherit; font-size: 15px; text-align: left;
+      }
+      .tag-list button:hover, .tag-list button:focus-visible { background: var(--oppai-nav-hover); outline: none; }
+      .tag-list .material-symbols-rounded { font-size: 20px; color: var(--oppai-text-muted); }
+      .tag-list [aria-checked="true"] .material-symbols-rounded { color: var(--oppai-primary); }
+      .tag-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tag-list .n { color: var(--oppai-text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+      .tag-none { padding: 14px 10px; color: var(--oppai-text-muted); font-size: 14px; }
       .wall-note { font-size: 15px; color: var(--oppai-text-dim); }
       .wall-note strong { color: var(--oppai-text); font-weight: 600; }
 
@@ -821,18 +844,18 @@ export class OppaiLibrary extends LitElement {
       }
       /* On a wall the pictures touch, so the ring goes inside: outside, its neighbours
          would cover two sides of it. */
-      :is(.wall, .strip, .feature) .tile:focus-visible .tile-media::after {
+      :is(.wall, .strip) .tile:focus-visible .tile-media::after {
         opacity: 1;
         box-shadow: inset 0 0 0 4px var(--oppai-on-pic), inset 0 0 0 7px #3D1F17;
       }
-      :is(.wall, .strip, .feature) .tile:focus-visible .tile-media { outline: none; }
+      :is(.wall, .strip) .tile:focus-visible .tile-media { outline: none; }
       .tile-media {
         position: relative;
         width: 100%;
         overflow: hidden;
       }
       .grid .tile-media { border-radius: 4px; }
-      :is(.wall, .strip, .feature) .tile-media { height: 100%; }
+      :is(.wall, .strip) .tile-media { height: 100%; }
       /* A shade along the foot, for the title and the badge to be read on. It comes with
          the title: at rest the wall is only pictures. */
       .tile-media::after {
@@ -1234,10 +1257,19 @@ export class OppaiLibrary extends LitElement {
         .shell-dock .tool { color: var(--oppai-field-ink); }
         .shell-dock .tool.on { background: var(--oppai-go); color: var(--oppai-go-ink); }
         .grid { grid-template-columns: repeat(var(--tile-cols, 2), minmax(0, 1fr)); gap: 14px 8px; }
-        .carry-over { padding: 60px 16px 16px; }
-        .ask { padding: 14px 16px; }
+        .strip.fresh { margin-top: 2px; }
+        .strip.fresh .strip-title { font-size: 21px; }
+        .find-over { gap: 11px; padding: 56px 13px 12px; }
+        .find-play { width: 38px; height: 38px; }
+        .find-play .material-symbols-rounded { font-size: 22px; }
+        .find-title { font-size: 16px; }
+        .find-why { font-size: 13px; }
         .wall-bar { padding: 0 12px 10px; }
-        .wall-bar .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+        .wall-bar .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+        .wall-bar.tags { flex-wrap: nowrap; padding-right: 0; }
+        .wall-bar.tags .chips { max-height: none; padding-right: 12px; }
+        .chip { height: 40px; }
+        .tag-menu { left: 0; width: calc(100vw - 24px); }
         .bulk-bar { width: calc(100% - 20px); max-width: none; flex-wrap: wrap; justify-content: center; }
         .download-area { right: 10px; }
       }
@@ -1330,6 +1362,9 @@ export class OppaiLibrary extends LitElement {
     window.removeEventListener("oppai-upload-complete", this.onUploadDone);
     window.removeEventListener("oppai-incognito", this.onIncognito);
     document.removeEventListener("pointerdown", this.onFiltersOutside, true);
+    document.removeEventListener("pointerdown", this.onTagsOutside, true);
+    window.clearTimeout(this.tagSearch?.timer);
+    this.tagSearch?.abort?.abort();
     if (this.uploadSettle) clearTimeout(this.uploadSettle);
     // Nothing in flight should outlive the view: an abandoned page would land on a
     // disconnected element, and the observer would keep the grid's last node alive.
@@ -1364,6 +1399,17 @@ export class OppaiLibrary extends LitElement {
       if (this.filtersOpen) document.addEventListener("pointerdown", this.onFiltersOutside, true);
       else document.removeEventListener("pointerdown", this.onFiltersOutside, true);
     }
+    if (changed.has("tagMenu") && !this.tagMenu !== !changed.get("tagMenu")) {
+      if (this.tagMenu) document.addEventListener("pointerdown", this.onTagsOutside, true);
+      else document.removeEventListener("pointerdown", this.onTagsOutside, true);
+    }
+    // Back from an item to where the wall was. It used to be put back at the top, which
+    // in a long library is a long way from the picture you had just opened.
+    if (changed.has("selectedId") && this.selectedId == null && this.wallScroll) {
+      const main = this.renderRoot.querySelector("main");
+      if (main) main.scrollTop = this.wallScroll;
+      this.wallScroll = 0;
+    }
     const sentinel = this.renderRoot?.querySelector(".more-sentinel");
     if (!sentinel) {
       this.moreObserver?.disconnect();
@@ -1377,10 +1423,20 @@ export class OppaiLibrary extends LitElement {
         },
         { rootMargin: "600px 0px" },
       );
+    } else if (sentinel === this.sentinel && !["items", "loading", "loadingMore", "wallWidth"].some((k) => changed.has(k))) {
+      // Watched already, and nothing that would move it has changed. Watching it again is
+      // how a sentinel still on screen after a page arrives asks for the next, but this
+      // runs on every render, and a render per keystroke has nothing to ask.
+      return;
     }
+    this.sentinel = sentinel;
     this.moreObserver.disconnect();
     this.moreObserver.observe(sentinel);
   }
+
+  private sentinel: Element | null = null;
+  /** How far down the wall was when an item was opened off it. */
+  private wallScroll = 0;
 
   private onIncognito = () => {
     this.requestUpdate();
@@ -1423,6 +1479,9 @@ export class OppaiLibrary extends LitElement {
     const shareable = canShare(item);
     return [
       ...(open ? [] : [{ label: "Open", icon: "open_in_full", run: () => this.openItem(id) }]),
+      ...(item.kind === "game"
+        ? [{ label: "Open in Launchy", icon: "sports_esports", hint: "on this PC", run: () => { location.href = launchyGameLink(id); } }]
+        : []),
       // The app's menu stands where the browser's would, so its "Save image as" is
       // here; Shift with the right-click still brings the browser's own.
       ...(item.kind === "image" || item.kind === "gif" || item.kind === "video"
@@ -1658,7 +1717,7 @@ export class OppaiLibrary extends LitElement {
   /** A string that changes exactly when the query does, for deciding whether a
    *  page that has arrived still belongs on screen. */
   private queryKey(q: MediaQuery): string {
-    return [q.kind ?? "", q.q ?? "", q.tag ?? "", q.favorite ? "fav" : "", q.minRating ?? 0, q.sort ?? "newest", q.seed ?? 0].join("|");
+    return [q.kind ?? "", q.q ?? "", (q.tags ?? []).join("\u0001"), q.favorite ? "fav" : "", q.minRating ?? 0, q.sort ?? "newest", q.seed ?? 0].join("|");
   }
 
   /**
@@ -1759,7 +1818,16 @@ export class OppaiLibrary extends LitElement {
    *  be what the server had on record (or it had nothing). See wall.ts tileRatio. */
   private seenShapes = new Map<number, number>();
   private shapeTimer = 0;
+  /** Counts the times that map has changed: the wall is only worked out again when
+   *  something it is drawn from has (see hang). */
+  private shapesRead = 0;
   private shape = (m: Media) => tileRatio(m, this.seenShapes.get(m.id));
+
+  /** A wall of these, one tile a picture. Only something with a picture stands two rows
+   *  tall: a game nobody has art for was as likely as any to be the largest thing there. */
+  private rowsOf(items: readonly Media[]) {
+    return layoutWall(items.map(this.shape), this.wallWidth, rowTarget(this.density, this.wallWidth), undefined, (i) => hasThumbnail(items[i]));
+  }
 
   /** Hangs the wall again around a picture that arrived in another shape. A page of them
    *  arrives together, so they are gathered up rather than each moving the rest. */
@@ -1770,6 +1838,7 @@ export class OppaiLibrary extends LitElement {
     if (this.shapeTimer) return;
     this.shapeTimer = window.setTimeout(() => {
       this.shapeTimer = 0;
+      this.shapesRead++;
       this.requestUpdate();
     }, 120);
   }
@@ -1864,34 +1933,71 @@ export class OppaiLibrary extends LitElement {
    *
    * A handful of small requests in parallel, every one of them indexed and none of them
    * larger than a row of tiles. The wall they hang on is the ordinary query (reload).
+   *
+   * What is asked of the library itself is waited for together, so the page is not dealt
+   * out a shelf at a time under the reader. What is asked of something else is given a
+   * moment and then done without: the gallery's answer goes by way of the generator, and
+   * with that switched off Home used to say "Opening the vault…" until the call gave up.
    */
   private async loadHome() {
     const abort = new AbortController();
     this.homeAbort?.abort();
     this.homeAbort = abort;
+    const seen = this.recents.map((r) => r.id);
+    // Refused where no generator is set up, and by InvokeAI, which has no "all".
+    const made = api.galleryImages("all", 0, 14, "newest", undefined, true).then((r) => r.items ?? []).catch(() => [] as GalleryImage[]);
+    // The server's own list of them: naming the sites asks nothing of the sites.
+    const sources = api.sources().then((r) => r.sources ?? []).catch(() => [] as RemoteSource[]);
+    const soon = <T,>(answer: Promise<T>, meanwhile: T) =>
+      Promise.race([answer, new Promise<T>((resolve) => window.setTimeout(resolve, 700, meanwhile))]);
     try {
-      const [stats, resume, suggested, rediscover, favorites, moments, made, sources] = await Promise.all([
+      const [stats, fresh, suggested, rediscover, favorites, moments, madeSoon, sourcesSoon] = await Promise.all([
         api.libraryStats(abort.signal).catch(() => null),
-        api.resumeShelf(abort.signal).catch(() => ({ items: [] as Media[], progress: [] as MediaProgress[] })),
-        api.suggestedMedia(this.recents.map((r) => r.id), abort.signal)
-          .catch(() => ({ items: [] as Media[], because: [] as string[] })),
-        api.rediscoverMedia(this.recents.map((r) => r.id), abort.signal).then((r) => r.items ?? []).catch(() => [] as Media[]),
+        api.freshMedia(seen, this.freshTurn, abort.signal).catch(() => ({ items: [] as Media[], picks: [] as FreshPick[] })),
+        api.suggestedMedia(seen, abort.signal).catch(() => ({ items: [] as Media[], because: [] as string[] })),
+        api.rediscoverMedia(seen, abort.signal).then((r) => r.items ?? []).catch(() => [] as Media[]),
         api.listMedia({ favorite: true, limit: 16, signal: abort.signal }).then((p) => p.items ?? []).catch(() => [] as Media[]),
         api.recentBookmarks(12, abort.signal).then((r) => r.bookmarks ?? []).catch(() => [] as Bookmark[]),
-        // Refused where no generator is set up, and by InvokeAI, which has no "all".
-        api.galleryImages("all", 0, 14, "newest", undefined, true).then((r) => r.items ?? []).catch(() => [] as GalleryImage[]),
-        // The server's own list of them: naming the sites asks nothing of the sites.
-        api.sources().then((r) => r.sources ?? []).catch(() => [] as RemoteSource[]),
+        soon(made, this.home?.made ?? []),
+        soon(sources, this.home?.sources ?? []),
       ]);
       if (abort.signal.aborted) return;
       this.stats = stats;
+      const freshItems = fresh.items ?? [];
+      const inFresh = new Set(freshItems.map((m) => m.id));
       this.home = {
-        resume: resume.items ?? [], progress: resume.progress ?? [], favorites, moments,
-        suggested: suggested.items ?? [], because: suggested.because ?? [], rediscover, made, sources,
+        fresh: freshItems, picks: new Map((fresh.picks ?? []).map((p) => [p.id, p])), favorites, moments, rediscover,
+        // Both rows are for what you have not seen, and the same video in each is one of
+        // them wasted.
+        suggested: (suggested.items ?? []).filter((m) => !inFresh.has(m.id)), because: suggested.because ?? [],
+        made: madeSoon, sources: sourcesSoon,
       };
-      this.noteServerFavorites([...favorites, ...this.home.resume, ...this.home.suggested, ...rediscover]);
+      this.noteServerFavorites([...favorites, ...freshItems, ...(suggested.items ?? []), ...rediscover]);
+      const late = await Promise.all([made, sources]);
+      if (abort.signal.aborted || !this.home) return;
+      if (late[0] !== madeSoon || late[1] !== sourcesSoon) this.home = { ...this.home, made: late[0], sources: late[1] };
     } catch {
       /* Home degrades to whatever shelves did arrive. */
+    }
+  }
+
+  /** Another row of Fresh finds than the day's first. */
+  private async showOthers() {
+    if (this.freshBusy) return;
+    this.freshBusy = true;
+    try {
+      const fresh = await api.freshMedia(this.recents.map((r) => r.id), this.freshTurn + 1);
+      this.freshTurn++;
+      if (this.home && fresh.items?.length) {
+        this.home = { ...this.home, fresh: fresh.items, picks: new Map((fresh.picks ?? []).map((p) => [p.id, p])) };
+        this.noteServerFavorites(fresh.items);
+        await this.updateComplete;
+        const row = this.renderRoot.querySelector(".strip.fresh .strip-row");
+        if (row) row.scrollLeft = 0;
+        fadeIn(row);
+      }
+    } catch { /* said already */ } finally {
+      this.freshBusy = false;
     }
   }
 
@@ -1902,7 +2008,7 @@ export class OppaiLibrary extends LitElement {
    *  loaded. */
   private async loadChips(kind: Kind) {
     try {
-      const { items } = await api.topTags(kind, 8);
+      const { items } = await api.topTags(kind, CHIPS_SHOWN);
       if (this.section === kind) this.chipTags = items ?? [];
     } catch {
       this.chipTags = [];
@@ -1957,6 +2063,13 @@ export class OppaiLibrary extends LitElement {
   private openImageGenSettings = () => {
     this.selectSection("settings");
     this.settingsTab = "imagegen";
+    this.settingsPart = "video";
+  };
+
+  /** Libby's own settings are in her chat; Settings has a row that leads there. */
+  private openLibbySettings = () => {
+    this.selectSection("chat");
+    this.chatSettings = true;
   };
 
   private selectSection(id: Section) {
@@ -1964,36 +2077,33 @@ export class OppaiLibrary extends LitElement {
     else if (id === "imagegen" || id === "studio") this.lastCreate = id;
     if (id === this.section) return;
     this.settingsTab = "";
+    this.settingsPart = "";
+    this.chatSettings = false;
     if (id !== "browse") this.browseAt = "";
     // A picture being edited belongs to one visit to Create; coming back later
     // should not reopen it.
     if (id !== "imagegen") this.editMediaId = 0;
-    // Switching sections swaps the entire content pane, so a cross-fade is worth having
-    // here where an element-level animation would not help. Progressive and skipped
-    // under reduced motion; the state change is applied either way. See motion.ts.
     // Fetch the screen's code as the section changes, not before.
     this.ensureView(id);
-    withViewTransition(() => {
-      this.section = id;
-      this.selectedId = null;
-      this.search = "";
-      // A new section is a new query, so what is on screen goes rather than lingering
-      // under the next heading while its replacement loads.
-      this.items = [];
-      this.total = 0;
-      this.startAt = 0;
-      this.railOn = "";
-      this.months = [];
-      this.openCollection = null;
-      // Inside the callback, and after the assignments above. startViewTransition runs
-      // what it is given asynchronously, so a load started outside it reads the section
-      // the user is leaving — and then has its results wiped by the reset above. That
-      // is what made a kind's grid come up empty while its filter chips worked.
-      if (id === "home") void this.loadHome();
-      if (id === "collections") void this.loadCollections();
-      else void this.reload();
-      if (KIND_ORDER.includes(id as Kind)) void this.loadChips(id as Kind);
-    });
+    this.section = id;
+    this.selectedId = null;
+    this.search = "";
+    // A new section is a new query, so what is on screen goes rather than lingering
+    // under the next heading while its replacement loads.
+    this.items = [];
+    this.total = 0;
+    this.startAt = 0;
+    this.railOn = "";
+    this.months = [];
+    this.openCollection = null;
+    this.tagMenu = null;
+    this.wallScroll = 0;
+    // After the assignments above: the loads read the section from the element.
+    if (id === "home") void this.loadHome();
+    if (id === "collections") void this.loadCollections();
+    else void this.reload();
+    if (KIND_ORDER.includes(id as Kind)) void this.loadChips(id as Kind);
+    void this.updateComplete.then(() => fadeIn(this.renderRoot.querySelector("main")));
   }
   /**
    * Opens an item something else asked for.
@@ -2049,10 +2159,11 @@ export class OppaiLibrary extends LitElement {
     if (!this.viewerPushed) {
       try { history.pushState({ oppaiViewer: true }, ""); this.viewerPushed = true; } catch { /* file: URLs, sandboxed frames */ }
     }
-    // What Home's hero is built from. Recorded here rather than in the viewer
+    // What the suggestions leave out. Recorded here rather than in the viewer
     // because this is the one place an item is opened from, whichever screen
     // asked for it. See recents.ts.
     this.recents = noteOpened(id);
+    if (this.selectedId == null) this.wallScroll = this.renderRoot.querySelector("main")?.scrollTop ?? 0;
     this.selectedId = id;
   }
   private closeItem = () => {
@@ -2115,9 +2226,38 @@ export class OppaiLibrary extends LitElement {
     this.search = "";
     void this.reload();
   }
-  private setFilter(section: string, tag: string) {
-    this.filters = { ...this.filters, [section]: tag };
+  private setTags(section: string, tags: string[]) {
+    this.filters = { ...this.filters, [section]: tags };
     void this.reload();
+  }
+
+  private toggleTagMenu = () => {
+    if (this.tagMenu) {
+      this.tagMenu = null;
+      return;
+    }
+    this.tagMenu = { words: "", items: null };
+    void this.searchTags("");
+    void this.updateComplete.then(() => (this.renderRoot.querySelector(".tag-field input") as HTMLInputElement | null)?.focus());
+  };
+
+  private onTagsOutside = (e: PointerEvent) => {
+    if (!e.composedPath().some((n) => (n as HTMLElement)?.classList?.contains?.("tag-wrap"))) this.tagMenu = null;
+  };
+
+  /** The tags with these words in them, asked for once the typing stops. */
+  private searchTags(words: string) {
+    window.clearTimeout(this.tagSearch?.timer);
+    this.tagSearch?.abort?.abort();
+    const kind = this.section;
+    const search: { timer: number; abort?: AbortController } = { timer: 0 };
+    this.tagSearch = search;
+    search.timer = window.setTimeout(async () => {
+      search.abort = new AbortController();
+      const found = await api.topTags(kind, 80, words, search.abort.signal).then((r) => r.items ?? []).catch(() => null);
+      // Closed since, or typed on: that answer is to an old question.
+      if (this.tagSearch === search && this.tagMenu && found) this.tagMenu = { words, items: found };
+    }, words ? 160 : 0);
   }
   private setSort(sort: MediaSort) {
     if (sort === this.sort) {
@@ -2582,7 +2722,7 @@ export class OppaiLibrary extends LitElement {
     const found = this.items.find((m) => m.id === id) ?? this.viewerItems.get(id);
     if (found || !this.home) return found ?? null;
     const h = this.home;
-    for (const list of [h.suggested, h.rediscover, h.favorites, h.resume]) {
+    for (const list of [h.fresh, h.suggested, h.rediscover, h.favorites]) {
       const m = list.find((x) => x.id === id);
       if (m) return m;
     }
@@ -2638,7 +2778,8 @@ export class OppaiLibrary extends LitElement {
           ${isHome ? this.renderHome() : nothing}
           ${isSettings
             ? this.ready("settings")
-              ? html`<oppai-settings .user=${this.user} .startTab=${this.settingsTab}
+              ? html`<oppai-settings .user=${this.user} .startTab=${this.settingsTab} .startPart=${this.settingsPart}
+                  @open-libby-settings=${this.openLibbySettings}
                   @open-studio=${() => this.selectSection("studio")}></oppai-settings>`
               : this.renderViewLoading()
             : nothing}
@@ -2674,7 +2815,7 @@ export class OppaiLibrary extends LitElement {
             : nothing}
           ${chatMounted
             ? this.ready("chat")
-              ? html`<oppai-chat .user=${this.user} style=${isViewer ? "display:none" : ""}
+              ? html`<oppai-chat .user=${this.user} .startInSettings=${this.chatSettings} style=${isViewer ? "display:none" : ""}
                   @open-section=${(e: CustomEvent<{ section: "studio" | "settings" }>) => this.selectSection(e.detail.section)} @open-studio=${() => this.selectSection("studio")}></oppai-chat>`
               : this.renderViewLoading()
             : nothing}
@@ -3121,11 +3262,14 @@ export class OppaiLibrary extends LitElement {
   /**
    * Home: everything, on one wall.
    *
-   * It opens on what you were in the middle of and what she suggests, hung large, and
-   * then it is the whole library in the order chosen, with a row of something else
-   * between the pictures now and then: what else you were part-way through, her picks,
-   * your favourites, the ones worth another look, the moments you marked. Each is drawn
-   * only when it has something in it.
+   * It opens on something to watch, picked for you (renderFresh), and then it is the whole
+   * library in the order chosen, with a row of something else between the pictures now and
+   * then: her picks, your favourites, the ones worth another look, the moments you marked.
+   * Each is drawn only when it has something in it.
+   *
+   * It used to open on what you had been in the middle of, which was mostly a list of what
+   * you had just finished with. Where you were in a video is still kept, and is where it
+   * opens; it is only no longer what the library greets you with.
    *
    * Asking for an order or a filter is asking a question, so then it is the answer and
    * nothing hung between it.
@@ -3149,72 +3293,61 @@ export class OppaiLibrary extends LitElement {
 
     const plain = this.sort === "newest" && this.startAt === 0
       && activeFilterCount(this.refine, filterScope(this.section, this.search)) === 0;
-    if (!plain) return html`${this.renderWallNote()}${this.renderWall(this.items)}${this.renderMore()}`;
+    if (!plain) return html`${this.renderWallNote()}${this.hang(() => this.renderWall(this.items))}${this.renderMore()}`;
 
-    // Two "carry on" lists, and they answer different questions. The server's knows
-    // where you were in something and is the same on every device; recents.ts knows
-    // what this device opened, however briefly. The server's leads, and what it does
-    // not cover is filled in from the device's own memory.
-    const carrying = this.home.resume.length ? this.home.resume : recentlyOpened(this.items, this.recents).slice(0, 12);
-    const suggested = this.home.suggested;
-    const feature = carrying.length ? this.renderFeature(carrying, suggested) : nothing;
-    const strips = [
-      this.renderMade(),
-      this.renderStrip("Keep going", carrying.slice(2)),
-      this.renderSites(),
-      this.renderStrip(this.libbyShown ? "Libby suggests" : "You might like", suggested,
-        { sub: suggestionLine(this.home.because, this.safe) }),
-      this.renderStrip("Favourites", this.home.favorites, { all: () => this.go("favorites") }),
-      this.renderStrip("Rediscover", this.home.rediscover, { sub: "Loved a while ago, not opened since" }),
-      this.renderMoments(this.home.moments),
-    ].filter((s) => s !== nothing);
-    return html`${feature}${this.renderWall(this.items, strips)}${this.renderMore()}`;
+    return html`${this.renderFresh()}${this.hang(() => {
+      const home = this.home!;
+      const strips = [
+        this.renderMade(),
+        this.renderStrip(this.libbyShown ? "Libby suggests" : "You might like", home.suggested,
+          { sub: suggestionLine(home.because, this.safe) }),
+        this.renderSites(),
+        this.renderStrip("Favourites", home.favorites, { all: () => this.go("favorites") }),
+        this.renderStrip("Rediscover", home.rediscover, { sub: "Loved a while ago, not opened since" }),
+        this.renderMoments(home.moments),
+      ].filter((s) => s !== nothing);
+      return this.renderWall(this.items, strips);
+    })}${this.renderMore()}`;
   }
 
-  /** The top of the wall: the thing to carry on with, the one before it, and her. */
-  private renderFeature(carrying: Media[], suggested: Media[]) {
-    const [hero, next] = carrying;
+  /**
+   * Draws a wall, or leaves the one that is up alone when nothing it is made of changed.
+   *
+   * The shell renders for a great many things a wall has no part in: a letter typed in the
+   * search box, a download's progress, the month the rail is on, a menu opening. Each used
+   * to lay the whole wall out again and walk every tile on it, which on a wall that had
+   * been scrolled a while was several frames of nothing moving. Whatever a tile or a strip
+   * reads has to be in this list, or it will show its old self until something else is.
+   */
+  private hang(draw: () => unknown) {
+    return guard([
+      this.section, this.items, this.total, this.startAt, this.wallWidth, this.density, this.shapesRead, this.favorites,
+      this.selectMode, this.selected, this.safe, this.flip, this.home, this.libbyShown,
+    ], draw);
+  }
+
+  /** The top of Home: videos to put on, each with why it is there. */
+  private renderFresh() {
+    const { fresh, picks } = this.home!;
+    if (!fresh.length) return nothing;
+    // Larger than a row of the wall, and never so tall that nothing else is on the screen.
+    // On a phone it is one video and the edge of the next, which is how it is seen to scroll.
     const phone = this.wallWidth < 700;
-    // Pictures are hung at their own shapes. Her tile has none of its own, so where there
-    // is one it takes whatever width they leave, down to what its words need.
-    type Hung = { ratio: number; draw: (style: string) => unknown };
-    const first: Hung = { ratio: this.shape(hero), draw: (style) => this.renderTile(hero, { style, list: carrying, carry: true }) };
-    const second: Hung[] = next
-      ? [{ ratio: this.shape(next), draw: (style) => this.renderTile(next, { style, list: carrying }) }] : [];
-    const ask: Hung[] = suggested.length ? [{ ratio: 0, draw: (style) => this.renderAsk(suggested, style) }] : [];
-    // On a phone a wide picture has the first row to itself. An upright one there would be
-    // the whole screen, so it shares it.
-    const rows = !phone ? [[first, ...second, ...ask]]
-      : first.ratio >= 1.2 ? [[first], [...second, ...ask]]
-      : second.length ? [[first, ...second], ask] : [[first, ...ask]];
-    // Never taller than reads as a row: with nothing beside it, one video would be the
-    // whole screen.
-    const cap = phone ? 420 : Math.min(460, window.innerHeight * 0.52);
-    const askMin = phone ? 150 : 270;
-    return html`<div class="feature">${rows.filter((r) => r.length).map((row) => {
-      const sum = row.reduce((n, tile) => n + tile.ratio, 0);
-      const asks = row.some((tile) => !tile.ratio);
-      const room = this.wallWidth - WALL_GAP * (row.length - 1) - (asks ? askMin : 0);
-      const height = sum ? Math.min(cap, room / sum) : 118;
-      return html`<div class="feature-row" style=${`height:${height.toFixed(1)}px`}>
-        ${row.map((tile) => tile.draw(!tile.ratio ? "flex:1 1 0;"
-          : asks ? `flex:0 0 ${(tile.ratio * height).toFixed(1)}px;` : `flex:${(tile.ratio * 10).toFixed(2)} 1 0;`))}
-      </div>`;
-    })}</div>`;
-  }
-
-  /** Her tile: how many she has found, why, and the way in. */
-  private renderAsk(suggested: Media[], style: string) {
-    const n = suggested.length;
-    const why = suggestionLine(this.home?.because ?? [], this.safe);
-    const line = this.libbyShown
-      ? `I found ${n === 1 ? "one" : n} you haven’t opened yet.`
-      : `${n === 1 ? "One" : n} you haven’t opened yet.`;
-    return html`<button class="ask" style=${style} @click=${() => this.openItem(suggested[0].id, suggested)}>
-      <span class="ask-line">${line}<span class="ask-why">${why}</span></span>
-      <span class="ask-go">Show me</span>
-      ${this.libbyShown ? html`<img src=${DEFAULT_LIBBY_PFP} alt="" />` : nothing}
-    </button>`;
+    const height = Math.round(phone ? Math.min(230, this.wallWidth * 0.5)
+      : Math.min(rowTarget(this.density, this.wallWidth) * 1.35, 380, window.innerHeight * 0.4));
+    return html`<section class="strip fresh" aria-label="Fresh finds">
+      <div class="strip-head">
+        <h2 class="strip-title">Fresh finds</h2>
+        <button class="see-all" ?disabled=${this.freshBusy} @click=${() => void this.showOthers()}>
+          <span aria-hidden="true" class="material-symbols-rounded" style="font-size:18px;">casino</span>&nbsp;Show me others</button>
+      </div>
+      <div class="strip-row" style=${`height:${height}px`}>
+        ${fresh.map((m) => this.renderTile(m, {
+          // Never narrower than its name and why it is there, which a tall video's shape was.
+          style: `width:${Math.round(Math.min(Math.max(height * this.shape(m), height * 0.82), this.wallWidth * 0.9))}px;`, list: fresh, find: picks.get(m.id) ?? { id: m.id, why: "unseen" },
+        }))}
+      </div>
+    </section>`;
   }
 
   /**
@@ -3306,7 +3439,7 @@ export class OppaiLibrary extends LitElement {
    * leave a hole in the wall, and the last row is not complete until the library is.
    */
   private renderWall(items: Media[], strips: unknown[] = []) {
-    const rows = layoutWall(items.map(this.shape), this.wallWidth, rowTarget(this.density, this.wallWidth));
+    const rows = this.rowsOf(items);
     const waiting = [...strips];
     const out: unknown[] = [];
     let run: WallRow[] = [];
@@ -3369,8 +3502,8 @@ export class OppaiLibrary extends LitElement {
    */
   private tileSource(m: Media, across: number): string {
     if (this.flip?.id === m.id) return api.pageURL(m.id, this.flip.page);
-    const large = across * window.devicePixelRatio > 800 && m.kind === "image" && m.size < 12 << 20;
-    return large ? api.streamURL(m.id) : api.thumbURL(m.id);
+    const large = across * window.devicePixelRatio > 800 && m.kind === "image" && m.size < 5 << 20;
+    return large ? api.streamURL(m.id) : coverURL(m);
   }
 
   /** Above a wall that is an answer rather than a place: what was asked, how many there
@@ -3429,14 +3562,6 @@ export class OppaiLibrary extends LitElement {
    */
   private renderGrid(isGrid: boolean, isFavorites: boolean, isSearch: boolean) {
     const kind = isGrid ? (this.section as Kind) : null;
-    const activeChip = kind ? (this.filters[kind] ?? "All") : "All";
-    const chips = kind
-      ? ["All", ...this.chipTags.map((t) => t.name)].map((label) => ({
-          label,
-          active: activeChip === label,
-        }))
-      : [];
-
     const faces = kind === "game" ? this.renderGameFaces() : nothing;
     if (kind === "game" && this.gameFace !== "library") {
       return html`
@@ -3449,15 +3574,9 @@ export class OppaiLibrary extends LitElement {
       `;
     }
 
-    const tags = chips.length > 1
-      ? html`<div class="chips" role="group" aria-label="Filter by tag">
-          ${chips.map((c) => html`<button class="chip" aria-pressed=${c.active ? "true" : "false"}
-            @click=${() => this.setFilter(this.section, c.label)}>${c.label}</button>`)}
-        </div>`
-      : nothing;
     return html`
       ${kind === "game" ? html`<div class="wall-bar">${faces}</div>` : nothing}
-      ${tags === nothing ? nothing : html`<div class="wall-bar">${tags}</div>`}
+      ${kind ? this.renderTagBar(kind) : nothing}
       ${this.renderWallNote()}
       ${this.items.length === 0
         ? this.loading
@@ -3469,9 +3588,68 @@ export class OppaiLibrary extends LitElement {
                 ? "No favourites yet. Tap the heart on any item."
                 : isSearch ? "Nothing matches that search." : "Nothing here yet."}
             </div>`
-        : html`<div aria-busy=${this.loading ? "true" : "false"}>${this.renderWall(this.items)}</div>${this.renderMore()}`}
+        : html`<div aria-busy=${this.loading ? "true" : "false"}>${this.hang(() => this.renderWall(this.items))}</div>${this.renderMore()}`}
     `;
   }
+
+  /** The tags over a kind's wall: a menu that searches them all, and the most used. */
+  private renderTagBar(kind: Kind) {
+    const picked = this.filters[kind] ?? [];
+    if (!this.chipTags.length && !picked.length) return nothing;
+    const flip = (name: string) => this.setTags(kind, toggleTag(picked, name));
+    return html`<div class="wall-bar tags">
+      <div class="tag-wrap" @keydown=${this.onTagKey}>
+        <button class="chip tag-open" aria-haspopup="dialog" aria-expanded=${this.tagMenu ? "true" : "false"} @click=${this.toggleTagMenu}>
+          <span aria-hidden="true" class="material-symbols-rounded">sell</span>All tags
+          <span aria-hidden="true" class="material-symbols-rounded">expand_more</span></button>
+        ${this.tagMenu ? this.renderTagMenu(picked, flip) : nothing}
+      </div>
+      <div class="chips" role="group" aria-label="Filter by tag">
+        ${chipRow(this.chipTags, picked).map((c) => html`<button class="chip" aria-pressed=${c.on ? "true" : "false"}
+          @click=${() => flip(c.name)}>${tagLabel(c.name)}${c.on
+            ? html`<span aria-hidden="true" class="material-symbols-rounded">close</span>` : nothing}</button>`)}
+      </div>
+    </div>`;
+  }
+
+  private renderTagMenu(picked: readonly string[], flip: (name: string) => void) {
+    const { words, items } = this.tagMenu!;
+    return html`<div class="tag-menu" role="dialog" aria-label="Find a tag">
+      <label class="tag-field">
+        <span aria-hidden="true" class="material-symbols-rounded">search</span>
+        <input type="text" placeholder="Search tags" aria-label="Search tags" autocomplete="off" spellcheck="false"
+          @input=${(e: Event) => this.searchTags((e.target as HTMLInputElement).value)} />
+      </label>
+      <div class="tag-list" role="group" aria-label="Tags">
+        ${items === null ? html`<div class="tag-none">Loading…</div>`
+          : items.length === 0 ? html`<div class="tag-none">${words ? `No tag has “${words}” in it.` : "Nothing here is tagged yet."}</div>`
+          : items.map((t) => {
+              const on = picked.includes(t.name);
+              return html`<button role="menuitemcheckbox" aria-checked=${on ? "true" : "false"} @click=${() => flip(t.name)}>
+                <span aria-hidden="true" class="material-symbols-rounded">${on ? "check_box" : "check_box_outline_blank"}</span>
+                <span class="name">${tagLabel(t.name)}</span><span class="n">${t.count.toLocaleString()}</span></button>`;
+            })}
+      </div>
+      ${picked.length ? html`<div class="ffoot"><span>${picked.length} picked</span>
+        <button class="flink" @click=${() => this.setTags(this.section, [])}>Clear</button></div>` : nothing}
+    </div>`;
+  }
+
+  /** The arrows walk the list from the box, and Escape shuts it and goes back to the button. */
+  private onTagKey = (e: KeyboardEvent) => {
+    if (!this.tagMenu) return;
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      this.tagMenu = null;
+      (this.renderRoot.querySelector(".tag-open") as HTMLElement | null)?.focus();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const stops = [...this.renderRoot.querySelectorAll<HTMLElement>(".tag-field input, .tag-list button")];
+    const at = stops.indexOf((this.renderRoot as ShadowRoot).activeElement as HTMLElement);
+    stops[Math.min(stops.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
+  };
 
   /** The Games section's face strip. Picking a catalogue starts its chunk loading;
    *  the element is written out once the chunk is in (see ready). */
@@ -3558,7 +3736,7 @@ export class OppaiLibrary extends LitElement {
                   ? "Loading…"
                   : "Nothing on this collection yet — add items from a tile's menu."}
               </div>`
-            : html`<div class="collection-wall">${this.renderWall(this.items)}</div>`}
+            : html`<div class="collection-wall">${this.hang(() => this.renderWall(this.items))}</div>`}
         </div>
       `;
     }
@@ -3644,7 +3822,7 @@ export class OppaiLibrary extends LitElement {
    * the viewer pages through from it. The title is there on hover and focus, and always
    * on a game or a tile with no picture: those are found by name.
    */
-  private renderTile(m: Media, opts: { style: string; list: Media[]; role?: "listitem"; carry?: boolean; across?: number }) {
+  private renderTile(m: Media, opts: { style: string; list: Media[]; role?: "listitem"; find?: FreshPick; across?: number }) {
     const meta = KIND_META[m.kind];
     const fav = this.favorites.has(m.id);
     const stat = statFor(m);
@@ -3655,16 +3833,16 @@ export class OppaiLibrary extends LitElement {
     // library. Time and page counts are what a badge is for, and a GIF says it is one.
     const flipping = this.flip?.id === m.id ? this.flip.page : 0;
     const badge = m.kind === "image" ? "" : m.kind === "gif" ? "GIF" : flipping ? `${flipping} / ${m.pageCount}` : stat;
-    const cls = `tile ${opts.carry ? "carry" : ""} ${this.selectMode ? "selecting" : ""} ${isSel ? "selected" : ""} ${veiled ? "veiled" : ""} ${
-      opts.carry || flipping || boxed(m, this.seenShapes.get(m.id)) ? "whole" : ""} ${
-      !opts.carry && (m.kind === "game" || !pictured) ? "named" : ""}`;
+    const cls = `tile ${this.selectMode ? "selecting" : ""} ${isSel ? "selected" : ""} ${veiled ? "veiled" : ""} ${
+      flipping || boxed(m, this.seenShapes.get(m.id)) ? "whole" : ""} ${
+      !opts.find && (m.kind === "game" || !pictured) ? "named" : ""}`;
     return html`
       <div
         class=${cls}
         data-id=${m.id}
         role=${opts.role ?? "button"}
         tabindex="0"
-        aria-label=${`${opts.carry ? "Carry on with " : ""}${m.title}${stat ? `, ${stat}` : ""}, ${meta.typeLabel}`}
+        aria-label=${`${m.title}${opts.find ? `. ${freshLine(opts.find, this.safe)}` : ""}${stat ? `, ${stat}` : ""}, ${meta.typeLabel}`}
         aria-pressed=${this.selectMode ? (isSel ? "true" : "false") : nothing}
         @click=${(e: MouseEvent) => this.clickTile(e, m.id, opts.list)}
         @keydown=${(e: KeyboardEvent) => {
@@ -3681,7 +3859,7 @@ export class OppaiLibrary extends LitElement {
       >
         <div class="tile-media" style="background:${swatchFor(m)};">
           ${pictured
-            ? html`<img loading="lazy" src=${this.tileSource(m, opts.across ?? 0)} alt=""
+            ? html`<img loading="lazy" decoding="async" src=${this.tileSource(m, opts.across ?? 0)} alt=""
                 @load=${(e: Event) => this.noteShape(m, e.currentTarget as HTMLImageElement)}
                 @error=${(e: Event) => {
                   // A photo in a format this browser cannot draw still has its thumbnail.
@@ -3708,13 +3886,13 @@ export class OppaiLibrary extends LitElement {
                 @click=${(e: Event) => this.toggleFavorite(m.id, e)}
               >
                 <span
-                  aria-hidden="true" class="material-symbols-rounded fill-icon"
+                  aria-hidden="true" class="material-symbols-rounded ${fav ? "fill-icon" : ""}"
                   style="font-size:18px; color:${fav ? "#FF9DAE" : "var(--oppai-on-pic)"};"
                   >${fav ? "favorite" : "favorite_border"}</span
                 >
               </button>`}
-          ${opts.carry
-            ? this.renderCarry(m)
+          ${opts.find
+            ? this.renderFind(m, opts.find)
             : html`<span class="tile-name ${badge ? "badged" : ""}" aria-hidden="true">${m.title}</span>
               ${badge ? html`<span class="tile-stat">${badge}</span>` : nothing}`}
         </div>
@@ -3722,19 +3900,14 @@ export class OppaiLibrary extends LitElement {
     `;
   }
 
-  /** What the first tile says over its picture: what it is, and where you were in it. */
-  private renderCarry(m: Media) {
-    const at = this.home?.progress.find((p) => p.mediaId === m.id);
-    const plays = m.kind === "video" || m.kind === "gif";
-    const where = !at || at.position <= 0 ? "Open it again"
-      : m.kind === "comic" ? `Carry on from page ${Math.max(1, Math.round(at.position))}`
-      : `Carry on from ${formatMoment(at.position)}`;
-    const share = at && at.duration > 0 ? Math.min(100, (at.position / at.duration) * 100) : 0;
-    return html`<span class="carry-over" aria-hidden="true">
-        <span class="carry-play"><span class="material-symbols-rounded fill-icon">${plays ? "play_arrow" : "open_in_full"}</span></span>
-        <span class="carry-text"><span class="carry-title">${m.title}</span><span class="carry-sub">${where}</span></span>
-      </span>
-      ${share ? html`<span class="carry-bar" style=${`width:${share.toFixed(1)}%`}></span>` : nothing}`;
+  /** What a Fresh find says over its picture: what it is, why it is there and how long. */
+  private renderFind(m: Media, pick: FreshPick) {
+    const long = statFor(m);
+    return html`<span class="find-over" aria-hidden="true">
+      <span class="find-play"><span class="material-symbols-rounded fill-icon">play_arrow</span></span>
+      <span class="find-text"><span class="find-title">${m.title}</span><span class="find-why">${freshLine(pick, this.safe)}</span></span>
+      ${long ? html`<span class="find-long">${long}</span>` : nothing}
+    </span>`;
   }
 
   private renderUpload() {

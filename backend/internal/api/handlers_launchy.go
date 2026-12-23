@@ -230,13 +230,15 @@ func (s *Server) handleLaunchyCreateGame(w http.ResponseWriter, r *http.Request)
 	}
 
 	var cover io.Reader
+	hasArt := false
 	if file, _, err := r.FormFile("cover"); err == nil {
 		defer file.Close()
-		cover = file
+		cover, hasArt = file, true
 	} else {
 		// No artwork in the launcher either. A game needs a blob, and two placeholders
 		// must not collide on the store's hash — so the placeholder carries the
-		// entry's id in its pixels.
+		// entry's id in its pixels. It is only ever that: it is not given to the game
+		// as its picture, so the apps can see there is none and draw their own tile.
 		cover = bytes.NewReader(placeholderCover(meta.LaunchyID))
 	}
 	put, err := s.store.Put(cover)
@@ -264,10 +266,11 @@ func (s *Server) handleLaunchyCreateGame(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusInternalServerError, "db error")
 		return
 	}
-	if !existed {
+	if !existed && hasArt {
 		if err := s.db.SetThumbPath(r.Context(), id, put.RelPath); err != nil {
 			s.log.Warn("launchy game cover thumb", "media", id, "err", err)
 		}
+		s.settleGameCover(r.Context(), id, put.RelPath, put.Size)
 	}
 	s.applyLaunchyMeta(r.Context(), id, meta)
 	full, _ := s.db.GetMedia(r.Context(), id)
@@ -412,7 +415,7 @@ func (s *Server) handleLaunchyUnpairGame(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// placeholderCover draws a cover for a game that has no art: a flat tile in a
+// placeholderCover draws the file a game that has no art is stored as: a flat tile in a
 // colour picked from the entry's id, with the id's hash written along the bottom
 // row as pixels so no two placeholders ever share a blob.
 func placeholderCover(launchyID string) []byte {

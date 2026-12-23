@@ -626,6 +626,7 @@ func (s *Server) importGame(r *http.Request, result *models.ScrapeResult) (int64
 		if err := s.db.SetThumbPath(r.Context(), id, put.RelPath); err != nil {
 			s.log.Warn("game cover thumb", "media", id, "err", err)
 		}
+		s.settleGameCover(r.Context(), id, put.RelPath, put.Size)
 	}
 	s.applyScrapeTags(r, id, result)
 	return id, nil

@@ -420,9 +420,9 @@ class Repository(private val appContext: Context, val prefs: Prefs) {
     // ── upload helper ────────────────────────────────────────────────────
 
     /** Builds a multipart part from a local file for [ApiService.upload]. */
-    fun filePart(file: File, mime: String?): MultipartBody.Part {
+    fun filePart(file: File, mime: String?, field: String = "file"): MultipartBody.Part {
         val body = file.asRequestBody(mime?.toMediaTypeOrNull())
-        return MultipartBody.Part.createFormData("file", file.name, body)
+        return MultipartBody.Part.createFormData(field, file.name, body)
     }
 
     fun titlePart(title: String?): okhttp3.RequestBody? =

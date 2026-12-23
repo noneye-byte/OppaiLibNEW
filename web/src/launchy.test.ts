@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { awaitOutcome, downloadActive, launchyCan, launchyLink, launchyRunning, sinceLabel } = await import("./launchy.ts");
+const { awaitOutcome, downloadActive, launchyCan, launchyGameLink, launchyLink, launchyRunning, sinceLabel } = await import("./launchy.ts");
 
 test("a link names the server and the code, and survives the trip through a URL", () => {
   const link = launchyLink("http://tower:8080/", "abc-DEF_123");
@@ -11,6 +11,13 @@ test("a link names the server and the code, and survives the trip through a URL"
   assert.equal(back.host, "link");
   assert.equal(back.searchParams.get("server"), "http://tower:8080");
   assert.equal(back.searchParams.get("code"), "abc-DEF_123");
+});
+
+test("a game's link says which game it is by the library's own id", () => {
+  const back = new URL(launchyGameLink(42));
+  assert.equal(back.protocol, "launchy:");
+  assert.equal(back.host, "game");
+  assert.equal(back.searchParams.get("oppai"), "42");
 });
 
 test("an old launcher that reports nothing can be asked for nothing but a launch", () => {

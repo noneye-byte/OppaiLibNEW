@@ -38,8 +38,13 @@ data class MediaProgress(
     val updatedAt: Long = 0,
 )
 
+/** Why a video is in Fresh finds: "taste" (and the [tag] that says so), "new", "unseen" or
+ *  "again". */
 @Serializable
-data class ResumeShelf(val items: List<Media> = emptyList(), val progress: List<MediaProgress> = emptyList())
+data class FreshPick(val id: Long, val why: String = "", val tag: String = "")
+
+@Serializable
+data class FreshFinds(val items: List<Media> = emptyList(), val picks: List<FreshPick> = emptyList())
 
 @Serializable
 data class ProgressRequest(val position: Double)

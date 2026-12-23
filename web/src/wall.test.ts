@@ -119,6 +119,14 @@ const months = [
   { month: "2025-06", count: 7 }, { month: "2025-01", count: 1 }, { month: "2024-03", count: 2 },
 ];
 
+test("a tile that may not lead is never the tall one, and nothing is left out for it", () => {
+  const ratios = shuffled(3);
+  for (const row of layoutWall(ratios, 1370, 244, WALL_GAP, () => false)) assert.equal(row.block, undefined);
+  const led = layoutWall(ratios, 1370, 244, WALL_GAP, (i) => i % 2 === 1);
+  for (const row of led) if (row.block) assert.equal(row.start % 2, 1);
+  assert.deepEqual(led.flatMap((r) => Array.from({ length: r.end - r.start }, (_, n) => r.start + n)), ratios.map((_, i) => i));
+});
+
 test("the rail names recent months and gives older ones by the year", () => {
   assert.deepEqual(railStops(months, "newest", 2), [
     { label: "Dec", key: "2026-12", offset: 0 },

@@ -3,7 +3,7 @@ import { LitElement, html, css, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { api, mascotSay, type APKInfo, type ClipLora, type ClipModels, type ComfyFolderKind, type ComfyModels, type ComfyPlaces, type Diagnostics, type GenCheck, type ImageGenStatus, type LibbyReferenceSlot, type Passkey, type PasskeyList, type Settings, type ReadOnlyInfo, type Stats, type StorageReport, type Timing, type User } from "../api.js";
 import { passkeyErrorMessage, registerPasskey } from "../passkeys.js";
-import { withViewTransition } from "../motion.js";
+import { fadeIn } from "../motion.js";
 import { isSpeedFile, loraStage, loraTwin, SPEED_SETTINGS, speedAtFullCFG, suggestClipModels } from "../clip-models.js";
 import { profileUpdates, resetUIMetrics, uiMetricsSnapshot, type UIMetricsSnapshot } from "../ui-metrics.js";
 import {
@@ -32,50 +32,18 @@ import {
   YOU_SEEDS, YOU_STYLES, hexFromCss, readYouPref, storedYou, youCss, youIsStale, youPreview, type YouPref, type YouStyle,
 } from "../material-you.js";
 import { pickedHere, YOU_CHANGED } from "../shared-colour.js";
+import {
+  asksForLibby, pagesFor, searchPages, searchSettings, settingPlace, type SettingEntry, type SettingsPage, type SettingsPart, type SettingsTab,
+} from "../settings-index.js";
+import { settingsStyles } from "./settings-styles.js";
 
+export type { SettingsPart, SettingsTab } from "../settings-index.js";
 
 /** Libby's sections, drawn by the chat's settings panel through `only`. */
 export type LibbySection = "libby-general" | "libby-model" | "libby-voice" | "libby-pictures";
 
-export type SettingsTab =
-  | "appearance" | "account" | "library" | "scraping" | "ai" | "imagegen" | "android" | "launchy" | "mcp"
-  | "storage" | "privacy" | "diagnostics" | "about";
-
-/**
- * The settings categories, as a Discord-style rail: grouped, one panel at a time.
- * `server` marks the panels an admin writes back to the server, which are the only
- * ones that can be read-only.
- *
- * Grouped by what a setting is about rather than by where it is stored. Everything
- * but "You" used to sit under one "Server" heading, and the image generator, the A1111
- * models folder and the Civitai key lived in Scraping — so every hint that pointed at
- * "Settings → Image generation" pointed at a panel that did not exist. Libby's own
- * settings are in her chat, not here.
- */
-const SETTINGS_TABS: { id: SettingsTab; label: string; icon: string; group: string; server?: boolean; adminOnly?: boolean }[] = [
-  { id: "appearance", label: "Appearance", icon: "palette", group: "You" },
-  { id: "account", label: "Account", icon: "account_circle", group: "You" },
-  { id: "library", label: "Library", icon: "inventory_2", group: "Library" },
-  { id: "scraping", label: "Import & scraping", icon: "travel_explore", group: "Library", server: true },
-  { id: "ai", label: "Tagging & descriptions", icon: "smart_toy", group: "AI", server: true },
-  { id: "imagegen", label: "Image generation", icon: "auto_awesome", group: "AI", server: true },
-  { id: "android", label: "Android app", icon: "android", group: "Apps" },
-  // Not a server setting: linking is per user (the key is yours), and the panel is
-  // mostly the PC's live state, which everyone signed in may look at and act on.
-  { id: "launchy", label: "Launchy", icon: "sports_esports", group: "Apps" },
-  // Per user, like Launchy: a key is yours, and opens the library's MCP tools only.
-  { id: "mcp", label: "MCP clients", icon: "key", group: "Apps" },
-  // Not admin-only: "why did my upload fail" is a question the person uploading
-  // needs answered, and the paths here are already in the read-only server info.
-  { id: "storage", label: "Storage", icon: "hard_drive", group: "Server" },
-  // Admin-only and server-side because incognito is not a preference: it changes
-  // what this host answers to everyone, including people who never sign in.
-  { id: "privacy", label: "Privacy", icon: "visibility_off", group: "Server", server: true, adminOnly: true },
-  // Admin-only, and hidden rather than disabled for everyone else: the snapshot
-  // names every route and every third-party host this install talks to.
-  { id: "diagnostics", label: "Diagnostics", icon: "speed", group: "Server", adminOnly: true },
-  { id: "about", label: "About", icon: "info", group: "Server" },
-];
+/** How long "Saved" stays up once there is nothing left to save. */
+const SAVED_FOR_MS = 3500;
 
 // The Settings screen. Server-side settings (AI tagging, scraping) are loaded
 // from and saved back to /api/settings and only an admin may write them —
@@ -92,7 +60,20 @@ export class OppaiSettings extends LitElement {
    *  studio's "Open Settings" means Image generation, not Appearance. */
   @property({ attribute: false }) startTab: SettingsTab | "" = "";
 
+  /** And the part of it, for a panel that has parts. */
+  @property({ attribute: false }) startPart: SettingsPart | "" = "";
+
   @state() private tab: SettingsTab = "appearance";
+  /** The part each page with parts is on, so coming back to one finds it as it was. */
+  @state() private parts: Partial<Record<SettingsTab, SettingsPart>> = {};
+  /** What is typed in the search box over the pages. */
+  @state() private query = "";
+  /** On a phone the pages are a list and one of them is a screen of its own; whether it is
+   *  the page that is up. A wide screen shows both and has no use for it. */
+  @state() private inPage = false;
+  /** What the server last said, for taking back edits that were not saved. */
+  private stored: Settings | null = null;
+  private savedTimer = 0;
   @state() private settings: Settings | null = null;
   @state() private info: ReadOnlyInfo | null = null;
   @state() private stats: Stats | null = null;
@@ -173,180 +154,133 @@ export class OppaiSettings extends LitElement {
   static styles = [
     iconStyles,
     motionStyles,
+    settingsStyles,
     css`
-      :host {
-        display: block;
-      }
-
-      /* Discord's settings shape: a grouped category rail on the left, one panel on
-         the right. Sections inside a panel are flat and separated by rules rather
-         than floated as cards — with only one panel visible, card edges are noise. */
+      /* Pages down the left and one of them on the right, the pair of them in the middle
+         of the screen: at the full width of a desktop a setting's name and its control
+         were a foot apart. */
       .shell {
         display: grid;
-        grid-template-columns: 252px minmax(0, 1fr);
-        gap: 8px;
+        grid-template-columns: 248px minmax(0, 860px);
+        justify-content: center;
+        gap: 36px;
         align-items: start;
       }
       .cat-rail {
         position: sticky;
         top: 0;
+        max-height: calc(100vh - 78px);
+        overflow-y: auto;
+        /* It scrolls on a short screen, and says so by fading out at the foot. */
+        mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
+        scrollbar-width: none;
         display: flex;
         flex-direction: column;
         gap: 2px;
-        padding: 4px 8px 24px;
+        padding: 4px 4px 26px;
+      }
+      .cat-rail::-webkit-scrollbar { display: none; }
+      .find {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        margin: 0 0 4px;
+        padding-bottom: 4px;
+        background: var(--oppai-bg);
+      }
+      .find input { padding-left: 42px; padding-right: 42px; }
+      .find > .material-symbols-rounded { position: absolute; left: 13px; top: 12px; font-size: 20px; color: var(--oppai-text-muted); pointer-events: none; }
+      .find button {
+        position: absolute; right: 2px; top: 2px; width: 40px; height: 40px; border: 0; border-radius: 10px;
+        display: grid; place-items: center; background: none; color: var(--oppai-text-muted); cursor: pointer;
       }
       .cat-head {
-        padding: 14px 10px 4px;
-        font-size: 14px;
+        padding: 11px 12px 3px;
+        font-size: 13px;
         font-weight: 600;
         color: var(--oppai-text-muted);
       }
       .cat-row {
+        box-sizing: border-box;
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 8px 10px;
+        gap: 12px;
+        width: 100%;
+        min-height: 38px;
+        padding: 5px 12px;
         border: 0;
-        border-radius: 10px;
+        border-radius: 12px;
         background: transparent;
-        color: var(--oppai-text-dim);
+        color: var(--oppai-text);
         font: inherit;
         font-size: 16px;
         font-weight: 500;
         text-align: left;
         cursor: pointer;
-        transition: background 0.12s ease, color 0.12s ease;
       }
-      .cat-row .material-symbols-rounded {
-        font-size: 21px;
+      .cat-row > .material-symbols-rounded { flex-shrink: 0; font-size: 21px; }
+      .cat-label { flex: 1; min-width: 0; }
+      .cat-about { display: none; }
+      .cat-row.hit .cat-about { display: block; font-size: 13px; font-weight: 400; color: var(--oppai-text-muted); }
+      .cat-row .go { display: none; }
+      .cat-row:hover { background: var(--oppai-nav-hover); }
+      .cat-row.on { background: var(--oppai-primary); color: var(--oppai-on-primary); font-weight: 600; }
+      .cat-row.danger { color: var(--oppai-error); }
+      .cat-none { padding: 14px 12px; font-size: 14px; color: var(--oppai-text-muted); }
+      .cat-sep { height: 1px; margin: 10px 12px; background: var(--oppai-border); flex-shrink: 0; }
+
+      .panel-col { min-width: 0; padding: 4px 0 24px; }
+      .panel-head { margin: 0 2px 18px; }
+      .panel-title { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; }
+      .panel-about { margin: 4px 0 0; max-width: 62ch; font-size: 15px; color: var(--oppai-text-muted); }
+      .panel-back { display: none; }
+      .parts { display: flex; gap: 6px; margin: 16px 0 0; }
+      .parts button {
+        min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--oppai-surface);
+        color: var(--oppai-text); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer;
       }
-      .cat-label {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+      .parts button.on { background: var(--oppai-primary); color: var(--oppai-on-primary); }
+
+      @media (max-width: 1240px) {
+        /* Narrow enough for the dock to reach under the pages. */
+        .shell { gap: 24px; }
+        .cat-rail { max-height: calc(100vh - 78px - var(--oppai-dock-clear)); }
       }
-      .cat-row:hover {
-        background: var(--oppai-nav-hover);
-        color: var(--oppai-text);
-      }
-      .cat-row.on {
-        background: var(--oppai-primary);
-        color: var(--oppai-on-primary);
-        font-weight: 600;
-      }
-      .cat-row.danger {
-        color: var(--oppai-fav);
-      }
-      .cat-sep {
-        height: 1px;
-        margin: 10px;
-        background: var(--oppai-border);
-      }
-      .panel-col {
-        min-width: 0;
-        max-width: 760px;
-        padding: 4px 8px 48px;
-      }
-      .panel-title {
-        margin: 0 0 18px;
-        font-size: 28px;
-        font-weight: 600;
-        letter-spacing: -0.02em;
-      }
-      .card {
-        background: transparent;
-        border: 0;
-        border-top: 1px solid var(--oppai-border);
-        border-radius: 0;
-        padding: 20px 0 4px;
-        margin-bottom: 12px;
-        animation: oppai-fade-in-up 0.28s var(--oppai-ease-emphasized) both;
-      }
-      /* The first section sits directly under the panel title, so its rule would be
-         a line under a heading that already reads as one. */
-      .card:first-of-type {
-        border-top: 0;
-        padding-top: 0;
-      }
-      .card h3 {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-size: 18px;
-        font-weight: 600;
-        letter-spacing: -0.01em;
-        color: var(--oppai-text);
-        margin: 0 0 4px;
-      }
-      .card h3 .material-symbols-rounded {
-        font-size: 20px;
-        color: var(--oppai-primary-bright);
-      }
+      /* The pages, then the page: a strip of thirteen names above the panel could only be
+         read by dragging it sideways, and showed three of them. */
       @media (max-width: 860px) {
-        /* The rail becomes a scrolling strip above the panel; a 252px column and a
-           readable panel do not both fit. */
-        .shell {
-          grid-template-columns: minmax(0, 1fr);
+        .shell { display: block; }
+        .shell.in-page .cat-rail, .shell:not(.in-page) .panel-col { display: none; }
+        .cat-rail { position: static; max-height: none; overflow: visible; padding: 4px 0 16px; mask-image: none; }
+        .cat-head { padding: 16px 4px 6px; font-size: 14px; }
+        .cat-row { min-height: 60px; gap: 14px; padding: 9px 14px; background: var(--oppai-surface); }
+        .cat-row:hover { background: var(--oppai-surface-2); }
+        .cat-row.on { background: var(--oppai-surface); color: var(--oppai-text); font-weight: 500; }
+        .cat-row .cat-about { display: block; margin-top: 1px; font-size: 13px; line-height: 1.35; color: var(--oppai-text-muted); }
+        .cat-row .go { display: block; color: var(--oppai-text-muted); }
+        .cat-sep { visibility: hidden; margin: 4px 0; }
+        .panel-back {
+          display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 0 2px -6px; padding: 0 12px 0 6px; border: 0;
+          border-radius: 12px; background: none; color: var(--oppai-text-dim); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
         }
-        .cat-rail {
-          position: static;
-          flex-direction: row;
-          overflow-x: auto;
-          gap: 4px;
-          padding: 4px 4px 12px;
-          border-bottom: 1px solid var(--oppai-border);
-        }
-        .cat-head,
-        .cat-sep {
-          display: none;
-        }
-        .cat-row {
-          flex: 0 0 auto;
-          padding: 9px 13px;
-        }
+        .panel-title { font-size: 28px; }
+        .parts { margin-inline: -14px; padding-inline: 14px; overflow-x: auto; scrollbar-width: none; }
+        .parts::-webkit-scrollbar { display: none; }
+        .parts button { flex: none; padding: 0 15px; }
       }
-      .card-sub {
-        font-size: 15px;
-        color: var(--oppai-text-muted);
-        margin: 0 0 18px;
+
+      /* In Libby's own settings the chat has drawn the page already, and its sections run
+         down it flat. */
+      .embedded .card { background: none; border-radius: 0; padding: 0; }
+      .embedded .card + .card { border-top: 1px solid var(--oppai-border); }
+
+      .who { display: flex; align-items: center; gap: 14px; padding: 16px 0; }
+      .who .face {
+        width: 52px; height: 52px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%;
+        background: var(--oppai-primary); color: var(--oppai-on-primary); font-size: 20px; font-weight: 700;
       }
-      .field {
-        display: flex;
-        align-items: center;
-        gap: 16px;
-        padding: 12px 0;
-        border-top: 1px solid var(--oppai-border);
-      }
-      .field:first-of-type {
-        border-top: none;
-      }
-      .field-text {
-        flex: 1;
-        min-width: 0;
-      }
-      @media (max-width: 600px) {
-        /* The words need a line's worth of room or the control goes under them. */
-        .field { flex-wrap: wrap; gap: 10px 16px; }
-        .field-text { flex: 1 1 200px; }
-      }
-      .field-label {
-        font-size: 16px;
-        font-weight: 500;
-      }
-      .field-help {
-        font-size: 14px;
-        color: var(--oppai-text-muted);
-        margin-top: 2px;
-      }
-      /* What the server found for a field, under its help: a fact, not advice, so it
-         reads in the body colour and only turns red or green when it is a verdict. */
-      .field-status {
-        margin-top: 6px;
-        color: var(--oppai-text);
-      }
-      .field-status.ok { color: var(--oppai-primary-bright); }
-      .field-status.bad { color: var(--oppai-error); }
+      .who .name { flex: 1; min-width: 0; font-size: 19px; font-weight: 650; overflow-wrap: anywhere; }
+      .who .name span { display: block; font-size: 14px; font-weight: 400; color: var(--oppai-text-muted); }
       .checks {
         list-style: none;
         margin: 10px 0 0;
@@ -361,19 +295,6 @@ export class OppaiSettings extends LitElement {
       .checks .ok .material-symbols-rounded { color: var(--oppai-primary-bright); }
       .checks .bad .material-symbols-rounded { color: var(--oppai-error); }
       .checks .skip .material-symbols-rounded { color: var(--oppai-text-muted); }
-      .field-control {
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-      /* Stacked variant for controls too wide to sit beside their label. */
-      .field.stack {
-        display: block;
-      }
-      .field.stack .field-control {
-        margin-top: 10px;
-      }
       /* Libby's voices: one row per voice, installed first. */
       .voice-list {
         list-style: none; margin: 0; padding: 0; width: 100%;
@@ -391,15 +312,13 @@ export class OppaiSettings extends LitElement {
       /* Video: one direction's Wan files, a label beside each picker. */
       .clip-grid {
         display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 8px 12px; align-items: center;
-        margin-top: 10px; font-size: 13px;
+        margin-top: 12px; font-size: 14px;
       }
       .clip-grid > span { color: var(--oppai-text-dim); }
-      .clip-grid > span small { display: block; font-size: 11px; color: var(--oppai-text-muted); }
+      .clip-grid > span small { display: block; font-size: 12px; color: var(--oppai-text-muted); }
       .clip-grid select {
-        min-width: 0; width: 100%; height: 40px; padding: 0 10px; border-radius: 12px; font: inherit; font-size: 13px;
-        background: var(--oppai-surface-2); border: 1px solid var(--oppai-border-strong); color: var(--oppai-text);
+        min-height: 42px; padding-block: 0; font-size: 14px;
       }
-      .clip-grid select:focus { outline: none; border-color: var(--oppai-primary); }
       .clip-loras { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
       .clip-lora { display: flex; gap: 6px; align-items: center; min-width: 0; }
       .clip-lora select { flex: 1; min-width: 0; }
@@ -412,36 +331,9 @@ export class OppaiSettings extends LitElement {
         .clip-lora { flex-wrap: wrap; }
         .clip-lora select:first-child { flex-basis: 100%; }
       }
-      .clip-paste { margin: 2px 0 14px; font-size: 12px; color: var(--oppai-text-muted); }
-      .clip-paste summary { cursor: pointer; padding: 4px 0; }
-
-      input[type="text"],
-      input[type="number"],
-      input[type="password"] {
-        background: var(--oppai-surface-2);
-        border: 1px solid var(--oppai-border-strong);
-        border-radius: 12px;
-        color: var(--oppai-text);
-        font: inherit;
-        font-size: 14px;
-        padding: 10px 12px;
-        outline: none;
-        width: 100%;
-        box-sizing: border-box;
-      }
-      input:focus {
-        border-color: var(--oppai-primary);
-      }
-      input[disabled] {
-        opacity: 0.55;
-      }
-      input[type="number"] {
-        width: 110px;
-      }
-      input[type="range"] {
-        width: 160px;
-        accent-color: var(--oppai-primary);
-      }
+      .clip-paste { margin: 2px 0 14px; font-size: 14px; color: var(--oppai-text-muted); }
+      .clip-paste summary { cursor: pointer; padding: 6px 0; }
+      .clip-paste textarea { font: 12px ui-monospace, monospace; }
 
       /* Switch */
       .switch {
@@ -455,6 +347,7 @@ export class OppaiSettings extends LitElement {
         transition: background 0.2s ease;
         flex-shrink: 0;
       }
+      .switch:not(.on) { box-shadow: inset 0 0 0 1.5px var(--oppai-border-strong); }
       .switch.on {
         background: var(--oppai-primary);
       }
@@ -479,7 +372,8 @@ export class OppaiSettings extends LitElement {
       }
 
       /* Material You swatches: Android's three-colour circles. */
-      .you { display: flex; flex-wrap: wrap; gap: 8px; max-width: 360px; justify-content: flex-end; }
+      .you { display: flex; flex-wrap: wrap; gap: 8px; max-width: min(360px, 100%); justify-content: flex-end; }
+      @media (max-width: 600px) { .you { justify-content: flex-start; } }
       .swatch {
         position: relative; width: 40px; height: 40px; border-radius: 50%; padding: 0; cursor: pointer;
         border: 2px solid transparent; background: none; display: grid; place-items: center;
@@ -493,17 +387,19 @@ export class OppaiSettings extends LitElement {
       }
       .swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
       .swatch.custom .dot { background: conic-gradient(#e53935, #ffb300, #43a047, #1e88e5, #6750a4, #e53935); }
-      .seg.wrap { flex-wrap: wrap; justify-content: flex-end; max-width: 420px; }
+      .seg.wrap { justify-content: flex-end; max-width: min(420px, 100%); }
+      @media (max-width: 600px) { .seg.wrap { justify-content: flex-start; } }
 
       /* Segmented choice */
       .seg {
         display: flex;
+        flex-wrap: wrap;
         gap: 6px;
       }
       .seg button {
-        height: 40px;
-        padding: 0 14px;
-        border-radius: 10px;
+        height: 44px;
+        padding: 0 16px;
+        border-radius: 12px;
         border: 0;
         background: var(--oppai-surface-2);
         color: var(--oppai-text);
@@ -521,105 +417,71 @@ export class OppaiSettings extends LitElement {
       }
 
       .value {
-        font: 600 13px ui-monospace, monospace;
-        color: var(--oppai-text-dim);
+        font-size: 15px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
         min-width: 40px;
         text-align: right;
       }
       .ro {
-        font: 500 12px ui-monospace, monospace;
-        color: var(--oppai-text-muted);
-        word-break: break-all;
+        font: 500 13px ui-monospace, monospace;
+        color: var(--oppai-text-dim);
+        overflow-wrap: anywhere;
         text-align: right;
       }
-
-      .btn-primary {
-        height: 44px;
-        padding: 0 24px;
-        border-radius: 22px;
-        background: var(--oppai-primary);
-        color: var(--oppai-on-primary);
-        border: none;
-        font: inherit;
-        font-size: 14px;
-        font-weight: 600;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .btn-primary[disabled] {
-        opacity: 0.5;
-        cursor: default;
-      }
-      .btn-inline {
-        border: 1px solid var(--oppai-border-strong);
-        border-radius: 10px;
-        background: transparent;
-        color: var(--oppai-text-dim);
-        font: inherit;
-        font-size: 12px;
-        padding: 7px 10px;
-        cursor: pointer;
-      }
-
-      .banner {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 13px;
-        border-radius: 12px;
-        padding: 10px 14px;
-        margin-bottom: 20px;
-      }
-      .banner.info {
-        background: var(--oppai-surface-2);
-        color: var(--oppai-text-dim);
-      }
-      .banner.error {
-        background: color-mix(in srgb, var(--oppai-fav) 18%, transparent);
-        color: var(--oppai-fav);
-      }
-      .banner.ok {
-        background: var(--oppai-primary-container);
-        color: var(--oppai-primary-bright);
-      }
-
-      /* Sticky save bar for the server-side settings. */
+      .field-control:has(.ro) { flex: 0 1 auto; max-width: 56%; }
+            /* Sticky save bar for the server-side settings. */
       .savebar {
         position: sticky;
-        bottom: 12px;
+        /* Measured from above the room the screen leaves for its dock. */
+        bottom: -12px;
+        z-index: 2;
         display: flex;
         align-items: center;
-        gap: 12px;
-        padding: 12px 16px;
-        border-radius: 22px;
+        gap: 8px;
+        padding: 10px 10px 10px 18px;
+        border-radius: 18px;
         background: var(--oppai-surface-2);
-        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
         animation: oppai-scale-in 0.28s var(--oppai-ease-spring) both;
+      }
+      .embedded .savebar { bottom: 12px; }
+      /* On a phone the room left under a screen is for a taller dock than Settings has, and
+         the button that floats over it came down on Save. */
+      @media (max-width: 700px) {
+        .savebar { bottom: calc(92px + env(safe-area-inset-bottom) - var(--oppai-dock-clear)); }
+      }
+      /* Between a phone and a screen with room beside the page, that button is level with
+         the bar, so the bar stops short of it. */
+      @media (min-width: 701px) and (max-width: 1240px) {
+        .savebar { margin-right: 52px; }
+        .embedded .savebar { margin-right: 0; }
       }
       .savebar .grow {
         flex: 1;
-        font-size: 13px;
-        color: var(--oppai-text-dim);
+        min-width: 0;
+        font-size: 15px;
+        font-weight: 600;
       }
 
       .stat-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-        gap: 12px;
+        grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+        gap: 10px;
+        padding: 14px 0 16px;
       }
       .stat {
         background: var(--oppai-surface-2);
         border-radius: 14px;
-        padding: 12px 14px;
+        padding: 14px 16px;
       }
       .stat-num {
-        font-size: 20px;
-        font-weight: 500;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
       }
       .stat-label {
-        font-size: 12px;
+        font-size: 13px;
         color: var(--oppai-text-muted);
         margin-top: 2px;
       }
@@ -629,7 +491,7 @@ export class OppaiSettings extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 8px;
-        margin-bottom: 14px;
+        margin: 4px 0 14px;
       }
       .pk-row {
         display: flex;
@@ -649,11 +511,11 @@ export class OppaiSettings extends LitElement {
         min-width: 0;
       }
       .pk-name {
-        font-size: 14px;
+        font-size: 16px;
         font-weight: 500;
       }
       .pk-meta {
-        font-size: 12px;
+        font-size: 13px;
         color: var(--oppai-text-muted);
         margin-top: 2px;
       }
@@ -681,12 +543,9 @@ export class OppaiSettings extends LitElement {
         display: flex;
         gap: 8px;
       }
-      .pk-revoke-actions .danger,
-      .pk-row .danger {
-        color: var(--md-sys-color-error);
-      }
       .pk-add {
         display: flex;
+        padding-bottom: 14px;
         gap: 8px;
         flex-wrap: wrap;
         align-items: center;
@@ -701,15 +560,15 @@ export class OppaiSettings extends LitElement {
         align-items: center;
         gap: 10px;
         flex-wrap: wrap;
-        margin-bottom: 14px;
+        padding: 14px 0;
       }
       .diag-actions .grow {
         flex: 1 1 200px;
       }
       .diag-head {
         margin: 22px 0 4px;
-        font-size: 14px;
-        font-weight: 600;
+        font-size: 17px;
+        font-weight: 650;
       }
       /* A metric name can be long (a route plus a hostname) and there is no useful
          way to shorten one. The table scrolls inside its own box so the panel
@@ -740,6 +599,7 @@ export class OppaiSettings extends LitElement {
       .diag-table tbody tr + tr td {
         border-top: 1px solid var(--oppai-border);
       }
+      .diag-table th:first-child { text-align: left; }
       .diag-name {
         text-align: left !important;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -750,27 +610,47 @@ export class OppaiSettings extends LitElement {
         font-weight: 600;
       }
       .diag-stat-num {
-        font-size: 15px;
+        font-size: 17px;
       }
+      .diag-scroll:last-child { margin-bottom: 18px; }
+      /* One mapped folder: what it is, how full, and what it is for. */
+      .mapping { padding: 16px 0; }
+      .mapping + .mapping { border-top: 1px solid var(--oppai-border); }
+      .mapping-name { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; font-size: 16px; font-weight: 600; }
+      .mapping-name code { font-size: 13px; font-weight: 400; color: var(--oppai-text-muted); }
+      .mapping-name .bad { font-size: 14px; color: var(--oppai-error); }
+      .bar { height: 8px; margin: 10px 0 8px; border-radius: 4px; background: var(--oppai-surface-2); overflow: hidden; }
+      .bar span { display: block; height: 100%; border-radius: 4px; background: var(--oppai-primary); }
+      .bar span.full { background: var(--oppai-error); }
       .diag-row {
-        font-size: 13px;
+        font-size: 14px;
         padding: 4px 0;
       }
       .pw {
         display: flex;
         flex-direction: column;
-        gap: 12px;
-        max-width: 360px;
+        gap: 10px;
+        max-width: 420px;
+        padding: 6px 0 18px;
       }
     `,
   ];
 
   protected willUpdate(changed: PropertyValues) {
-    if (changed.has("startTab") && this.startTab) this.tab = this.startTab;
+    if ((changed.has("startTab") || changed.has("startPart")) && this.startTab) {
+      this.tab = this.startTab;
+      if (this.startPart) this.parts = { ...this.parts, [this.startTab]: this.startPart };
+      this.inPage = true;
+      this.query = "";
+    }
+    // Whichever way a page came up — the rail, a link, a button on another page — what it
+    // shows is asked for here. A link used to land on Storage saying "No reading yet".
+    if (!this.only && (changed.has("tab") || changed.has("user"))) this.fetchFor(this.tab);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    window.clearTimeout(this.savedTimer);
     window.removeEventListener(YOU_CHANGED, this.onSharedYou);
   }
 
@@ -780,12 +660,40 @@ export class OppaiSettings extends LitElement {
     if (youIsStale(loadYouRaw())) this.pickYou(this.you, false);
     window.addEventListener(YOU_CHANGED, this.onSharedYou);
     profileUpdates(this, "settings");
-    this.load();
-    void this.loadGenLists();
-    void this.loadComfy();
-    void this.loadTTS();
-    void this.loadDescribe();
-    void this.loadReferences();
+    void this.load().then(() => {
+      if (this.only) this.fetchLibby(this.only);
+      else if (this.tab === "imagegen") this.fetchFor("imagegen");
+    });
+  }
+
+  /**
+   * Asks for what a page shows beyond the settings themselves.
+   *
+   * Only when it is opened. Opening Settings at all used to ask the image generator for
+   * its models, ComfyUI for its files, the speech server for its voices and the vision
+   * model for its count, to show the theme.
+   */
+  private fetchFor(id: SettingsTab, again = false) {
+    if (id === "diagnostics" && this.canEdit && !this.diag && !this.diagBusy) void this.loadDiagnostics();
+    if (id === "storage" && !this.storage && !this.storageBusy) void this.loadStorage();
+    if (id === "account" && !this.passkeyList) void this.loadPasskeys();
+    if (id === "ai" && (again || !this.describe)) void this.loadDescribe();
+    if (id === "android" && !this.apk) void this.loadApk();
+    // Both of these are addresses out of the settings, so there is nothing to ask until
+    // those are in; load() comes back here when they are.
+    if (id === "imagegen" && this.settings) {
+      if (again || !this.genStatus) void this.loadGenLists();
+      if (this.settings.libbyClipUrl && (again || !this.comfy)) void this.loadComfy();
+    }
+  }
+
+  /** The same for one of Libby's sections, in the chat. */
+  private fetchLibby(section: LibbySection) {
+    if (section === "libby-voice") void this.loadTTS(true);
+    if (section === "libby-pictures") {
+      void this.loadGenLists();
+      void this.loadReferences();
+    }
   }
 
   /** Which of her two reference pictures are set; null until asked. `refStamp` busts the
@@ -847,14 +755,17 @@ export class OppaiSettings extends LitElement {
   private async load() {
     try {
       const [s, st] = await Promise.all([api.getSettings(), api.stats()]);
-      this.settings = s.settings;
+      this.settings = this.stored = s.settings;
       this.info = s.readOnly;
       this.stats = st;
     } catch (e) {
       this.loadError = (e as Error).message;
     }
-    // Separate from the load above: an image built without an APK is a normal state,
-    // not a settings failure, and it must not surface as "couldn't load settings".
+  }
+
+  // Separate from the load above: an image built without an APK is a normal state,
+  // not a settings failure, and it must not surface as "couldn't load settings".
+  private async loadApk() {
     try {
       this.apk = await api.apkInfo();
     } catch {
@@ -875,19 +786,47 @@ export class OppaiSettings extends LitElement {
     return !!this.user?.isAdmin;
   }
 
-  /** Switch panels, fetching anything that panel needs and doesn't have yet.
-      Diagnostics is loaded here rather than with the rest of the settings so that
-      opening Settings at all doesn't pull a snapshot nobody asked for. */
-  private openTab(id: SettingsTab) {
-    // A whole pane is being replaced, which is the one case a cross-fade genuinely helps:
-    // without it the swap is a hard cut. Progressive — no support means the plain
-    // assignment — and skipped under reduced motion. See motion.ts.
-    withViewTransition(() => {
-      this.tab = id;
+  /** Opens a page, on one of its parts when one is named. */
+  private openTab(id: SettingsTab, part?: SettingsPart) {
+    this.tab = id;
+    if (part) this.parts = { ...this.parts, [id]: part };
+    this.inPage = true;
+    void this.updateComplete.then(() => {
+      this.toTop();
+      fadeIn(this.renderRoot.querySelector(".panel-col"));
     });
-    if (id === "diagnostics" && !this.diag && !this.diagBusy) void this.loadDiagnostics();
-    if (id === "storage" && !this.storage && !this.storageBusy) void this.loadStorage();
-    if (id === "account" && !this.passkeyList) void this.loadPasskeys();
+  }
+
+  /** Every page starts at its own top, however far down the last one was read. */
+  private toTop() {
+    this.scrollIntoView({ block: "start" });
+  }
+
+  private backToPages = () => {
+    this.inPage = false;
+    void this.updateComplete.then(() => this.toTop());
+  };
+
+  /** Goes to one setting: its page, its part, and then the setting itself, marked for a
+   *  moment so it is not read past. */
+  private async openSetting(entry: SettingEntry) {
+    this.openTab(entry.tab, entry.part);
+    this.query = "";
+    // The Launchy and MCP pages are elements of their own, drawn an update later.
+    for (let tries = 0; tries < 8; tries++) {
+      await this.updateComplete;
+      const roots = [this.renderRoot, ...[...this.renderRoot.querySelectorAll("oppai-launchy-panel, oppai-mcp-panel")].map((e) => e.shadowRoot!)];
+      const name = roots.flatMap((root) => [...root.querySelectorAll<HTMLElement>(".field-label, .card > h3, .btn, .btn-primary")])
+        .find((e) => e.textContent!.trim().startsWith(entry.label) || e.textContent!.trim().endsWith(entry.label));
+      if (name) {
+        const field = name.closest<HTMLElement>(".field") ?? name;
+        field.scrollIntoView({ block: "center" });
+        field.classList.add("found");
+        window.setTimeout(() => field.classList.remove("found"), 1700);
+        return;
+      }
+      await new Promise((r) => window.setTimeout(r, 120));
+    }
   }
 
   // Edit server-side settings locally; nothing is sent until Save.
@@ -917,23 +856,30 @@ export class OppaiSettings extends LitElement {
     this.saved = false;
   }
 
+  /** Puts back what the server has, for an edit thought better of. */
+  private discard = () => {
+    this.settings = this.stored;
+    this.dirty = false;
+  };
+
   private async save() {
     if (!this.settings) return;
     this.saving = true;
     try {
       const res = await api.saveSettings(this.settings);
-      this.settings = res.settings; // the server clamps; show what it actually stored
+      this.settings = this.stored = res.settings; // the server clamps; show what it actually stored
+      this.loadError = "";
       this.info = res.readOnly;
       this.dirty = false;
       this.saved = true;
+      window.clearTimeout(this.savedTimer);
+      this.savedTimer = window.setTimeout(() => (this.saved = false), SAVED_FOR_MS);
       // The next page load would pick the disguise up from the server anyway. This
       // is so the switch does something visible when you flip it: the tab's title and
       // icon change immediately, and the signed-out disguise is ready for the next logout.
       setIncognito(!!res.settings.incognito);
-      void this.loadTTS(true);
-      void this.loadDescribe();
-      void this.loadGenLists();
-      void this.loadComfy();
+      if (this.only) this.fetchLibby(this.only);
+      else this.fetchFor(this.tab, true);
     } catch (e) {
       this.loadError = (e as Error).message;
     } finally {
@@ -953,7 +899,7 @@ export class OppaiSettings extends LitElement {
     const seedChanged = pref.seed !== this.you.seed;
     this.you = pref;
     saveYouRaw(storedYou(pref));
-    withViewTransition(() => applyYou(youCss(pref)));
+    applyYou(youCss(pref));
     if (picked && seedChanged) pickedHere(pref.seed);
   }
 
@@ -1004,50 +950,52 @@ export class OppaiSettings extends LitElement {
 
   render() {
     if (this.only) return this.renderOnly(this.only);
-    // Admin-only panels are hidden rather than shown-and-refused: a rail entry that
-    // always 403s is just a dead end. Incognito only disguises the public login, so
-    // authenticated users keep the complete Libby settings panel.
-    const tabs = SETTINGS_TABS.filter((tab) => !tab.adminOnly || this.canEdit);
-    const active = tabs.find((tab) => tab.id === this.tab) ?? tabs[0];
-    // Only the server-side panels have anything to save, but an edit made on one and
+    const pages = pagesFor(this.canEdit);
+    const active = pages.find((page) => page.id === this.tab) ?? pages[0];
+    // Only the server-side pages have anything to save, but an edit made on one and
     // left unsaved has to stay visible after switching away from it.
     const showSave = this.dirty || this.saved;
-    let group = "";
     return html`
-      <div class="shell">
-        <nav class="cat-rail" aria-label="Settings categories">
-          ${tabs.map((tab) => {
-            const heading = tab.group === group ? nothing : html`<div class="cat-head">${tab.group}</div>`;
-            group = tab.group;
-            return html`${heading}
-              <button
-                class="cat-row ${tab.id === this.tab ? "on" : ""}"
-                aria-current=${tab.id === this.tab ? "page" : "false"}
-                @click=${() => this.openTab(tab.id)}
-              >
-                <span class="material-symbols-rounded">${tab.icon}</span>
-                <span class="cat-label">${tab.label}</span>
-              </button>`;
-          })}
-          <div class="cat-sep"></div>
-          <button class="cat-row danger" @click=${() => this.dispatchEvent(new CustomEvent("logout", { bubbles: true, composed: true }))}>
-            <span class="material-symbols-rounded">logout</span>
-            <span class="cat-label">Sign out</span>
-          </button>
+      <div class="shell ${this.inPage ? "in-page" : ""}">
+        <nav class="cat-rail" aria-label="Settings">
+          <div class="find" role="search">
+            <span aria-hidden="true" class="material-symbols-rounded">search</span>
+            <input type="text" aria-label="Search settings" placeholder="Search settings" autocomplete="off" .value=${this.query}
+              @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
+              @keydown=${this.onFindKey} />
+            ${this.query
+              ? html`<button aria-label="Clear the search" title="Clear" @click=${() => (this.query = "")}>
+                  <span class="material-symbols-rounded" style="font-size:20px;">close</span></button>`
+              : nothing}
+          </div>
+          ${this.query.trim() ? this.renderFound() : this.renderPages(pages, active)}
         </nav>
 
         <div class="panel-col">
-          <h2 class="panel-title">${active.label}</h2>
+          <button class="panel-back" @click=${this.backToPages}>
+            <span aria-hidden="true" class="material-symbols-rounded">arrow_back</span>Settings
+          </button>
+          <header class="panel-head">
+            <h2 class="panel-title">${active.label}</h2>
+            <p class="panel-about">${active.about}</p>
+            ${active.parts
+              ? html`<div class="parts" role="tablist" aria-label=${active.label}>
+                  ${active.parts.map((part) => html`<button role="tab" class=${this.partOf(active) === part.id ? "on" : ""}
+                    aria-selected=${this.partOf(active) === part.id ? "true" : "false"}
+                    @click=${() => (this.parts = { ...this.parts, [active.id]: part.id })}>${part.label}</button>`)}
+                </div>`
+              : nothing}
+          </header>
           ${this.loadError
-            ? html`<div class="banner error">
-                <span class="material-symbols-rounded" style="font-size:18px;">error</span>
+            ? html`<div class="banner error" role="alert">
+                <span class="material-symbols-rounded" style="font-size:20px;">error</span>
                 ${this.loadError}
               </div>`
             : nothing}
           ${!this.canEdit && this.settings && active.server
             ? html`<div class="banner info">
-                <span class="material-symbols-rounded" style="font-size:18px;">lock</span>
-                Server settings are read-only — only an admin can change them.
+                <span class="material-symbols-rounded" style="font-size:20px;">lock</span>
+                Only an admin can change these. You can still read them.
               </div>`
             : nothing}
           ${this.renderTab()}
@@ -1056,6 +1004,79 @@ export class OppaiSettings extends LitElement {
       </div>
     `;
   }
+
+  /** The part of a page that is up: the one last chosen, or its first. */
+  private partOf(page: SettingsPage | undefined): SettingsPart | undefined {
+    return page && (this.parts[page.id] ?? page.parts?.[0].id);
+  }
+
+  private get openPart(): SettingsPart | undefined {
+    return this.partOf(pagesFor(true).find((page) => page.id === this.tab));
+  }
+
+  private renderPages(pages: readonly SettingsPage[], active: SettingsPage) {
+    let group = "";
+    return html`${pages.map((page) => {
+        const heading = page.group === group ? nothing : html`<div class="cat-head">${page.group}</div>`;
+        group = page.group;
+        const last = page.group === "AI" && pages[pages.indexOf(page) + 1]?.group !== "AI";
+        return html`${heading}
+          <button class="cat-row ${page.id === active.id ? "on" : ""}" aria-current=${page.id === active.id ? "page" : "false"}
+            @click=${() => this.openTab(page.id)}>
+            <span aria-hidden="true" class="material-symbols-rounded">${page.icon}</span>
+            <span class="cat-label">${page.label}<span class="cat-about">${page.about}</span></span>
+            <span aria-hidden="true" class="material-symbols-rounded go">chevron_right</span>
+          </button>
+          ${last
+            ? html`<button class="cat-row" @click=${this.toLibby}>
+                <span aria-hidden="true" class="material-symbols-rounded">face_3</span>
+                <span class="cat-label">Libby<span class="cat-about">Her model, voice and pictures, kept with her chat.</span></span>
+                <span aria-hidden="true" class="material-symbols-rounded" style="font-size:18px;">open_in_new</span>
+              </button>`
+            : nothing}`;
+      })}
+      <div class="cat-sep"></div>
+      ${this.renderSignOut("cat-row danger")}`;
+  }
+
+  private toLibby = () => {
+    this.dispatchEvent(new CustomEvent("open-libby-settings", { bubbles: true, composed: true }));
+  };
+
+  private renderSignOut(cls: string) {
+    return html`<button class=${cls} @click=${() => this.dispatchEvent(new CustomEvent("logout", { bubbles: true, composed: true }))}>
+      <span aria-hidden="true" class="material-symbols-rounded">logout</span>
+      <span class="cat-label">Sign out</span>
+    </button>`;
+  }
+
+  /** What the search box found, in place of the pages. */
+  private renderFound() {
+    const found = searchSettings(this.query, this.canEdit);
+    const pages = searchPages(this.query, this.canEdit);
+    const libbys = asksForLibby(this.query);
+    if (!found.length && !pages.length && !libbys) {
+      return html`<div class="cat-none" role="status">No setting is called that.</div>`;
+    }
+    const row = (label: string, about: string, icon: string, go: () => void) => html`<button class="cat-row hit" @click=${go}>
+      <span aria-hidden="true" class="material-symbols-rounded">${icon}</span>
+      <span class="cat-label">${label}<span class="cat-about">${about}</span></span>
+    </button>`;
+    const iconOf = (id: SettingsTab) => pagesFor(true).find((page) => page.id === id)!.icon;
+    return html`
+      ${pages.map((page) => row(page.label, page.about, page.icon, () => { this.query = ""; this.openTab(page.id); }))}
+      ${found.map((entry) => row(entry.label, settingPlace(entry), iconOf(entry.tab), () => void this.openSetting(entry)))}
+      ${libbys ? row("Libby", "Her own settings, in her chat", "face_3", this.toLibby) : nothing}`;
+  }
+
+  private onFindKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && this.query) {
+      e.stopPropagation();
+      this.query = "";
+    }
+    if (e.key !== "Enter" || e.isComposing) return;
+    this.renderRoot.querySelector<HTMLButtonElement>(".cat-row.hit")?.click();
+  };
 
   /** One of Libby's sections on its own, inside the chat's settings. */
   private renderOnly(section: LibbySection) {
@@ -1078,7 +1099,7 @@ export class OppaiSettings extends LitElement {
   private renderTab() {
     switch (this.tab) {
       case "appearance": return this.renderAppearance();
-      case "ai": return this.renderAI();
+      case "ai": return this.openPart === "describing" ? this.renderVision() : this.renderAI();
       case "scraping": return this.renderScraping();
       case "imagegen": return this.renderImageGen();
       case "library": return this.renderLibrary();
@@ -1096,9 +1117,8 @@ export class OppaiSettings extends LitElement {
   private renderSaveBar() {
     return html`
       <div class="savebar">
-        <span class="grow">
-          ${this.saved && !this.dirty ? "Settings saved — they're live now." : "You have unsaved changes."}
-        </span>
+        <span class="grow" role="status">${this.saved && !this.dirty ? "Saved" : "Not saved yet"}</span>
+        ${this.dirty ? html`<button class="btn" ?disabled=${this.saving} @click=${this.discard}>Discard</button>` : nothing}
         <button class="btn-primary" ?disabled=${this.saving || !this.dirty} @click=${this.save}>
           <span class="material-symbols-rounded" style="font-size:20px;">save</span>
           ${this.saving ? "Saving…" : "Save"}
@@ -1118,12 +1138,6 @@ export class OppaiSettings extends LitElement {
     const apk = this.apk;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">android</span>Android app</h3>
-        <p class="card-sub">
-          Install the companion app straight from this server — no app store, no
-          sideloading from a third party.
-        </p>
-
         ${apk === null
           ? html`<p class="field-help">Checking…</p>`
           : !apk.available
@@ -1201,9 +1215,6 @@ export class OppaiSettings extends LitElement {
   private renderAppearance() {
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">palette</span>Appearance</h3>
-        <p class="card-sub">Per-device — applies as soon as you pick it.</p>
-
         <div class="field">
           <div class="field-text">
             <div class="field-label">Theme</div>
@@ -1231,9 +1242,8 @@ export class OppaiSettings extends LitElement {
           <div class="field-text">
             <div class="field-label">Colours</div>
             <div class="field-help">
-              Material You: the whole palette worked out from one colour, as Android does from your
-              wallpaper. Launchy and Koko wear the same colour, whichever of the three you pick it in.
-              The app on your phone follows the phone's own.
+              Pick one and the rest of the palette is worked out from it. Launchy and Koko wear it too;
+              the phone app follows your phone's own colours.
             </div>
           </div>
           <div class="field-control you">${this.renderSwatches()}</div>
@@ -1250,14 +1260,14 @@ export class OppaiSettings extends LitElement {
               </div>
             </div>`
           : nothing}
+      </section>
 
+      <section class="card">
+        <h3>Reading</h3>
         <div class="field">
           <div class="field-text">
             <div class="field-label">Comic page size</div>
-            <div class="field-help">
-              How pages are sized in the reader. Fit page shows the whole page; fit width fills the
-              column and scrolls.
-            </div>
+            <div class="field-help">Fit page shows the whole page at once. Fit width fills the column and scrolls.</div>
           </div>
           <div class="field-control seg">
             ${(
@@ -1292,20 +1302,15 @@ export class OppaiSettings extends LitElement {
     const on = !!s?.incognito;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">visibility_off</span>Incognito</h3>
-        <p class="card-sub">Server-wide — every browser and device sees it.</p>
-
         <div class="field">
           <div class="field-text">
             <div class="field-label">Appear as a Nextcloud instance</div>
             <div class="field-help">
-              The sign-in page becomes a Nextcloud login, the tab is titled
-              <strong>Nextcloud</strong> with a cloud icon, and the server answers
-              <code>/status.php</code>, the OCS and DAV endpoints and its response
-              headers the way a Nextcloud behind Apache does. The public, signed-out
-              surface stays in character. Your real username and password still sign
-              you in; after authentication the full library opens and Libby, Chat,
-              Studio, and normal reactions remain available.
+              Anyone signed out sees a Nextcloud login. Your own username and password still
+              open the library, and nothing changes once you are in.
+              ${this.more(html`The tab is titled <strong>Nextcloud</strong> with a cloud icon, and the server answers
+                <code>/status.php</code>, the OCS and DAV endpoints and its response headers the way a Nextcloud
+                behind Apache does.`)}
             </div>
           </div>
           <div class="field-control">
@@ -1345,7 +1350,7 @@ export class OppaiSettings extends LitElement {
   private renderLibby() {
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">face_3</span>Libby</h3>
+        <h3>Libby</h3>
         <p class="card-sub">Per-device — applies as soon as you pick it.</p>
 
         <div class="field">
@@ -1425,7 +1430,7 @@ export class OppaiSettings extends LitElement {
     const catalogue = voices.filter((v) => !v.installed);
     const downloading = new Set(st?.downloading ?? []);
     return html`<section class="card">
-      <h3><span class="material-symbols-rounded">record_voice_over</span>Libby’s voice</h3>
+      <h3>Libby’s voice</h3>
       <p class="card-sub">
         ${st === undefined ? "Checking the server…"
           : !st ? "The server did not answer about speech."
@@ -1585,7 +1590,7 @@ export class OppaiSettings extends LitElement {
     const s = this.settings;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">memory</span>Her model</h3>
+        <h3>Her model</h3>
         <p class="card-sub">The chat backend every character talks through. Saved for the whole server.</p>
         ${!s
           ? html`<div class="field-help">Loading…</div>`
@@ -1838,7 +1843,7 @@ export class OppaiSettings extends LitElement {
     if (!s) return nothing;
     if (!s.imageGenEnabled) {
       return html`<section class="card">
-        <h3><span class="material-symbols-rounded">auto_awesome</span>Libby’s image generation</h3>
+        <h3>Libby’s image generation</h3>
         <p class="card-sub">
           Set an image generator URL under <strong>Settings → Image generation</strong> and Libby can offer to make
           pictures for you in chat. She always asks first — nothing is generated or saved until
@@ -1851,7 +1856,7 @@ export class OppaiSettings extends LitElement {
     const chosen = s.libbyGenLoras ?? [];
     const boards = this.genBoards;
     return html`<section class="card">
-      <h3><span class="material-symbols-rounded">auto_awesome</span>Libby’s image generation</h3>
+      <h3>Libby’s image generation</h3>
       <p class="card-sub">
         What she uses when she offers to make you a picture. She always asks first — nothing is
         generated or saved until you press Allow.
@@ -2170,10 +2175,8 @@ export class OppaiSettings extends LitElement {
     const info = this.info;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">auto_awesome</span>AI auto-tagging</h3>
-        <p class="card-sub">
-          Tagging runs entirely on this box — no image ever leaves it. The heuristic tagger needs no
-          model; a real classifier requires an ONNX build with a model in the model directory.
+                <p class="card-sub">
+          Tagging runs entirely on this server; no picture leaves it.
         </p>
 
         ${!s
@@ -2248,7 +2251,6 @@ export class OppaiSettings extends LitElement {
                 : nothing}
             `}
       </section>
-      ${this.renderVision()}
     `;
   }
 
@@ -2262,12 +2264,9 @@ export class OppaiSettings extends LitElement {
     const d = this.describe;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">description</span>Describing pictures</h3>
-        <p class="card-sub">
-          A vision model on your own network writes what each picture or clip shows — who is where,
-          doing what, in what style. The prose is stored encrypted, searchable from the library's search box,
-          shown in the viewer, and given to Libby when a picture comes up. Any OpenAI-compatible server whose model
-          accepts images works: Ollama or LM Studio with a llava, qwen-vl or gemma3 build, llama.cpp server with an mmproj.
+                <p class="card-sub">
+          A vision model on your network writes a sentence or three about each picture and clip. You can search
+          them, they are shown in the viewer, and Libby reads them when a picture comes up. They are stored encrypted.
         </p>
         ${!s
           ? html`<div class="field-help">Loading…</div>`
@@ -2276,8 +2275,10 @@ export class OppaiSettings extends LitElement {
                 <div class="field-text">
                   <div class="field-label">Vision model</div>
                   <div class="field-help">
-                    The server's base URL, such as <code>http://host:11434/v1</code>, and the model to ask for.
-                    Blank turns describing off.
+                    The server's address and the model to ask for. Blank turns describing off.
+                    ${this.more(html`Any OpenAI-compatible server works if its model accepts images: Ollama or LM Studio
+                      with a llava, qwen-vl or gemma3 build, or llama.cpp's server with an mmproj. The address ends in
+                      <code>/v1</code>, as in <code>http://host:11434/v1</code>.`)}
                   </div>
                 </div>
                 <div class="field-control">
@@ -2330,7 +2331,7 @@ export class OppaiSettings extends LitElement {
                     Runs in the background, one item at a time; leave this page and it carries on.
                   </div>
                 </div>
-                <div class="field-control" style="display:flex; gap:8px; align-items:center;">
+                <div class="field-control">
                   <button class="btn" ?disabled=${!s.visionEnabled || this.describeBusy || !d || (!d.undescribed && !d.backfilling)}
                     @click=${() => void this.toggleBackfill()}>
                     ${d?.backfilling ? "Stop" : "Start"}
@@ -2349,9 +2350,6 @@ export class OppaiSettings extends LitElement {
     const s = this.settings;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">travel_explore</span>Import &amp; scraping</h3>
-        <p class="card-sub">How OppaiLib behaves toward the sites you import from.</p>
-
         ${!s
           ? html`<div class="field-help">Loading…</div>`
           : html`
@@ -2388,8 +2386,7 @@ export class OppaiSettings extends LitElement {
                 <div class="field-text">
                   <div class="field-label">User agent</div>
                   <div class="field-help">
-                    Sent with every scrape. The default impersonates a browser because many sites only
-                    serve metadata to one; clear it back to that default by leaving it blank.
+                    The browser OppaiLib says it is. Blank uses an ordinary one, which many sites insist on.
                   </div>
                 </div>
                 <div class="field-control">
@@ -2407,9 +2404,7 @@ export class OppaiSettings extends LitElement {
                 <div class="field-text">
                   <div class="field-label">Rule34.xxx API</div>
                   <div class="field-help">
-                    The authenticated JSON API makes browsing faster and supplies original media URLs,
-                    dimensions, and reliable video types. Find the user id and API key in your Rule34 account options.
-                    The key is write-only.
+                    Makes browsing Rule34 faster and gets the original files. Both are in your account options there.
                   </div>
                 </div>
                 <div class="field-control">
@@ -2433,13 +2428,12 @@ export class OppaiSettings extends LitElement {
                 <div class="field-text">
                   <div class="field-label">F95zone</div>
                   <div class="field-help">
-                    F95zone now asks every visitor to prove they are a person before it shows any
-                    page, which a server cannot do — so OppaiLib reads it through Launchy on your PC,
-                    signed in there. There is no login to enter here any more.
+                    Read through Launchy on your PC, signed in there: the site only shows itself to a person
+                    at a browser.
                   </div>
                 </div>
                 <div class="field-control">
-                  <button type="button" class="btn-inline" @click=${() => (this.tab = "launchy")}>Launchy settings</button>
+                  <button type="button" class="btn-inline" @click=${() => this.openTab("launchy")}>Launchy settings</button>
                 </div>
               </div>
 
@@ -2457,29 +2451,35 @@ export class OppaiSettings extends LitElement {
    * to read exactly like one that was never set.
    */
   private renderImageGen() {
+    switch (this.openPart) {
+      case "video": return this.renderVideoGen();
+      case "civitai": return this.renderCivitai();
+      case "training": return this.renderTraining();
+      default: return this.renderPictureGen();
+    }
+  }
+
+  private renderPictureGen() {
     const s = this.settings;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">auto_awesome</span>Image generation</h3>
-        <p class="card-sub">
-          The generator behind the Create tab and Libby's pictures. Prompts stay on your own
-          hardware — nothing is sent to a cloud service.
-        </p>
         ${!s
           ? html`<div class="field-help">Loading…</div>`
           : html`
               ${this.switchField("Draw pictures with ComfyUI",
-                "Sends the Create tab, sprites and Libby's pictures to the ComfyUI set under Video below, instead of the generator here, which is kept for turning this off again. There are no nodes to set up: OppaiLib builds what each picture needs from what comes with ComfyUI, so a checkpoint and a prompt are all it takes, with LoRAs, a VAE, image to image, paint to fix and upscaling working as they do now. Fix faces, people in parts of the picture and reference squares need custom nodes in ComfyUI, so they aren't offered in this mode.",
+                html`Create, sprites and Libby's pictures go to the ComfyUI set under Video instead of the generator below.
+                  ${this.more(html`There are no nodes to set up: a checkpoint and a prompt are all it takes, and LoRAs, a VAE,
+                    image to image, paint to fix and upscaling work as they do now. Fix faces, people in parts of the picture
+                    and reference squares need custom nodes, so they aren't offered in this mode. The generator below is kept
+                    for when you turn this off.`)}`,
                 !!s.imageGenComfy, (v) => this.edit({ imageGenComfy: v }))}
 
               <div class="field stack">
                 <div class="field-text">
                   <div class="field-label">Generator</div>
                   <div class="field-help">
-                    URL of a local image generator on your network — an InvokeAI server
-                    (e.g. <code>http://192.168.1.10:9090</code>) or an Automatic1111 / Forge /
-                    SD.Next one (e.g. <code>http://192.168.1.10:7860</code>). Which API it speaks
-                    is detected automatically. Blank turns the Create tab off.
+                    The address of InvokeAI, Automatic1111, Forge or SD.Next on your network, as in
+                    <code>http://192.168.1.10:7860</code>. OppaiLib works out which it is. Blank turns Create off.
                     ${this.genStatusLine(s)}
                   </div>
                 </div>
@@ -2494,14 +2494,11 @@ export class OppaiSettings extends LitElement {
                 <div class="field-text">
                   <div class="field-label">Automatic1111 models folder</div>
                   <div class="field-help">
-                    Only for Automatic1111, Forge or SD.Next, which have no API to install or
-                    delete a model — so installing from Civitai, editing a model's description
-                    and trigger words, setting its cover and deleting it are done by writing into
-                    its <code>models</code> folder (the one holding <code>Stable-diffusion</code>
-                    and <code>Lora</code>). Map that folder into this container at
-                    <code>/a1111-models</code> and it is found by itself; give a path here only if
-                    you mapped it somewhere else. Without it, models are still listed and linked
-                    to Civitai — just never changed.
+                    Lets OppaiLib install, edit and delete models. Not needed with InvokeAI.
+                    ${this.more(html`Automatic1111, Forge and SD.Next have no way to be asked for that, so it is done in
+                      their <code>models</code> folder: the one holding <code>Stable-diffusion</code> and <code>Lora</code>.
+                      Map it into this container at <code>/a1111-models</code> and it is found by itself; give a path here
+                      only if you mapped it somewhere else. Without it models are still listed and linked to Civitai.`)}
                     ${this.modelsFolderLine(s)}
                   </div>
                 </div>
@@ -2517,10 +2514,9 @@ export class OppaiSettings extends LitElement {
                   <div class="field-label">Forge Neo models folder</div>
                   <div class="field-help">
                     Only for moving models to Forge Neo while Automatic1111 is still the generator above.
-                    Map its <code>models</code> folder into this container at <code>/forge-models</code> and
-                    it is found by itself. Once Forge Neo is the generator, give its address above and this
-                    folder as the models folder: it speaks Automatic1111's language, and everything else
-                    follows.
+                    ${this.more(html`Map its <code>models</code> folder into this container at <code>/forge-models</code>
+                      and it is found by itself. Once Forge Neo is the generator, give its address above and this folder as
+                      the models folder.`)}
                   </div>
                 </div>
                 <div class="field-control">
@@ -2534,11 +2530,11 @@ export class OppaiSettings extends LitElement {
                 <div class="field-text">
                   <div class="field-label">Transfer models</div>
                   <div class="field-help">
-                    Brings checkpoints, LoRAs and VAEs across from one generator's folders to another's,
-                    with their descriptions and covers, so what is linked and set for each file comes with
-                    it. Nothing is moved: the originals stay until you remove them. Files on one disk are
-                    linked and take no room; anything already there is skipped, so a transfer can be stopped
-                    and run again. It goes on if you leave this screen. Save a changed folder first.
+                    Brings checkpoints, LoRAs and VAEs across from one generator's folders to another's. The
+                    originals stay where they are. Save a changed folder first.
+                    ${this.more(html`Descriptions, covers and what each file is linked to come with it. Files on one disk
+                      are linked and take no room, and anything already there is skipped, so a transfer can be stopped and
+                      run again. It goes on if you leave this screen.`)}
                   </div>
                   <oppai-model-transfer .canEdit=${this.canEdit}></oppai-model-transfer>
                 </div>
@@ -2547,13 +2543,14 @@ export class OppaiSettings extends LitElement {
               ${this.renderGenCheck()}
               ${this.renderGenRestart()}
             `}
-      </section>
+      </section>`;
+  }
 
-      ${this.renderVideoGen()}
-
+  private renderCivitai() {
+    const s = this.settings;
+    return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">download</span>Civitai</h3>
-        <p class="card-sub">The model catalogue Create browses, links your models to and installs from.</p>
+        <p class="card-sub">Where Create finds models, links yours to their pages and installs new ones.</p>
         ${!s
           ? html`<div class="field-help">Loading…</div>`
           : html`
@@ -2561,10 +2558,8 @@ export class OppaiSettings extends LitElement {
                 <div class="field-text">
                   <div class="field-label">Civitai API</div>
                   <div class="field-help">
-                    Catalogue API base and optional key. The public mirror works without a key;
-                    use <code>https://civitai.com/api/v1</code> with yours to see the prompts behind
-                    posted pictures and your own account. The key is stored on this server and is
-                    never sent back to the browser.
+                    The public mirror needs no key. Use <code>https://civitai.com/api/v1</code> with yours to see the
+                    prompts behind posted pictures and your own account. The key stays on this server.
                   </div>
                 </div>
                 <div class="field-control">
@@ -2584,10 +2579,13 @@ export class OppaiSettings extends LitElement {
                 </div>` : nothing}
               </div>
             `}
-      </section>
+      </section>`;
+  }
 
+  private renderTraining() {
+    const s = this.settings;
+    return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">model_training</span>LoRA training</h3>
         <p class="card-sub">The trainer Create's Train screen sends your pictures to. It runs on its own, so a run
           carries on with the browser closed.</p>
         ${!s
@@ -2597,12 +2595,12 @@ export class OppaiSettings extends LitElement {
                 <div class="field-text">
                   <div class="field-label">Trainer</div>
                   <div class="field-help">
-                    The address of the OppaiLib trainer container (<code>ghcr.io/noneye-byte/oppailib-trainer</code>,
-                    on the box with the NVIDIA GPU), e.g. <code>http://192.168.1.10:7870</code>, and the
-                    <code>TRAINER_TOKEN</code> it was started with. Blank hides training. Mount the generator's models
-                    folder into the trainer at <code>/models</code> and checkpoints are read there; otherwise they are
-                    sent from Automatic1111's models folder here. InvokeAI fetches a finished LoRA from this address
-                    itself, so it must be reachable from InvokeAI too.
+                    The trainer container's address, as in <code>http://192.168.1.10:7870</code>, and the
+                    <code>TRAINER_TOKEN</code> it was started with. Blank hides training.
+                    ${this.more(html`The container is <code>ghcr.io/noneye-byte/oppailib-trainer</code>, run on the machine
+                      with the NVIDIA card. Mount the generator's models folder into it at <code>/models</code> and
+                      checkpoints are read there; otherwise they are sent from Automatic1111's models folder. InvokeAI
+                      fetches a finished LoRA from this address itself, so it has to be reachable from InvokeAI too.`)}
                   </div>
                 </div>
                 <div class="field-control">
@@ -2642,7 +2640,7 @@ export class OppaiSettings extends LitElement {
           <code>"{{image}}"</code> in a Load Image node, and optionally <code>"{{width}}"</code>, <code>"{{height}}"</code>,
           <code>"{{frames}}"</code>, <code>"{{fps}}"</code>, <code>"{{steps}}"</code>.
         </div>
-        <textarea rows="4" style="width:100%;font-family:monospace;font-size:11px;" placeholder='{"3": {"class_type": "KSampler", …}}'
+        <textarea rows="4" placeholder='{"3": {"class_type": "KSampler", …}}'
           .value=${value} ?disabled=${!this.canEdit}
           @change=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}></textarea>
       </details>`;
@@ -2650,10 +2648,9 @@ export class OppaiSettings extends LitElement {
     const text = s?.clipTextModels;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">movie</span>Video</h3>
         <p class="card-sub">
-          A few seconds of video, from words or from a picture, made by ComfyUI — the Video
-          studio, and Libby's clips of herself. Neither Automatic1111 nor InvokeAI makes video.
+          Clips from words or from a picture, for the Video studio and for Libby. ComfyUI makes them, whichever
+          generator draws the pictures.
         </p>
         ${!s
           ? html`<div class="field-help">Loading…</div>`
@@ -2662,8 +2659,8 @@ export class OppaiSettings extends LitElement {
                 <div class="field-text">
                   <div class="field-label">ComfyUI</div>
                   <div class="field-help">
-                    The address of a ComfyUI server on your network, e.g. <code>http://192.168.1.10:8188</code>.
-                    Blank turns clips off. Save it, and the files ComfyUI has are offered below.
+                    Its address on your network, as in <code>http://192.168.1.10:8188</code>. Blank turns clips off. Save
+                    it, and the files ComfyUI has are offered below.
                     ${this.comfyLine()}
                   </div>
                 </div>
@@ -2676,38 +2673,14 @@ export class OppaiSettings extends LitElement {
                     @click=${() => void this.loadComfy()}>${this.comfyBusy ? "Reading…" : "Refresh"}</button>
                 </div>
               </div>
-              <div class="field-help" style="margin:0 0 4px;">
-                Where Civitai's video mode (Create → Video → <em>Find on Civitai</em>) installs to. ComfyUI has no API that
-                takes a download, so the file is written straight into the folder ComfyUI loads that kind from. Map each
-                folder into the OppaiLib container and give the container's side of the mapping — the folder itself, such
-                as <code>…/models/loras</code>, not the models folder above it. A blank folder is not installed into.
-              </div>
-              ${this.renderComfyFolder("diffusion_models", "Wan models folder", html`Wan diffusion models: ComfyUI's
-                  <code>models/diffusion_models</code> (<code>unet</code> on an older install), or wherever its
-                  <code>extra_model_paths.yaml</code> points.`, s.comfyDiffusionDir, (v) => this.edit({ comfyDiffusionDir: v }))}
-              ${this.renderComfyFolder("checkpoints", "Checkpoints folder", html`All-in-one checkpoints, which carry their
-                  own text encoder and VAE: <code>models/checkpoints</code>.`, s.comfyCheckpointDir,
-                (v) => this.edit({ comfyCheckpointDir: v }))}
-              ${this.renderComfyFolder("loras", "LoRA folder", html`Wan LoRAs: <code>models/loras</code>.`, s.comfyLoraDir,
-                (v) => this.edit({ comfyLoraDir: v }))}
-              ${this.renderComfyFolder("vae", "VAE folder", html`VAEs: <code>models/vae</code>.`, s.comfyVaeDir,
-                (v) => this.edit({ comfyVaeDir: v }))}
-              <div class="field-help" style="margin:0 0 4px;">
-                Wan is wired here: pick its files and OppaiLib builds the workflow. Wan 2.2's 14B models come as a
-                pair — a <b>high-noise</b> model that sets out the motion over the first half of the steps and a
-                <b>low-noise</b> one that finishes the detail — and each direction has its own pair
-                (<code>i2v</code> from a picture, <code>t2v</code> from words). Beside them go the text encoder
-                (<code>umt5_xxl</code>) and the VAE (<code>wan_2.1_vae</code>; only the 5B model uses
-                <code>wan2.2_vae</code>). An all-in-one checkpoint has both inside and needs nothing beside it.
-              </div>
               <div class="field">
                 <div class="field-text">
                   <div class="field-label">Give clips the whole card</div>
                   <div class="field-help">
-                    Before a clip renders, the image generator lets go of its checkpoint, and the next picture asks
-                    ComfyUI to let go of Wan and loads it back. A 14B Wan pair wants every gigabyte there is; beside a
-                    checkpoint ComfyUI offloads to system memory, and a ten-minute clip takes an hour. Off when the two
-                    are on different cards, or the card has room for both.
+                    The image generator lets go of its checkpoint before a clip renders, and loads it again for the next
+                    picture. Turn it off if the two run on different cards, or the card has room for both.
+                    ${this.more(html`A 14B Wan pair wants every gigabyte there is. Beside a checkpoint, ComfyUI moves part of
+                      it to system memory, and a ten-minute clip takes an hour.`)}
                   </div>
                 </div>
                 <div class="field-control">
@@ -2720,11 +2693,9 @@ export class OppaiSettings extends LitElement {
                 <div class="field-text">
                   <div class="field-label">Cut clips' backgrounds in ComfyUI</div>
                   <div class="field-help">
-                    Cuts her out of a clip on the graphics card, with the ComfyUI-RMBG nodes, in place of the model on
-                    this server's processor — far quicker, and with a model made for drawn characters. Install
-                    <strong>ComfyUI-RMBG</strong> (by 1038lab) from ComfyUI Manager and restart ComfyUI; its models
-                    download themselves on first use, all but VRMBG's. OppaiLib keys out the flat screen ComfyUI lays
-                    her on.
+                    Cuts Libby out of a clip on the graphics card, far quicker than this server's processor does it.
+                    ${this.more(html`Install <strong>ComfyUI-RMBG</strong> (by 1038lab) from ComfyUI Manager and restart
+                      ComfyUI. Its models download themselves on first use, all but VRMBG's.`)}
                   </div>
                 </div>
                 <div class="field-control">
@@ -2746,19 +2717,45 @@ export class OppaiSettings extends LitElement {
                   </select>
                 </div>
               </div>` : nothing}
-              <div class="field-help" style="margin:0 0 4px;">
-                The files below are where the Video studio starts and what Libby's clips run; the studio picks its own
-                over them for each clip, as the Image studio picks a checkpoint.
-              </div>
+              ${this.renderComfyCheck()}
+            `}
+      </section>
+      ${!s ? nothing : html`<section class="card">
+        <h3>Models</h3>
+        <div class="card-sub">
+          What the Video studio starts with and what Libby's clips run. The studio can pick others for a clip.
+          ${this.more(html`Wan 2.2's 14B models come as a pair: a <b>high-noise</b> model that sets out the motion over the
+            first half of the steps and a <b>low-noise</b> one that finishes the detail. Each direction has its own pair,
+            <code>i2v</code> from a picture and <code>t2v</code> from words. Beside them go the text encoder
+            (<code>umt5_xxl</code>) and the VAE (<code>wan_2.1_vae</code>; only the 5B model uses <code>wan2.2_vae</code>).
+            An all-in-one checkpoint has both inside and needs nothing beside it.`)}
+        </div>
               ${this.renderClipModels("From a picture", html`Image to video: brings a still to life — what Animate on a
                 picture and Libby's clips run.`, true, image, (m) => this.edit({ clipImageModels: m }))}
               ${workflow(s.libbyClipWorkflow ?? "", (v) => this.edit({ libbyClipWorkflow: v }), !image?.model)}
               ${this.renderClipModels("From words", html`Text to video: a clip from a description alone. Optional.`,
                 false, text, (m) => this.edit({ clipTextModels: m }))}
               ${workflow(s.clipTextWorkflow ?? "", (v) => this.edit({ clipTextWorkflow: v }), !text?.model)}
-              ${this.renderComfyCheck()}
-            `}
       </section>
+      <section class="card">
+        <h3>Installing from Civitai</h3>
+        <div class="card-sub">
+          The folders Create → Video → <em>Find on Civitai</em> writes into. A blank one is not installed into.
+          ${this.more(html`ComfyUI can't be asked to take a download, so the file is written straight into the folder it
+            loads that kind from. Map each folder into the OppaiLib container and give the container's side of the mapping:
+            the folder itself, such as <code>…/models/loras</code>, not the models folder above it.`)}
+        </div>
+              ${this.renderComfyFolder("diffusion_models", "Wan models folder", html`Wan diffusion models: ComfyUI's
+                  <code>models/diffusion_models</code> (<code>unet</code> on an older install), or wherever its
+                  <code>extra_model_paths.yaml</code> points.`, s.comfyDiffusionDir, (v) => this.edit({ comfyDiffusionDir: v }))}
+              ${this.renderComfyFolder("checkpoints", "Checkpoints folder", html`All-in-one checkpoints, which carry their
+                  own text encoder and VAE: <code>models/checkpoints</code>.`, s.comfyCheckpointDir,
+                (v) => this.edit({ comfyCheckpointDir: v }))}
+              ${this.renderComfyFolder("loras", "LoRA folder", html`Wan LoRAs: <code>models/loras</code>.`, s.comfyLoraDir,
+                (v) => this.edit({ comfyLoraDir: v }))}
+              ${this.renderComfyFolder("vae", "VAE folder", html`VAEs: <code>models/vae</code>.`, s.comfyVaeDir,
+                (v) => this.edit({ comfyVaeDir: v }))}
+      </section>`}
     `;
   }
 
@@ -2837,9 +2834,8 @@ export class OppaiSettings extends LitElement {
       <div class="field-text">
         <div class="field-label">Test ComfyUI</div>
         <div class="field-help">
-          Asks ComfyUI what it runs on and how busy it is, checks each direction's picked files (or pasted
-          workflow) against what it has, and each folder above against the files ComfyUI lists. Nothing is
-          rendered or written. Save first.
+          Checks that it answers, that it has the files picked below, and that the install folders are its own.
+          Nothing is rendered or written. Save first.
         </div>
       </div>
       <div class="field-control">
@@ -2996,9 +2992,8 @@ export class OppaiSettings extends LitElement {
       <div class="field-text">
         <div class="field-label">Test everything</div>
         <div class="field-help">
-          Tries each step an install from Civitai takes — the generator, its rescan route,
-          the models folder and whether it is the one Automatic1111 reads, the Civitai API,
-          the key, and the start of a real download (no file is kept). Save first.
+          Tries each step an install from Civitai takes, down to the start of a real download. No file is kept.
+          Save first.
         </div>
       </div>
       <div class="field-control">
@@ -3112,12 +3107,11 @@ export class OppaiSettings extends LitElement {
 
   private renderLibrary() {
     const st = this.stats;
-    if (!st) return nothing;
+    if (!st) return html`<section class="card"><p class="card-sub">Counting…</p></section>`;
     const byKind = new Map(st.kinds.map((k) => [k.kind, k] as const));
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">inventory_2</span>Library</h3>
-        <p class="card-sub">
+                <p class="card-sub" style="padding-bottom:0;">
           ${st.items} ${st.items === 1 ? "item" : "items"} · ${formatBytes(st.bytes)} stored ·
           ${st.tags} ${st.tags === 1 ? "tag" : "tags"}
         </p>
@@ -3152,11 +3146,10 @@ export class OppaiSettings extends LitElement {
     const list = this.passkeyList;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">passkey</span>Passkeys</h3>
+        <h3>Passkeys</h3>
         <p class="card-sub">
-          Sign in with your device's fingerprint, face or PIN instead of typing a password.
-          Nothing guessable crosses the network and the server only ever stores a public
-          key — your device keeps the private half.
+          Sign in with your device's fingerprint, face or PIN instead of your password, which keeps working
+          either way.
         </p>
 
         ${this.passkeyError
@@ -3181,8 +3174,7 @@ export class OppaiSettings extends LitElement {
           ? html`<p class="field-help">Checking…</p>`
           : list.passkeys.length === 0
             ? html`<p class="field-help">
-                No passkeys yet. Your password keeps working either way — it's also how you
-                get back in if you lose a device.
+                No passkeys yet.
               </p>`
             : html`
                 <div class="pk-list">
@@ -3210,9 +3202,8 @@ export class OppaiSettings extends LitElement {
 
         ${list?.relyingPartyId
           ? html`<p class="field-help">
-              Passkeys added here are tied to <code>${list.relyingPartyId}</code>. That's how
-              WebAuthn works — reach OppaiLib at a different address and your device won't
-              offer them, so add one per address you actually use.
+              Passkeys added here only work at <code>${list.relyingPartyId}</code>. Add another for any other address
+              you open OppaiLib at.
             </p>`
           : nothing}
       </section>
@@ -3233,8 +3224,8 @@ export class OppaiSettings extends LitElement {
                   .value=${this.passkeyName}
                   @input=${(e: Event) => (this.passkeyName = (e.target as HTMLInputElement).value)}
                 />
-                <button @click=${() => void this.savePasskeyName(pk)}>Save</button>
-                <button @click=${() => (this.passkeyRenaming = null)}>Cancel</button>
+                <button class="btn-inline" @click=${() => void this.savePasskeyName(pk)}>Save</button>
+                <button class="btn-inline" @click=${() => (this.passkeyRenaming = null)}>Cancel</button>
               </div>`
             : html`<div class="pk-name">${pk.name}</div>`}
           <div class="pk-meta">
@@ -3257,8 +3248,8 @@ export class OppaiSettings extends LitElement {
                   @input=${(e: Event) => (this.passkeyPassword = (e.target as HTMLInputElement).value)}
                 />
                 <div class="pk-revoke-actions">
-                  <button @click=${this.cancelRevoke}>Cancel</button>
-                  <button class="danger" ?disabled=${this.passkeyBusy || !this.passkeyPassword}
+                  <button class="btn" @click=${this.cancelRevoke}>Cancel</button>
+                  <button class="btn danger" ?disabled=${this.passkeyBusy || !this.passkeyPassword}
                     @click=${() => void this.revokePasskey(pk)}>
                     ${this.passkeyBusy ? "Removing…" : "Remove it"}
                   </button>
@@ -3269,10 +3260,10 @@ export class OppaiSettings extends LitElement {
         ${renaming || revoking
           ? nothing
           : html`<div class="pk-actions">
-              <button title="Rename" @click=${() => this.startRename(pk)}>
+              <button class="btn-inline" title="Rename" aria-label="Rename ${pk.name}" @click=${() => this.startRename(pk)}>
                 <span class="material-symbols-rounded" style="font-size:18px;">edit</span>
               </button>
-              <button title="Remove" @click=${() => this.startRevoke(pk)}>
+              <button class="btn-inline" title="Remove" aria-label="Remove ${pk.name}" @click=${() => this.startRevoke(pk)}>
                 <span class="material-symbols-rounded" style="font-size:18px;">delete</span>
               </button>
             </div>`}
@@ -3355,12 +3346,16 @@ export class OppaiSettings extends LitElement {
 
   private renderAccount() {
     return html`
+      <section class="card">
+        <div class="who">
+          <span class="face" aria-hidden="true">${(this.user?.username ?? "?").slice(0, 2).toUpperCase()}</span>
+          <div class="name">${this.user?.username}<span>${this.user?.isAdmin ? "Admin" : "Member"}</span></div>
+          ${this.renderSignOut("btn")}
+        </div>
+      </section>
       ${this.renderPasskeys()}
       <section class="card">
-        <h3><span class="material-symbols-rounded">account_circle</span>Account</h3>
-        <p class="card-sub">
-          Signed in as <strong>${this.user?.username}</strong>${this.user?.isAdmin ? " (admin)" : ""}.
-        </p>
+        <h3>Password</h3>
 
         ${this.pwErr
           ? html`<div class="banner error">
@@ -3437,13 +3432,6 @@ export class OppaiSettings extends LitElement {
     const s = this.storage;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">hard_drive</span>Storage</h3>
-        <p class="card-sub">
-          Where OppaiLib keeps things, and how much room is left. Nothing here lives
-          inside the container image unless you left a mapping unset — which is what
-          the warnings are for.
-        </p>
-
         ${this.storageErr
           ? html`<div class="banner error">
               <span class="material-symbols-rounded" style="font-size:18px;">error</span>${this.storageErr}
@@ -3460,14 +3448,13 @@ export class OppaiSettings extends LitElement {
             ${this.storageBusy ? "Reading…" : "Refresh"}
           </button>
           ${this.user?.isAdmin
-            ? html`<button ?disabled=${this.storageBusy} @click=${this.runCleanup}>
+            ? html`<button class="btn" ?disabled=${this.storageBusy} @click=${this.runCleanup}>
                 <span class="material-symbols-rounded" style="font-size:20px;">mop</span>
                 Reclaim space
               </button>`
             : nothing}
           <span class="field-help grow">
-            Reclaiming removes only what can be recreated: chunks of uploads nobody
-            came back to finish, and scratch files from jobs that have ended. It never
+            Reclaiming clears unfinished uploads and scratch files left by jobs that have ended. It never
             touches your media, Libby's memories or model files.
           </span>
         </div>
@@ -3481,7 +3468,7 @@ export class OppaiSettings extends LitElement {
                   </p>`
                 : nothing}
               ${s.mappings.map((m) => this.renderMapping(m))}
-              <h4 style="margin:18px 0 6px;">Reclaimable now</h4>
+              <h4 class="diag-head">Reclaimable now</h4>
               ${s.reclaimable.map((r) => html`<p class="field-help">
                 ${r.label}: <strong>${formatBytes(r.bytes)}</strong>${r.note ? html` — ${r.note}` : nothing}
               </p>`)}
@@ -3493,20 +3480,14 @@ export class OppaiSettings extends LitElement {
   private renderMapping(m: StorageReport["mappings"][number]) {
     const pct = m.totalBytes > 0 ? Math.round((m.usedBytes / m.totalBytes) * 100) : 0;
     return html`
-      <div class="setting-row" style="display:block;">
-        <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
-          <strong>${m.label}</strong>
-          <code style="font-size:12px; opacity:.8;">${m.path}</code>
-          ${m.exists
-            ? nothing
-            : html`<span class="field-help" style="color:var(--oppai-error);">not mapped</span>`}
-          ${m.exists && !m.writable
-            ? html`<span class="field-help" style="color:var(--oppai-error);">read-only</span>`
-            : nothing}
+      <div class="mapping">
+        <div class="mapping-name">
+          ${m.label}
+          <code>${m.path}</code>
+          ${m.exists ? nothing : html`<span class="bad">not mapped</span>`}
+          ${m.exists && !m.writable ? html`<span class="bad">read-only</span>` : nothing}
         </div>
-        <div style="height:6px; border-radius:999px; background:var(--oppai-surface-2); overflow:hidden; margin:6px 0;">
-          <span style="display:block; height:100%; width:${pct}%; background:${pct >= 90 ? "var(--oppai-error)" : "var(--oppai-primary)"};"></span>
-        </div>
+        <div class="bar"><span class=${pct >= 90 ? "full" : ""} style="width:${pct}%"></span></div>
         <p class="field-help">
           ${m.error
             ? m.error
@@ -3549,12 +3530,6 @@ export class OppaiSettings extends LitElement {
     const ui = this.uiDiag;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">speed</span>Performance</h3>
-        <p class="card-sub">
-          Counters and latencies since the server started, or since you last reset them.
-          Nothing here is sent anywhere — it's read straight off this box.
-        </p>
-
         ${this.diagErr
           ? html`<div class="banner error">
               <span class="material-symbols-rounded" style="font-size:18px;">error</span>${this.diagErr}
@@ -3566,7 +3541,7 @@ export class OppaiSettings extends LitElement {
             <span class="material-symbols-rounded" style="font-size:20px;">refresh</span>
             ${this.diagBusy ? "Reading…" : "Refresh"}
           </button>
-          <button ?disabled=${this.diagBusy || !d} @click=${this.resetDiagnostics}>
+          <button class="btn" ?disabled=${this.diagBusy || !d} @click=${this.resetDiagnostics}>
             <span class="material-symbols-rounded" style="font-size:20px;">restart_alt</span>
             Reset counters
           </button>
@@ -3732,8 +3707,6 @@ export class OppaiSettings extends LitElement {
     if (!i) return nothing;
     return html`
       <section class="card">
-        <h3><span class="material-symbols-rounded">info</span>About this server</h3>
-        <p class="card-sub">Set by environment variables; changing them needs a restart.</p>
         ${this.readOnlyField("Version", "The running build.", i.version)}
         ${this.readOnlyField("Libby features", "Included in this exact server build.", (i.features ?? []).join(" · ") || "legacy build")}
         ${this.readOnlyField(
@@ -3749,9 +3722,15 @@ export class OppaiSettings extends LitElement {
   }
 
   // --- Field builders -----------------------------------------------------
+
+  /** What is worth knowing about a setting but not worth reading past every time. */
+  private more(rest: unknown) {
+    return html`<details class="more"><summary>More</summary><div>${rest}</div></details>`;
+  }
+
   private switchField(
     label: string,
-    help: string,
+    help: unknown,
     value: boolean,
     onChange: (v: boolean) => void,
     forceDisabled = false,

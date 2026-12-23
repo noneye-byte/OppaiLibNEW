@@ -126,6 +126,12 @@ class LibraryState(prefs: Prefs) {
     var minRating by mutableIntStateOf(prefs.minRating)
     /** Favourites only, within a kind: favourite videos are a thing worth asking for. */
     var favoritesOnly by mutableStateOf(false)
+    /** Tags picked over a kind's wall, in the order they were picked; all have to be there. */
+    var tags by mutableStateOf<List<String>>(emptyList())
+    /** The kind's most used tags, for the chips, and which kind they are of. */
+    internal var topTags by mutableStateOf<Pair<String, List<String>>?>(null)
+    /** Which row of Fresh finds is up: "Show me others" asks for the next. */
+    internal var freshTurn = 0
     var density by mutableStateOf(prefs.density)
     var query by mutableStateOf("")
     // What was actually asked of the server: the search box once typing settles.
@@ -158,11 +164,12 @@ class LibraryState(prefs: Prefs) {
         scope = SCOPE_HOME
         query = ""; asked = ""
         favoritesOnly = false
+        tags = emptyList()
         findGames = false
         openCollection = null
     }
 
-    internal val filters: List<Any> get() = listOf(kind, favoriteFilter, sort, asked, minRating)
+    internal val filters: List<Any> get() = listOf(kind, favoriteFilter, sort, asked, minRating, tags)
 }
 
 /**
@@ -236,6 +243,7 @@ fun LibraryScreen(
         favorite = if (state.favoriteFilter) 1 else null,
         sort = sort.id,
         minRating = state.minRating.takeIf { it > 0 },
+        tags = state.tags.ifEmpty { null },
     )
 
     /** Starts the grid over from the first page of the current query. */
@@ -261,9 +269,20 @@ fun LibraryScreen(
     fun reloadHome() {
         scope2.launch {
             state.home = loadHome(repo)
-            // A list holds its place when something is put in above it, which would leave
-            // Keep going just off the top of a wall nobody has scrolled yet.
-            if (grid.firstVisibleItemIndex <= 1) grid.scrollToItem(0)
+        }
+    }
+
+    /** Another row of Fresh finds in place of the one that is up. */
+    fun showOthers() {
+        val home = state.home ?: return
+        val turn = ++state.freshTurn
+        scope2.launch {
+            attempt { repo.web.fresh(repo.prefs.recentlyOpened.take(40).joinToString(",").ifEmpty { null }, turn = turn) }
+                .onSuccess { f ->
+                    if (turn == state.freshTurn && f.items.isNotEmpty()) {
+                        state.home = (state.home ?: home).copy(fresh = f.items, picks = f.picks.associateBy { it.id })
+                    }
+                }
         }
     }
 
@@ -305,6 +324,7 @@ fun LibraryScreen(
             scope = next
             selected = emptySet(); selectMode = false
             state.favoritesOnly = false
+            state.tags = emptyList()
             state.openCollection = null
         }
         // A place picked from the chips is that place, not a search over it.
@@ -372,13 +392,17 @@ fun LibraryScreen(
         repo.prefs.sortMode = state.sort
         repo.prefs.minRating = state.minRating
     }
-    LaunchedEffect(state.kind, state.favoriteFilter, sort, asked, state.minRating, state.gridShown) {
+    LaunchedEffect(state.kind, state.favoriteFilter, sort, asked, state.minRating, state.tags, state.gridShown) {
         // Back with the same filters: the grid is as it was left, scroll and all. Only a
         // change of question goes back to the server.
         if (state.gridShown && state.loadedFor != state.filters) reload()
     }
     LaunchedEffect(scope) {
         if (scope == SCOPE_HOME && state.home == null) reloadHome()
+        val kind = state.kind
+        if (kind.isNotEmpty() && state.topTags?.first != kind) {
+            runCatching { repo.web.topTags(kind, CHIPS_SHOWN) }.onSuccess { t -> state.topTags = kind to t.items.map { it.name } }
+        }
     }
     LaunchedEffect(state.stale) {
         if (state.stale) {
@@ -459,6 +483,7 @@ fun LibraryScreen(
                 if (open.only != null) viewer = open.copy(only = open.only.map { if (it.id == updated.id) updated else it })
             },
             onSearchTag = { tag ->
+                state.tags = emptyList()
                 viewer = null // the grid is about to change out from under it
                 query = tag
                 asked = tag
@@ -607,6 +632,7 @@ fun LibraryScreen(
         onGo = { go(it) },
         onCreate = onCreate,
         onBrowse = onBrowse,
+        onOthers = { showOthers() },
     )
 
     Scaffold(
@@ -666,6 +692,11 @@ fun LibraryScreen(
         Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
             // A new question with the old answer still on screen: say it's coming rather
             // than leave the previous filter's tiles looking like the result.
+            // Over the wall and not in it: a pair of tags nothing has is an empty wall, and
+            // the way back out of it is this row.
+            if (state.kind.isNotEmpty() && !selecting) TagBar(
+                repo, state.kind, state.topTags?.takeIf { it.first == state.kind }?.second.orEmpty(), state.tags, { state.tags = it },
+            )
             if (state.gridShown && loading && items.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (!state.gridShown) CollectionsPane(
                 repo = repo,
@@ -688,6 +719,7 @@ fun LibraryScreen(
                         EmptyNote(
                             when {
                                 searching -> "No matches for “$asked”."
+                                state.tags.isNotEmpty() -> if (state.tags.size > 1) "Nothing here has all of those tags." else "Nothing here has that tag."
                                 state.favoriteFilter -> "No favourites here yet. Tap the heart on anything worth keeping."
                                 state.minRating > 0 -> "Nothing here is rated ${state.minRating} stars or more."
                                 else -> "Nothing here yet. The plus below adds something, and Browse finds it."

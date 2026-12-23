@@ -132,7 +132,11 @@ private fun blockAt(ratios: List<Float>, start: Int, width: Float, target: Float
  * most the next few pictures, so when the next page of the library arrives everything
  * already on screen keeps its place and only the foot of the wall changes.
  */
-internal fun layoutWall(ratios: List<Float>, width: Float, target: Float, gap: Float = WALL_GAP): List<WallRow> {
+internal fun layoutWall(
+    ratios: List<Float>, width: Float, target: Float, gap: Float = WALL_GAP,
+    /** Whether the tile at an index may be the tall one of a block. */
+    mayLead: (Int) -> Boolean = { true },
+): List<WallRow> {
     val rows = ArrayList<WallRow>()
     if (width <= 0f) return rows
     var start = 0
@@ -142,7 +146,7 @@ internal fun layoutWall(ratios: List<Float>, width: Float, target: Float, gap: F
     var i = -1
     while (++i < ratios.size) {
         // At the start of a row, and the last thing hung was not a block.
-        if (i == start && rows.lastOrNull()?.block == null) {
+        if (i == start && rows.lastOrNull()?.block == null && mayLead(i)) {
             val block = blockAt(ratios, i, width, target, gap, onLeft)
             if (block != null) {
                 rows += block

@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -59,7 +60,10 @@ internal fun PictureWall(
         val seen = remember { mutableStateMapOf<Long, Float>() }
         val learned = seen.toMap()
         val rows = remember(items, width, density, learned) {
-            layoutWall(items.map { tileRatio(it, learned[it.id] ?: 0f) }, width, rowTarget(density, width))
+            // Only something with a picture stands two rows tall.
+            layoutWall(items.map { tileRatio(it, learned[it.id] ?: 0f) }, width, rowTarget(density, width)) { i ->
+                items[i].run { hasThumb || kind == "image" || kind == "gif" }
+            }
         }
         val tile: @Composable (Int, Modifier, Float) -> Unit = { i, place, across ->
             val m = items[i]
@@ -79,6 +83,16 @@ internal fun PictureWall(
         }
         // The lead shelves first, whatever order they were handed in.
         val hung = remember(shelves) { shelves.sortedBy { !it.lead } }
+        // A list holds its place when something is put in above it, which left Fresh finds just
+        // off the top of a wall nobody had scrolled yet. It is done here because it has to come
+        // after the shelf is in the list: asked for any sooner, it is a scroll to the top of
+        // the list as it was, and the shelf then goes in above that.
+        val leads = hung.count { it.lead }
+        val had = remember { intArrayOf(leads) }
+        LaunchedEffect(leads) {
+            if (leads > had[0] && state.firstVisibleItemIndex <= leads) state.scrollToItem(0)
+            had[0] = leads
+        }
         val pieces = remember(rows, hung, atEnd) { hangShelves(rows, hung.size, hung.count { it.lead }, atEnd) }
         LazyColumn(
             state = state,

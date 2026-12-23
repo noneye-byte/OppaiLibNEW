@@ -24,8 +24,9 @@ jobs:
   checks:
     uses: ./.github/workflows/checks.yml
 
+  # Beside the checks rather than after them: it takes longer than they do, and nothing
+  # it makes leaves this run unless publish, which waits for both, goes ahead.
   apk:
-    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -81,7 +82,9 @@ jobs:
         shell: bash
         run: |
           export ANDROID_VERSION_CODE=$((1000000 + $(git rev-list --count HEAD)))
-          gradle --no-daemon :app:assembleRelease
+          # The project asks for a 2 GB heap, for the sake of whoever builds it on a
+          # laptop. The runner has 16, so R8 is given more room to work in.
+          gradle --no-daemon "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" :app:assembleRelease
 
       - name: Stage APK
         shell: bash
@@ -113,9 +116,6 @@ jobs:
           name: unraid-image-apk
           path: docker/apk
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -136,6 +136,19 @@ jobs:
             type=raw,value=${{ needs.apk.outputs.version }}
             type=sha,prefix=sha-
 
+      # The layers a release leaves alone, which are the only ones worth keeping between
+      # runs. The cache used to be written from the whole image, binary, APK and compiler
+      # output included, and sending all that took longer than building it.
+      - name: Fetch or build the unchanging layers
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime-onnx-base
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=unraid-full
+          cache-to: type=gha,mode=max,scope=unraid-full
+
       - name: Build and publish full Unraid image
         uses: docker/build-push-action@v6
         with:
@@ -147,7 +160,6 @@ jobs:
           labels: ${{ steps.full-meta.outputs.labels }}
           build-args: OPPAI_VERSION=${{ needs.apk.outputs.version }}+${{ github.sha }}
           cache-from: type=gha,scope=unraid-full
-          cache-to: type=gha,mode=max,scope=unraid-full
 
       - name: Generate lean-image metadata
         id: lean-meta
@@ -168,5 +180,4 @@ jobs:
           tags: ${{ steps.lean-meta.outputs.tags }}
           labels: ${{ steps.lean-meta.outputs.labels }}
           build-args: OPPAI_VERSION=${{ needs.apk.outputs.version }}+${{ github.sha }}
-          cache-from: type=gha,scope=unraid-lean
-          cache-to: type=gha,mode=max,scope=unraid-lean
+          cache-from: type=gha,scope=unraid-full

@@ -121,7 +121,7 @@ func (f MediaFilter) order() string {
 type MediaFilter struct {
 	Kind         string // "" = every kind
 	FavoriteOnly bool
-	Tag          string // "" = any tag; the grid's filter chips
+	Tags         []string // every one of them must be on it; the grid's filter chips
 	// MinRating keeps rows rated at least this many stars; 0 means unrated rows too.
 	// The header's Filters menu offers it, because "the good ones" is a question a
 	// sort by rating answers only for the first screenful.
@@ -147,13 +147,13 @@ func (f MediaFilter) where() (string, []any) {
 		clauses = append(clauses, "rating >= ?")
 		args = append(args, f.MinRating)
 	}
-	if f.Tag != "" {
+	for _, tag := range f.Tags {
 		// EXISTS rather than a join, so a row carrying the tag twice (a manual tag the
 		// AI also found) cannot appear twice in the page.
 		clauses = append(clauses, `EXISTS (
 			SELECT 1 FROM media_tags mt JOIN tags t ON t.id = mt.tag_id
 			WHERE mt.media_id = media.id AND t.name = ?)`)
-		args = append(args, f.Tag)
+		args = append(args, tag)
 	}
 	if len(clauses) == 0 {
 		return "", nil

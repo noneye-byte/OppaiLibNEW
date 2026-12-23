@@ -264,8 +264,8 @@ export interface MediaQuery {
   kind?: string;
   /** Words that must all match a title, note, tag or tag category. */
   q?: string;
-  /** One exact tag, as the filter chips use. */
-  tag?: string;
+  /** Exact tags, as the filter chips use; an item must carry every one. */
+  tags?: string[];
   favorite?: boolean;
   /** Rated at least this many stars (1–5); absent or 0 keeps everything. */
   minRating?: number;
@@ -276,6 +276,14 @@ export interface MediaQuery {
   offset?: number;
   /** Cancels this page when the query it belongs to has been superseded. */
   signal?: AbortSignal;
+}
+
+/** Why a video is in Fresh finds: its fit with your taste (`tag` says which word of it),
+ *  its being new, its never having been watched, or its being worth going back to. */
+export interface FreshPick {
+  id: number;
+  why: "taste" | "new" | "unseen" | "again";
+  tag?: string;
 }
 
 /** One page of the library, and the size of what it is a page of. */
@@ -3225,10 +3233,12 @@ async function requestOnce<T>(path: string, opts: RequestInit = {}, timeoutMs = 
     // ComfyUI's lists are the Video studio's to explain, and are polled while ComfyUI
     // restarts, when every failure is expected. Civitai's comments say in place why they
     // cannot be read (no key, mostly) under every picture opened; announcing that each
-    // time was her repeating the same sentence over the thing it was about.
+    // time was her repeating the same sentence over the thing it was about. And whether a
+    // game can be played in the browser is a question most games answer with a 404: she
+    // said "this game has no browser build" over the buttons of nearly every one opened.
     if (path !== "/api/auth/login" && path !== "/api/imagegen/generate" && path !== "/api/imagegen/clip" &&
       !path.startsWith("/api/imagegen/progress/") && !path.startsWith("/api/imagegen/comfy/models") &&
-      !path.startsWith("/api/imagegen/civitai/comments") &&
+      !path.startsWith("/api/imagegen/civitai/comments") && !/^\/api\/media\/\d+\/play$/.test(path) &&
       e instanceof Error && e.message !== "unauthorized") {
       mascotSay(e.message || "Something went wrong.");
     }
@@ -3393,7 +3403,7 @@ export const api = {
     const q = new URLSearchParams();
     if (query.kind) q.set("kind", query.kind);
     if (query.q?.trim()) q.set("q", query.q.trim());
-    if (query.tag) q.set("tag", query.tag);
+    for (const tag of query.tags ?? []) q.append("tag", tag);
     if (query.favorite) q.set("favorite", "1");
     if (query.minRating) q.set("minRating", String(query.minRating));
     if (query.sort && query.sort !== "newest") q.set("sort", query.sort);
@@ -3411,16 +3421,18 @@ export const api = {
   mediaMonths: (query: MediaQuery = {}) => {
     const q = new URLSearchParams({ tz: String(-new Date().getTimezoneOffset()) });
     if (query.kind) q.set("kind", query.kind);
-    if (query.tag) q.set("tag", query.tag);
+    for (const tag of query.tags ?? []) q.append("tag", tag);
     if (query.favorite) q.set("favorite", "1");
     if (query.minRating) q.set("minRating", String(query.minRating));
     return request<{ months: MonthCount[] }>(`/api/media/months?${q}`, { signal: query.signal });
   },
 
-  /** The tags worth offering as filter chips, most-used first. */
-  topTags: (kind = "", limit = 12, signal?: AbortSignal) => {
+  /** The tags worth offering as filter chips, most-used first; with words, the ones that
+      have all of them in their name. */
+  topTags: (kind = "", limit = 12, words = "", signal?: AbortSignal) => {
     const q = new URLSearchParams();
     if (kind) q.set("kind", kind);
+    if (words.trim()) q.set("q", words.trim());
     q.set("limit", String(limit));
     return request<{ items: TagCount[] }>(`/api/tags/top?${q}`, { signal });
   },
@@ -3484,9 +3496,14 @@ export const api = {
   recentBookmarks: (limit = 50, signal?: AbortSignal) =>
     request<{ bookmarks: Bookmark[] }>(`/api/bookmarks?limit=${limit}`, { signal }),
   bookmarkThumbURL: (id: number) => `/api/bookmarks/${id}/thumb`,
-  /** What to carry on with: items left part-way through, most recent first. */
-  resumeShelf: (signal?: AbortSignal) =>
-    request<{ items: Media[]; progress: MediaProgress[] }>("/api/resume", { signal }),
+  /** Home's Fresh finds: videos to put on, and why each is there. The row holds still for
+      a day; `turn` asks for another. `seen` is what this device has opened. */
+  freshMedia: (seen: number[], turn = 0, signal?: AbortSignal) => {
+    const q = new URLSearchParams();
+    if (seen.length) q.set("seen", seen.join(","));
+    if (turn) q.set("turn", String(turn));
+    return request<{ items: Media[]; picks: FreshPick[] }>(`/api/media/fresh?${q}`, { signal });
+  },
   /** Home's Libby Suggested row. `seen` is what this device has opened, which only it
       knows; `because` is the tags that did the most to pick the row. */
   suggestedMedia: (seen: number[], signal?: AbortSignal) =>
@@ -3821,6 +3838,12 @@ export const api = {
 
   // HTML5 game builds. playInfo 404s for a game that is only a download, which is
   // how the viewer decides whether to offer a Play button at all.
+  /** Gives a game another picture: a file, or one of its screenshots or gallery pictures. */
+  setGameCover: (gameId: number, from: File | { screenshot: string } | { mediaId: number }) => {
+    let body: BodyInit = from instanceof File ? new FormData() : JSON.stringify(from);
+    if (from instanceof File) (body as FormData).set("cover", from);
+    return request<Media>(`/api/media/${gameId}/cover`, { method: "PUT", body });
+  },
   gamePlayInfo: (gameId: number) => request<GamePlayInfo>(`/api/media/${gameId}/play`),
   gamePlayURL: (gameId: number) => `/api/media/${gameId}/play/`,
   // Turn a scrap of (spoken) natural language into a fuller prompt + negative prompt.

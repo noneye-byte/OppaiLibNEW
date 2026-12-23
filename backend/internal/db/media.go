@@ -175,6 +175,39 @@ func (d *DB) SetThumbPath(ctx context.Context, id int64, rel string) error {
 	return err
 }
 
+// SwapThumb replaces one thumbnail with another, or with none when next is "", if it is
+// still the one on the row. Quietly: updated_at stays, because this is the server tidying
+// a picture and not anyone changing the item. With none left there is no shape either, so
+// a size read off a picture that is gone goes with it.
+func (d *DB) SwapThumb(ctx context.Context, id int64, was, next string) error {
+	if next == "" {
+		_, err := d.sql.ExecContext(ctx,
+			`UPDATE media SET thumb_path = NULL, width = NULL, height = NULL WHERE id = ? AND thumb_path = ?`, id, was)
+		return err
+	}
+	_, err := d.sql.ExecContext(ctx, `UPDATE media SET thumb_path = ? WHERE id = ? AND thumb_path = ?`, next, id, was)
+	return err
+}
+
+// SetGameCover gives a game a different picture. Its old one's size is forgotten, to be
+// measured again from the new one.
+func (d *DB) SetGameCover(ctx context.Context, id int64, rel string) error {
+	_, err := d.sql.ExecContext(ctx,
+		`UPDATE media SET thumb_path = ?, width = NULL, height = NULL, updated_at = ? WHERE id = ? AND kind = 'game'`,
+		rel, now(), id)
+	return err
+}
+
+// GameCovers returns every game that has a picture, for the pass that measures them.
+func (d *DB) GameCovers(ctx context.Context) ([]*MediaRow, error) {
+	rows, err := d.sql.QueryContext(ctx, `SELECT `+mediaColumns+`
+		FROM media WHERE kind = 'game' AND COALESCE(thumb_path, '') <> '' ORDER BY created_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	return scanMediaRows(rows)
+}
+
 // SetPageCount records how many pages a comic archive holds.
 func (d *DB) SetPageCount(ctx context.Context, id int64, pages int) error {
 	_, err := d.sql.ExecContext(ctx,

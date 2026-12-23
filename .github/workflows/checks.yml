@@ -1,9 +1,9 @@
 name: Checks
 
-# The gate in front of everything that ships. Both release workflows call this
-# first (`needs: checks`), so a push to main that breaks a test never reaches
-# GHCR or the APK — pushing to main *is* the release here, and there is no
-# review step between the push and the image.
+# The gate in front of everything that ships. Both release workflows call this and
+# publish nothing until it passes (`needs: checks`), so a push to main that breaks a
+# test never reaches GHCR or the APK — pushing to main *is* the release here, and
+# there is no review step between the push and the image.
 #
 # Callable (`workflow_call`) rather than duplicated into each release workflow:
 # one definition of "the tests pass", used by the publish, the APK build, and

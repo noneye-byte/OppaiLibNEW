@@ -28,9 +28,9 @@ test("a search carries every filter beside the words", () => {
 });
 
 test("on a kind section the chip narrows and the menu's kind is ignored", () => {
-  const q = buildQuery("video", "", "swimsuit", { kind: "image", favorite: true, minRating: 0 }, "newest");
-  assert.deepEqual(q, { sort: "newest", kind: "video", tag: "swimsuit", favorite: true });
-  assert.deepEqual(buildQuery("video", "", "All", NO_FILTERS, "newest"), { sort: "newest", kind: "video" });
+  const q = buildQuery("video", "", ["swimsuit", "beach"], { kind: "image", favorite: true, minRating: 0 }, "newest");
+  assert.deepEqual(q, { sort: "newest", kind: "video", tags: ["swimsuit", "beach"], favorite: true });
+  assert.deepEqual(buildQuery("video", "", [], NO_FILTERS, "newest"), { sort: "newest", kind: "video" });
 });
 
 test("Favorites is favourites whatever the menu says, and can still pick a kind", () => {

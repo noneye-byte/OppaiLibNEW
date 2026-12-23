@@ -54,9 +54,13 @@ ldflags, so there is nothing to edit there.
   `connectedCallback` at element-upgrade time, *before* re-applying property bindings
   set beforehand — so a view is rendered only once its chunk is in (`ready()` in
   `views/library.ts`). Writing the element out early gives it `undefined` properties.
-- **View transitions are asynchronous.** `withViewTransition(cb)` hands `cb` to
-  `document.startViewTransition`, which calls it later. State the callback sets is not
-  set when the call returns; loads that depend on it belong *inside* the callback.
+- **No view transitions.** `document.startViewTransition` freezes the page while it runs:
+  every click in the quarter second after changing section or tab was dropped, and it
+  read as "the buttons are broken". Change the state outright and `fadeIn()` the new pane
+  (`web/src/motion.ts`), which takes clicks from its first frame.
+- **A wall is drawn through `hang()`.** Library walls sit behind a `guard` so that typing,
+  progress and menus do not lay them out again. State a tile or a strip starts reading
+  must be added to its list, or the wall goes on showing the old value.
 - **Android re-serializes the chat workspace on save.** A field added to the Go
   `chatCharacter` (or a stored message — `sticker` is the latest) must also be added to
   `android/.../data/Models.kt`, or the phone reads it, drops it, and writes the object

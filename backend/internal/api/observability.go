@@ -35,7 +35,11 @@ import (
 const slowRequest = 3 * time.Second
 
 // observe wraps the router with access logging and metrics.
-func (s *Server) observe(mux *http.ServeMux) http.Handler {
+//
+// inner is put between the recorder and the router, so what is recorded is what went out
+// on the wire: a compressed answer counts for what it cost, not for what it held.
+func (s *Server) observe(mux *http.ServeMux, inner func(http.Handler) http.Handler) http.Handler {
+	next := inner(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Ask the router which pattern will handle this, before handling it. An
 		// unmatched request has no pattern and is bucketed under one key.
@@ -85,7 +89,7 @@ func (s *Server) observe(mux *http.ServeMux) http.Handler {
 			}
 		}()
 
-		mux.ServeHTTP(rec, r)
+		next.ServeHTTP(rec, r)
 	})
 }
 

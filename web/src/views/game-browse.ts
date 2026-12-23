@@ -12,6 +12,7 @@ import {
   type GameUpdatesResponse,
 } from "../api.js";
 import { requestOpenMedia } from "../chat-links.js";
+import { launchyGameLink } from "../launchy.js";
 
 /**
  * The Games tab's other three faces: itch.io, F95zone, and the updates waiting.
@@ -71,7 +72,7 @@ export class OppaiGameBrowse extends LitElement {
       .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
       .searchbox {
         flex: 1; min-width: 220px; max-width: 520px; height: 44px;
-        background: var(--oppai-surface-2); border-radius: 22px;
+        background: var(--oppai-surface-2); border-radius: 12px;
         display: flex; align-items: center; gap: 10px; padding: 0 16px;
       }
       .searchbox input {
@@ -82,23 +83,26 @@ export class OppaiGameBrowse extends LitElement {
 
       .chips { display: flex; gap: 8px; margin: 0 0 18px; flex-wrap: wrap; }
       .chip {
-        height: 36px; padding: 0 16px; border-radius: 18px; font-size: 13px; font-weight: 500;
+        height: 36px; padding: 0 13px; border-radius: 10px; font-size: 14px; font-weight: 600;
         font-family: inherit; cursor: pointer; display: flex; align-items: center; gap: 6px;
-        background: transparent; color: var(--oppai-text-dim); border: 1px solid var(--oppai-border-strong);
+        background: var(--oppai-surface); color: var(--oppai-text-dim); border: 0;
         transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
       }
       .chip:hover { background: var(--oppai-nav-hover); }
-      .chip[aria-pressed="true"] { background: var(--oppai-accent); color: var(--oppai-on-accent); border-color: var(--oppai-accent); }
+      .chip[aria-pressed="true"] { background: var(--oppai-primary); color: var(--oppai-on-primary); }
       .chip:disabled { opacity: 0.5; cursor: default; }
       .chip.ghost { color: var(--oppai-primary-bright); }
 
       .btn-primary, .btn-outline {
-        display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 20px;
-        border-radius: 20px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+        display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px;
+        border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
         text-decoration: none; white-space: nowrap;
       }
-      .btn-primary { background: var(--oppai-accent); color: var(--oppai-on-accent); border: none; }
-      .btn-outline { background: transparent; color: var(--oppai-text); border: 1px solid var(--oppai-border-strong); }
+      .btn-primary { background: var(--oppai-primary); color: var(--oppai-on-primary); border: none; }
+      .btn-outline { background: var(--oppai-surface-2); color: var(--oppai-text); border: 0; }
+      .btn-outline:hover { background: var(--oppai-nav-hover); }
+      .btn-primary:focus-visible, .btn-outline:focus-visible, .icon-btn:focus-visible, .tile:focus-visible .tile-media { outline: 3px solid var(--oppai-primary); outline-offset: 2px; }
+      .tile:focus { outline: none; }
       .btn-primary:disabled, .btn-outline:disabled { opacity: 0.5; cursor: default; }
 
       /* The sign-in card. */
@@ -127,13 +131,14 @@ export class OppaiGameBrowse extends LitElement {
         transition: transform 0.28s var(--oppai-ease-emphasized), box-shadow 0.28s var(--oppai-ease-emphasized);
       }
       .tile:hover .tile-media { transform: translateY(-4px) scale(1.02); box-shadow: 0 12px 28px rgba(0,0,0,.4); }
-      .tile-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      /* Whole: a cover here is anything from a box to a banner, and its title is on it. */
+      .tile-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
       .tile-blank { position: absolute; inset: 0; display: grid; place-items: center; color: var(--oppai-text-muted); }
       .badge {
         position: absolute; top: 8px; left: 8px; display: inline-flex; align-items: center; gap: 4px;
         font-size: 11px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); padding: 3px 8px; border-radius: 8px;
       }
-      .badge.owned { background: var(--oppai-accent); color: var(--oppai-on-accent); }
+      .badge.owned { background: var(--oppai-primary); color: var(--oppai-on-primary); }
       .tile-meta { padding: 10px 2px 0; }
       .tile-title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .tile-sub { font-size: 12px; color: var(--oppai-text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -169,14 +174,14 @@ export class OppaiGameBrowse extends LitElement {
         display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: 14px;
         background: var(--oppai-surface-1); border: 1px solid var(--oppai-border, rgba(255,255,255,.08)); margin-bottom: 10px;
       }
-      .urow img { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--oppai-surface-2); flex: 0 0 auto; }
-      .urow .cover-blank { width: 56px; height: 56px; border-radius: 10px; display: grid; place-items: center; background: var(--oppai-surface-2); color: var(--oppai-text-muted); flex: 0 0 auto; }
+      .urow img { width: 112px; height: 63px; border-radius: 8px; object-fit: contain; background: var(--oppai-surface-2); flex: 0 0 auto; }
+      .urow .cover-blank { width: 112px; height: 63px; border-radius: 8px; display: grid; place-items: center; background: var(--oppai-surface-2); color: var(--oppai-text-muted); flex: 0 0 auto; }
       .urow .body { flex: 1; min-width: 0; }
       .urow .t { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .urow .v { font-size: 13px; color: var(--oppai-text-muted); margin-top: 2px; }
       .urow .log { font-size: 12px; color: var(--oppai-text-dim); margin-top: 6px; white-space: pre-wrap; max-height: 96px; overflow: hidden; }
       .urow .acts { display: flex; gap: 6px; flex: 0 0 auto; }
-      .icon-btn { border: 1px solid var(--oppai-border-strong); background: transparent; color: var(--oppai-text); border-radius: 50%; width: 38px; height: 38px; display: grid; place-items: center; cursor: pointer; }
+      .icon-btn { border: 0; background: var(--oppai-surface-2); color: var(--oppai-text); border-radius: 12px; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; }
       .icon-btn:hover { background: var(--oppai-nav-hover); }
     `,
   ];
@@ -543,7 +548,10 @@ export class OppaiGameBrowse extends LitElement {
             ${it.libraryId
               ? html`<button class="btn-primary" @click=${() => { requestOpenMedia(this, it.libraryId!); this.detail = null; }}>
                   <span class="material-symbols-rounded" style="font-size:20px;">check_circle</span>In library — open
-                </button>`
+                </button>
+                <a class="btn-outline" href=${launchyGameLink(it.libraryId)} title="Shows it in Launchy on this PC">
+                  <span class="material-symbols-rounded" style="font-size:20px;">sports_esports</span>Open in Launchy
+                </a>`
               : html`<button class="btn-primary" ?disabled=${this.adding} @click=${() => void this.add()}>
                   <span class="material-symbols-rounded" style="font-size:20px;">library_add</span>
                   ${this.adding ? "Adding…" : "Add to library"}
@@ -589,8 +597,11 @@ export class OppaiGameBrowse extends LitElement {
               </div>
               <div class="acts">
                 <button class="icon-btn" title="Open in the library" @click=${() => requestOpenMedia(this, g.id)}>
-                  <span class="material-symbols-rounded">sports_esports</span>
+                  <span class="material-symbols-rounded">open_in_full</span>
                 </button>
+                <a class="icon-btn" title="Open in Launchy, on this PC" href=${launchyGameLink(g.id)}>
+                  <span class="material-symbols-rounded">sports_esports</span>
+                </a>
                 <a class="icon-btn" title="Open the page" href=${g.remote.url} target="_blank" rel="noreferrer">
                   <span class="material-symbols-rounded">open_in_new</span>
                 </a>

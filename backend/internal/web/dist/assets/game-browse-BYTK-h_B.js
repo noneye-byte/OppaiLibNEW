@@ -1,4 +1,4 @@
-import{a as m,e as l,m as c,b as t,A as n,an as g,q as b,r as v,i as x,w as f,v as o,t as y}from"./index-BgbJGLDz.js";var w=Object.defineProperty,$=Object.getOwnPropertyDescriptor,r=(e,i,s,d)=>{for(var p=d>1?void 0:d?$(i,s):i,h=e.length-1,u;h>=0;h--)(u=e[h])&&(p=(d?u(i,s,p):u(p))||p);return d&&p&&w(i,s,p),p};let a=class extends m{constructor(){super(...arguments),this.site="itch",this.sites=null,this.sitesError="",this.cookie="",this.signingIn=!1,this.signInError="",this.query="",this.draft="",this.sort="",this.items=[],this.page=1,this.hasMore=!1,this.loading=!1,this.error="",this.detail=null,this.detailLoading=!1,this.adding=!1,this.shot="",this.updates=null,this.updatesLoading=!1,this.sweepTimer=null}connectedCallback(){super.connectedCallback(),this.loadSites(),this.site==="updates"&&this.loadUpdates()}disconnectedCallback(){super.disconnectedCallback(),this.stopSweepPoll()}updated(e){var i;e.has("site")&&(this.items=[],this.query="",this.draft="",this.sort="",this.error="",this.detail=null,this.site==="updates"?this.loadUpdates():(i=this.account)!=null&&i.signedIn&&this.search(1))}get account(){return!this.sites||this.site==="updates"?null:this.sites.sites.find(e=>e.site===this.site)??null}async loadSites(){var e;try{this.sites=await l.gameSites(),this.sitesError="",this.site!=="updates"&&((e=this.account)!=null&&e.signedIn)&&!this.items.length&&this.search(1)}catch(i){this.sitesError=i.message}}async signIn(){if(this.site==="updates")return;const e=this.site;this.signingIn=!0,this.signInError="";try{const i=await l.gameSiteLogin(e,{cookie:this.cookie.trim()});this.sites=this.sites?{...this.sites,sites:this.sites.sites.map(s=>s.site===e?i:s)}:this.sites,this.cookie="",i.signedIn&&this.search(1)}catch(i){this.signInError=i.message}finally{this.signingIn=!1}}async signOut(){if(this.site==="updates")return;const e=this.site;try{const i=await l.gameSiteLogout(e);this.sites=this.sites?{...this.sites,sites:this.sites.sites.map(s=>s.site===e?i:s)}:this.sites,this.items=[]}catch(i){c(i.message,"error")}}async toggleNsfw(){if(!this.sites)return;const e=!this.sites.itchNsfw;try{await l.saveSettings({itchNsfw:e}),this.sites={...this.sites,itchNsfw:e},this.search(1)}catch(i){c(i.message,"error")}}async search(e){if(this.site==="updates")return;const i=this.site;this.loading=!0,this.error="",e===1&&(this.items=[]);try{const s=await l.gameBrowse(i,this.query,this.sort,e);if(this.site!==i)return;this.items=e===1?s.items:[...this.items,...s.items],this.page=s.page,this.hasMore=s.hasMore}catch(s){this.error=s.message,/sign in/i.test(this.error)&&this.loadSites()}finally{this.loading=!1}}submit(e){e.preventDefault(),this.query=this.draft.trim(),this.search(1)}async open(e){var i;this.detail=e,this.shot="",this.detailLoading=!0;try{const{item:s}=await l.gameBrowseDetail(e);((i=this.detail)==null?void 0:i.id)===e.id&&(this.detail=s)}catch{}finally{this.detailLoading=!1}}async add(){const e=this.detail;if(e){this.adding=!0;try{const i=await l.gameBrowseAdd({url:e.url,id:e.id,version:e.version});this.items=this.items.map(s=>s.id===e.id&&s.site===e.site?{...s,libraryId:i.id}:s),this.detail={...e,libraryId:i.id},c(i.created?`Added ${e.title} to the library.`:`${e.title} was already in the library.`),this.dispatchEvent(new CustomEvent("imported",{bubbles:!0,composed:!0}))}catch(i){c(i.message,"error")}finally{this.adding=!1}}}async loadUpdates(){this.updatesLoading=!0;try{this.updates=await l.gameUpdates(),this.updates.sweep.running?this.startSweepPoll():this.stopSweepPoll()}catch(e){c(e.message,"error")}finally{this.updatesLoading=!1}}async checkAll(){try{await l.gameUpdatesCheck(),this.startSweepPoll(),this.loadUpdates()}catch(e){c(e.message,"error")}}startSweepPoll(){this.sweepTimer==null&&(this.sweepTimer=window.setInterval(()=>void this.loadUpdates(),2500))}stopSweepPoll(){this.sweepTimer!=null&&(clearInterval(this.sweepTimer),this.sweepTimer=null)}async acknowledge(e){try{await l.acknowledgeGameRemote(e),this.loadUpdates(),this.dispatchEvent(new CustomEvent("imported",{bubbles:!0,composed:!0}))}catch(i){c(i.message,"error")}}render(){if(this.site==="updates")return this.renderUpdates();if(this.sitesError)return t`<div class="empty">${this.sitesError}</div>`;if(!this.sites)return t`<div class="empty"><md-circular-progress indeterminate></md-circular-progress></div>`;const e=this.account;return e!=null&&e.signedIn?t`
+import{a as b,e as l,m as c,b as t,A as n,an as g,b5 as m,q as v,r as x,i as f,w as y,v as o,t as w}from"./index-LOMb9MEP.js";var $=Object.defineProperty,k=Object.getOwnPropertyDescriptor,r=(e,i,s,d)=>{for(var p=d>1?void 0:d?k(i,s):i,h=e.length-1,u;h>=0;h--)(u=e[h])&&(p=(d?u(i,s,p):u(p))||p);return d&&p&&$(i,s,p),p};let a=class extends b{constructor(){super(...arguments),this.site="itch",this.sites=null,this.sitesError="",this.cookie="",this.signingIn=!1,this.signInError="",this.query="",this.draft="",this.sort="",this.items=[],this.page=1,this.hasMore=!1,this.loading=!1,this.error="",this.detail=null,this.detailLoading=!1,this.adding=!1,this.shot="",this.updates=null,this.updatesLoading=!1,this.sweepTimer=null}connectedCallback(){super.connectedCallback(),this.loadSites(),this.site==="updates"&&this.loadUpdates()}disconnectedCallback(){super.disconnectedCallback(),this.stopSweepPoll()}updated(e){var i;e.has("site")&&(this.items=[],this.query="",this.draft="",this.sort="",this.error="",this.detail=null,this.site==="updates"?this.loadUpdates():(i=this.account)!=null&&i.signedIn&&this.search(1))}get account(){return!this.sites||this.site==="updates"?null:this.sites.sites.find(e=>e.site===this.site)??null}async loadSites(){var e;try{this.sites=await l.gameSites(),this.sitesError="",this.site!=="updates"&&((e=this.account)!=null&&e.signedIn)&&!this.items.length&&this.search(1)}catch(i){this.sitesError=i.message}}async signIn(){if(this.site==="updates")return;const e=this.site;this.signingIn=!0,this.signInError="";try{const i=await l.gameSiteLogin(e,{cookie:this.cookie.trim()});this.sites=this.sites?{...this.sites,sites:this.sites.sites.map(s=>s.site===e?i:s)}:this.sites,this.cookie="",i.signedIn&&this.search(1)}catch(i){this.signInError=i.message}finally{this.signingIn=!1}}async signOut(){if(this.site==="updates")return;const e=this.site;try{const i=await l.gameSiteLogout(e);this.sites=this.sites?{...this.sites,sites:this.sites.sites.map(s=>s.site===e?i:s)}:this.sites,this.items=[]}catch(i){c(i.message,"error")}}async toggleNsfw(){if(!this.sites)return;const e=!this.sites.itchNsfw;try{await l.saveSettings({itchNsfw:e}),this.sites={...this.sites,itchNsfw:e},this.search(1)}catch(i){c(i.message,"error")}}async search(e){if(this.site==="updates")return;const i=this.site;this.loading=!0,this.error="",e===1&&(this.items=[]);try{const s=await l.gameBrowse(i,this.query,this.sort,e);if(this.site!==i)return;this.items=e===1?s.items:[...this.items,...s.items],this.page=s.page,this.hasMore=s.hasMore}catch(s){this.error=s.message,/sign in/i.test(this.error)&&this.loadSites()}finally{this.loading=!1}}submit(e){e.preventDefault(),this.query=this.draft.trim(),this.search(1)}async open(e){var i;this.detail=e,this.shot="",this.detailLoading=!0;try{const{item:s}=await l.gameBrowseDetail(e);((i=this.detail)==null?void 0:i.id)===e.id&&(this.detail=s)}catch{}finally{this.detailLoading=!1}}async add(){const e=this.detail;if(e){this.adding=!0;try{const i=await l.gameBrowseAdd({url:e.url,id:e.id,version:e.version});this.items=this.items.map(s=>s.id===e.id&&s.site===e.site?{...s,libraryId:i.id}:s),this.detail={...e,libraryId:i.id},c(i.created?`Added ${e.title} to the library.`:`${e.title} was already in the library.`),this.dispatchEvent(new CustomEvent("imported",{bubbles:!0,composed:!0}))}catch(i){c(i.message,"error")}finally{this.adding=!1}}}async loadUpdates(){this.updatesLoading=!0;try{this.updates=await l.gameUpdates(),this.updates.sweep.running?this.startSweepPoll():this.stopSweepPoll()}catch(e){c(e.message,"error")}finally{this.updatesLoading=!1}}async checkAll(){try{await l.gameUpdatesCheck(),this.startSweepPoll(),this.loadUpdates()}catch(e){c(e.message,"error")}}startSweepPoll(){this.sweepTimer==null&&(this.sweepTimer=window.setInterval(()=>void this.loadUpdates(),2500))}stopSweepPoll(){this.sweepTimer!=null&&(clearInterval(this.sweepTimer),this.sweepTimer=null)}async acknowledge(e){try{await l.acknowledgeGameRemote(e),this.loadUpdates(),this.dispatchEvent(new CustomEvent("imported",{bubbles:!0,composed:!0}))}catch(i){c(i.message,"error")}}render(){if(this.site==="updates")return this.renderUpdates();if(this.sitesError)return t`<div class="empty">${this.sitesError}</div>`;if(!this.sites)return t`<div class="empty"><md-circular-progress indeterminate></md-circular-progress></div>`;const e=this.account;return e!=null&&e.signedIn?t`
       ${this.renderBar(e)}
       ${this.renderChips()}
       ${this.renderGrid()}
@@ -106,7 +106,10 @@ import{a as m,e as l,m as c,b as t,A as n,an as g,q as b,r as v,i as x,w as f,v 
           <div class="actions">
             ${e.libraryId?t`<button class="btn-primary" @click=${()=>{g(this,e.libraryId),this.detail=null}}>
                   <span class="material-symbols-rounded" style="font-size:20px;">check_circle</span>In library — open
-                </button>`:t`<button class="btn-primary" ?disabled=${this.adding} @click=${()=>void this.add()}>
+                </button>
+                <a class="btn-outline" href=${m(e.libraryId)} title="Shows it in Launchy on this PC">
+                  <span class="material-symbols-rounded" style="font-size:20px;">sports_esports</span>Open in Launchy
+                </a>`:t`<button class="btn-primary" ?disabled=${this.adding} @click=${()=>void this.add()}>
                   <span class="material-symbols-rounded" style="font-size:20px;">library_add</span>
                   ${this.adding?"Adding…":"Add to library"}
                 </button>`}
@@ -137,8 +140,11 @@ import{a as m,e as l,m as c,b as t,A as n,an as g,q as b,r as v,i as x,w as f,v 
               </div>
               <div class="acts">
                 <button class="icon-btn" title="Open in the library" @click=${()=>g(this,s.id)}>
-                  <span class="material-symbols-rounded">sports_esports</span>
+                  <span class="material-symbols-rounded">open_in_full</span>
                 </button>
+                <a class="icon-btn" title="Open in Launchy, on this PC" href=${m(s.id)}>
+                  <span class="material-symbols-rounded">sports_esports</span>
+                </a>
                 <a class="icon-btn" title="Open the page" href=${s.remote.url} target="_blank" rel="noreferrer">
                   <span class="material-symbols-rounded">open_in_new</span>
                 </a>
@@ -147,13 +153,13 @@ import{a as m,e as l,m as c,b as t,A as n,an as g,q as b,r as v,i as x,w as f,v 
                 </button>
               </div>
             </div>`)}
-    `}};a.styles=[b,v,x`
+    `}};a.styles=[v,x,f`
       :host { display: block; color: var(--oppai-text); }
 
       .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
       .searchbox {
         flex: 1; min-width: 220px; max-width: 520px; height: 44px;
-        background: var(--oppai-surface-2); border-radius: 22px;
+        background: var(--oppai-surface-2); border-radius: 12px;
         display: flex; align-items: center; gap: 10px; padding: 0 16px;
       }
       .searchbox input {
@@ -164,23 +170,26 @@ import{a as m,e as l,m as c,b as t,A as n,an as g,q as b,r as v,i as x,w as f,v 
 
       .chips { display: flex; gap: 8px; margin: 0 0 18px; flex-wrap: wrap; }
       .chip {
-        height: 36px; padding: 0 16px; border-radius: 18px; font-size: 13px; font-weight: 500;
+        height: 36px; padding: 0 13px; border-radius: 10px; font-size: 14px; font-weight: 600;
         font-family: inherit; cursor: pointer; display: flex; align-items: center; gap: 6px;
-        background: transparent; color: var(--oppai-text-dim); border: 1px solid var(--oppai-border-strong);
+        background: var(--oppai-surface); color: var(--oppai-text-dim); border: 0;
         transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
       }
       .chip:hover { background: var(--oppai-nav-hover); }
-      .chip[aria-pressed="true"] { background: var(--oppai-accent); color: var(--oppai-on-accent); border-color: var(--oppai-accent); }
+      .chip[aria-pressed="true"] { background: var(--oppai-primary); color: var(--oppai-on-primary); }
       .chip:disabled { opacity: 0.5; cursor: default; }
       .chip.ghost { color: var(--oppai-primary-bright); }
 
       .btn-primary, .btn-outline {
-        display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 20px;
-        border-radius: 20px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+        display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px;
+        border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
         text-decoration: none; white-space: nowrap;
       }
-      .btn-primary { background: var(--oppai-accent); color: var(--oppai-on-accent); border: none; }
-      .btn-outline { background: transparent; color: var(--oppai-text); border: 1px solid var(--oppai-border-strong); }
+      .btn-primary { background: var(--oppai-primary); color: var(--oppai-on-primary); border: none; }
+      .btn-outline { background: var(--oppai-surface-2); color: var(--oppai-text); border: 0; }
+      .btn-outline:hover { background: var(--oppai-nav-hover); }
+      .btn-primary:focus-visible, .btn-outline:focus-visible, .icon-btn:focus-visible, .tile:focus-visible .tile-media { outline: 3px solid var(--oppai-primary); outline-offset: 2px; }
+      .tile:focus { outline: none; }
       .btn-primary:disabled, .btn-outline:disabled { opacity: 0.5; cursor: default; }
 
       /* The sign-in card. */
@@ -209,13 +218,14 @@ import{a as m,e as l,m as c,b as t,A as n,an as g,q as b,r as v,i as x,w as f,v 
         transition: transform 0.28s var(--oppai-ease-emphasized), box-shadow 0.28s var(--oppai-ease-emphasized);
       }
       .tile:hover .tile-media { transform: translateY(-4px) scale(1.02); box-shadow: 0 12px 28px rgba(0,0,0,.4); }
-      .tile-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      /* Whole: a cover here is anything from a box to a banner, and its title is on it. */
+      .tile-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
       .tile-blank { position: absolute; inset: 0; display: grid; place-items: center; color: var(--oppai-text-muted); }
       .badge {
         position: absolute; top: 8px; left: 8px; display: inline-flex; align-items: center; gap: 4px;
         font-size: 11px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); padding: 3px 8px; border-radius: 8px;
       }
-      .badge.owned { background: var(--oppai-accent); color: var(--oppai-on-accent); }
+      .badge.owned { background: var(--oppai-primary); color: var(--oppai-on-primary); }
       .tile-meta { padding: 10px 2px 0; }
       .tile-title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .tile-sub { font-size: 12px; color: var(--oppai-text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -251,13 +261,13 @@ import{a as m,e as l,m as c,b as t,A as n,an as g,q as b,r as v,i as x,w as f,v 
         display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: 14px;
         background: var(--oppai-surface-1); border: 1px solid var(--oppai-border, rgba(255,255,255,.08)); margin-bottom: 10px;
       }
-      .urow img { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--oppai-surface-2); flex: 0 0 auto; }
-      .urow .cover-blank { width: 56px; height: 56px; border-radius: 10px; display: grid; place-items: center; background: var(--oppai-surface-2); color: var(--oppai-text-muted); flex: 0 0 auto; }
+      .urow img { width: 112px; height: 63px; border-radius: 8px; object-fit: contain; background: var(--oppai-surface-2); flex: 0 0 auto; }
+      .urow .cover-blank { width: 112px; height: 63px; border-radius: 8px; display: grid; place-items: center; background: var(--oppai-surface-2); color: var(--oppai-text-muted); flex: 0 0 auto; }
       .urow .body { flex: 1; min-width: 0; }
       .urow .t { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .urow .v { font-size: 13px; color: var(--oppai-text-muted); margin-top: 2px; }
       .urow .log { font-size: 12px; color: var(--oppai-text-dim); margin-top: 6px; white-space: pre-wrap; max-height: 96px; overflow: hidden; }
       .urow .acts { display: flex; gap: 6px; flex: 0 0 auto; }
-      .icon-btn { border: 1px solid var(--oppai-border-strong); background: transparent; color: var(--oppai-text); border-radius: 50%; width: 38px; height: 38px; display: grid; place-items: center; cursor: pointer; }
+      .icon-btn { border: 0; background: var(--oppai-surface-2); color: var(--oppai-text); border-radius: 12px; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; }
       .icon-btn:hover { background: var(--oppai-nav-hover); }
-    `];r([f()],a.prototype,"site",2);r([o()],a.prototype,"sites",2);r([o()],a.prototype,"sitesError",2);r([o()],a.prototype,"cookie",2);r([o()],a.prototype,"signingIn",2);r([o()],a.prototype,"signInError",2);r([o()],a.prototype,"query",2);r([o()],a.prototype,"draft",2);r([o()],a.prototype,"sort",2);r([o()],a.prototype,"items",2);r([o()],a.prototype,"page",2);r([o()],a.prototype,"hasMore",2);r([o()],a.prototype,"loading",2);r([o()],a.prototype,"error",2);r([o()],a.prototype,"detail",2);r([o()],a.prototype,"detailLoading",2);r([o()],a.prototype,"adding",2);r([o()],a.prototype,"shot",2);r([o()],a.prototype,"updates",2);r([o()],a.prototype,"updatesLoading",2);a=r([y("oppai-game-browse")],a);export{a as OppaiGameBrowse};
+    `];r([y()],a.prototype,"site",2);r([o()],a.prototype,"sites",2);r([o()],a.prototype,"sitesError",2);r([o()],a.prototype,"cookie",2);r([o()],a.prototype,"signingIn",2);r([o()],a.prototype,"signInError",2);r([o()],a.prototype,"query",2);r([o()],a.prototype,"draft",2);r([o()],a.prototype,"sort",2);r([o()],a.prototype,"items",2);r([o()],a.prototype,"page",2);r([o()],a.prototype,"hasMore",2);r([o()],a.prototype,"loading",2);r([o()],a.prototype,"error",2);r([o()],a.prototype,"detail",2);r([o()],a.prototype,"detailLoading",2);r([o()],a.prototype,"adding",2);r([o()],a.prototype,"shot",2);r([o()],a.prototype,"updates",2);r([o()],a.prototype,"updatesLoading",2);a=r([w("oppai-game-browse")],a);export{a as OppaiGameBrowse};

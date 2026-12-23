@@ -121,6 +121,8 @@ interface ApiService {
         @Query("favorite") favorite: Int? = null,
         @Query("sort") sort: String? = null,
         @Query("minRating") minRating: Int? = null,
+        /** Sent once each; an item has to carry all of them. */
+        @Query("tag") tags: List<String>? = null,
     ): MediaListResponse
 
     @GET("api/media/{id}")

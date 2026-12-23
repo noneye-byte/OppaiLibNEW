@@ -31,8 +31,10 @@ COPY --from=web /web/dist ./internal/web/dist
 # so the running container can be matched to a source revision (GET /api/health).
 ARG OPPAI_VERSION=docker
 ENV LDFLAGS="-s -w -X github.com/youruser/oppailib/internal/buildinfo.Version=${OPPAI_VERSION}"
-# CGO off → pure-Go sqlite; static-ish binary.
-RUN CGO_ENABLED=0 go build -ldflags="${LDFLAGS}" -o /out/oppailib ./cmd/oppailib
+# CGO off → pure-Go sqlite; static-ish binary. The compiler's own cache is a mount, not
+# part of the layer, and the build after this one picks up from it.
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -ldflags="${LDFLAGS}" -o /out/oppailib ./cmd/oppailib
 
 # --- Stage 2b: Go backend (onnx) ----------------------------------------
 # onnxruntime_go binds the C API, so this build needs cgo. sqlite stays pure-Go
@@ -41,7 +43,8 @@ RUN CGO_ENABLED=0 go build -ldflags="${LDFLAGS}" -o /out/oppailib ./cmd/oppailib
 # dlopen'd at runtime, so nothing extra is needed to *compile*.
 FROM backend AS backend-onnx
 ARG OPPAI_VERSION=docker
-RUN CGO_ENABLED=1 go build -tags onnx -ldflags="${LDFLAGS}" -o /out/oppailib-onnx ./cmd/oppailib
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=1 go build -tags onnx -ldflags="${LDFLAGS}" -o /out/oppailib-onnx ./cmd/oppailib
 
 # --- Stage 2c: ONNX Runtime + tagger model ------------------------------
 # Pinned so a rebuild is reproducible. onnxruntime_go 1.31 requests ORT C API
@@ -172,22 +175,26 @@ RUN mkdir -p /out/matte \
         "https://huggingface.co/skytnt/anime-seg/resolve/${MATTE_REV}/isnetis.onnx" \
     && [ "$(wc -c < /out/matte/isnetis.onnx)" -gt 170000000 ]
 
-# --- Stage 3: lean runtime (no AI model) --------------------------------
-FROM debian:bookworm-slim AS runtime
+# --- Stage 3: what the two runtimes stand on -----------------------------
+# The order of everything from here down is the size of an update. A layer is stored,
+# sent and pulled again whenever one above it changes, and the server's binary used to
+# be copied in first: so every release rebuilt the models under a new name, and a box
+# updating pulled 900 MB for 150 MB of news. What a release does not change goes first,
+# and the binary and the APK, which every release changes, are the last two layers.
+#
+# --link makes a copied layer independent of the ones below it, so putting those two on
+# top does not mean unpacking a gigabyte of models first.
+FROM debian:bookworm-slim AS runtime-base
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=backend /out/oppailib /usr/local/bin/oppailib
 # Libby's voice: the piper binary and one bundled voice. Downloaded voices go to
 # /config/tts, which is on the config volume.
-COPY --from=piperdeps /out/piper/ /opt/piper/
-COPY --from=piperdeps /out/voices/ /opt/oppailib/voices/
-# The Android client, offered for download from the server that holds the library.
-# CI drops the freshly-built APK into docker/apk/ before the image build; the
-# directory is committed (with only a .gitkeep in it) so this COPY works either way
-# and a local `docker build` doesn't need an Android toolchain.
-COPY docker/apk/ /app/apk/
+COPY --link --from=piperdeps /out/piper/ /opt/piper/
+COPY --link --from=piperdeps /out/voices/ /opt/oppailib/voices/
 
+# --- Stage 3b: lean runtime (no AI model) -------------------------------
+FROM runtime-base AS runtime
 ENV OPPAI_HTTP_ADDR=:8080 \
     OPPAI_MEDIA_DIR=/media \
     OPPAI_CONFIG_DIR=/config \
@@ -197,36 +204,41 @@ ENV OPPAI_HTTP_ADDR=:8080 \
     OPPAI_TTS_PIPER=/opt/piper/piper \
     OPPAI_TTS_BUNDLED_VOICE_DIR=/opt/oppailib/voices
 
+# The Android client, offered for download from the server that holds the library.
+# CI drops the freshly-built APK into docker/apk/ before the image build; the
+# directory is committed (with only a .gitkeep in it) so this COPY works either way
+# and a local `docker build` doesn't need an Android toolchain.
+COPY --link docker/apk/ /app/apk/
+COPY --link --from=backend /out/oppailib /usr/local/bin/oppailib
+
 VOLUME ["/media", "/config", "/db"]
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/oppailib"]
 
-# --- Stage 4: onnx runtime (default) ------------------------------------
-FROM debian:bookworm-slim AS runtime-onnx
+# --- Stage 4: the onnx runtime without the app ---------------------------
+# Everything in the full image that a release leaves alone. It is a stage of its own so
+# that CI can keep this, and only this, in its build cache.
+FROM runtime-base AS runtime-onnx-base
 # libgomp1 is required by the ONNX Runtime CPU build; espeak-ng turns text into the
 # phonemes Kokoro reads.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates libgomp1 ffmpeg espeak-ng \
+        libgomp1 espeak-ng \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=backend-onnx /out/oppailib-onnx /usr/local/bin/oppailib
 COPY --from=onnxdeps /out/lib/ /usr/local/lib/
-# See the lean stage: Libby's voice.
-COPY --from=piperdeps /out/piper/ /opt/piper/
-COPY --from=piperdeps /out/voices/ /opt/oppailib/voices/
+RUN ldconfig
 # Her natural voice, preferred over piper wherever it is (Settings → Libby's voice).
-COPY --from=kokorodeps /out/kokoro/ /opt/oppailib/kokoro/
+COPY --link --from=kokorodeps /out/kokoro/ /opt/oppailib/kokoro/
 # Background removal for sprites and clips.
-COPY --from=mattedeps /out/matte/ /opt/oppailib/matte/
+COPY --link --from=mattedeps /out/matte/ /opt/oppailib/matte/
 # The model lives outside /config on purpose. /config is a VOLUME, and a bind
 # mount over it (what the Unraid template does) would hide anything baked
 # underneath — the model would silently vanish and tagging would fall back to
 # the heuristic tagger. Point OPPAI_AI_MODEL_DIR at /config/models yourself if
 # you would rather manage the model from the host.
-COPY --from=onnxdeps /out/models/ /opt/oppailib/models/
-# See the lean stage: the APK ships with the server that serves the library.
-COPY docker/apk/ /app/apk/
-RUN ldconfig
+COPY --link --from=onnxdeps /out/models/ /opt/oppailib/models/
 
+# --- Stage 5: onnx runtime (default) ------------------------------------
+FROM runtime-onnx-base AS runtime-onnx
 ENV OPPAI_HTTP_ADDR=:8080 \
     OPPAI_MEDIA_DIR=/media \
     OPPAI_CONFIG_DIR=/config \
@@ -238,6 +250,10 @@ ENV OPPAI_HTTP_ADDR=:8080 \
     OPPAI_TTS_KOKORO_DIR=/opt/oppailib/kokoro \
     OPPAI_MATTE_MODEL=/opt/oppailib/matte/isnetis.onnx \
     ONNXRUNTIME_LIB_PATH=/usr/local/lib/libonnxruntime.so
+
+# See the lean stage: the APK ships with the server that serves the library.
+COPY --link docker/apk/ /app/apk/
+COPY --link --from=backend-onnx /out/oppailib-onnx /usr/local/bin/oppailib
 
 VOLUME ["/media", "/config", "/db"]
 EXPOSE 8080

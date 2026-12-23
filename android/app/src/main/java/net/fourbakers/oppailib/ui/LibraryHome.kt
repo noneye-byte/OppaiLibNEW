@@ -1,12 +1,15 @@
 package net.fourbakers.oppailib.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,10 +50,10 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import net.fourbakers.oppailib.data.Bookmark
+import net.fourbakers.oppailib.data.FreshPick
 import net.fourbakers.oppailib.data.GalleryImage
 import net.fourbakers.oppailib.data.LibraryStats
 import net.fourbakers.oppailib.data.Media
-import net.fourbakers.oppailib.data.MediaProgress
 import net.fourbakers.oppailib.data.RemoteSource
 import net.fourbakers.oppailib.data.Repository
 import net.fourbakers.oppailib.ui.theme.Appearance
@@ -60,8 +63,8 @@ import net.fourbakers.oppailib.ui.theme.LocalInk
 @Stable
 internal data class HomeData(
     val stats: LibraryStats? = null,
-    val resume: List<Media> = emptyList(),
-    val progress: Map<Long, MediaProgress> = emptyMap(),
+    val fresh: List<Media> = emptyList(),
+    val picks: Map<Long, FreshPick> = emptyMap(),
     val suggested: List<Media> = emptyList(),
     val because: List<String> = emptyList(),
     val favorites: List<Media> = emptyList(),
@@ -73,25 +76,25 @@ internal data class HomeData(
 )
 
 /**
- * The shelves, asked for side by side. Each is its own small query — the server's resume
- * shelf, its suggestion row, the gallery — so one failing (no AI, no image generator, an
+ * The shelves, asked for side by side. Each is its own small query — the server's fresh
+ * finds, its suggestion row, the gallery — so one failing (no AI, no image generator, an
  * old server without bookmarks) leaves the rest standing.
  */
 internal suspend fun loadHome(repo: Repository): HomeData = coroutineScope {
     val seen = repo.prefs.recentlyOpened.take(40)
     val stats = async { runCatching { repo.web.libraryStats() }.getOrNull() }
-    val resume = async { runCatching { repo.web.resumeShelf() }.getOrNull() }
+    val fresh = async { runCatching { repo.web.fresh(seen.joinToString(",").ifEmpty { null }) }.getOrNull() }
     val suggested = async { runCatching { repo.web.suggested(seen.joinToString(",").ifEmpty { null }) }.getOrNull() }
     val favorites = async { runCatching { repo.api.listMedia(limit = 14, favorite = 1).items }.getOrDefault(emptyList()) }
     val moments = async { runCatching { repo.web.recentBookmarks(16).bookmarks }.getOrDefault(emptyList()) }
     val made = async { runCatching { repo.api.galleryImages("all", limit = 14).items }.getOrDefault(emptyList()) }
     val sites = async { runCatching { repo.api.sources().sources }.getOrDefault(emptyList()) }
-    val r = resume.await()
+    val f = fresh.await()
     val s = suggested.await()
     HomeData(
         stats = stats.await(),
-        resume = r?.items.orEmpty(),
-        progress = r?.progress.orEmpty().associateBy { it.mediaId },
+        fresh = f?.items.orEmpty(),
+        picks = f?.picks.orEmpty().associateBy { it.id },
         suggested = s?.items.orEmpty(),
         because = s?.because.orEmpty(),
         favorites = favorites.await(),
@@ -109,6 +112,15 @@ internal fun suggestionLine(because: List<String>, safe: Boolean): String {
     return "Going by $list"
 }
 
+/** Why a video is in Fresh finds, under its title. The reason names a tag, so the safe
+ *  screen is told only that there was one (fresh.ts). */
+internal fun freshLine(pick: FreshPick?, safe: Boolean): String = when (pick?.why) {
+    "taste" -> if (safe || pick.tag.isBlank()) "Close to what you like" else "Because you like ${tagLabel(pick.tag)}"
+    "new" -> "New in your library"
+    "again" -> "Worth another look"
+    else -> "Not watched yet"
+}
+
 internal fun bytesLabel(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
     val units = listOf("KB", "MB", "GB", "TB")
@@ -121,9 +133,13 @@ internal fun bytesLabel(bytes: Long): String {
 /** How tall a shelf's pictures are: a wall row's height, so it reads as part of the wall. */
 private val SHELF_HEIGHT = 156.dp
 
+/** Fresh finds stands taller, being what the library opens on: one video and the edge of
+ *  the next, which is how it is seen to scroll. */
+private val FRESH_HEIGHT = 200.dp
+
 /**
- * What hangs between the wall's rows on Everything. The thing you were part-way through
- * goes first, over the pictures; after that Create and Browse come before the library's
+ * What hangs between the wall's rows on Everything. Something to watch goes first, over
+ * the pictures; after that Create and Browse come before the library's
  * own suggestions, since they are what puts something new on the wall.
  */
 @Composable
@@ -136,29 +152,28 @@ internal fun homeShelves(
     onGo: (String) -> Unit,
     onCreate: (CreateAsk?) -> Unit,
     onBrowse: (String?) -> Unit,
+    onOthers: () -> Unit,
 ): List<WallShelf> {
     val safe = Appearance.safe
     val libby = !safe && !repo.prefs.hideLibby
     return remember(home, safe, libby) {
         if (home == null) return@remember emptyList()
-        fun progressOf(m: Media): Float? = home.progress[m.id]?.let { p ->
-            val d = if (p.duration > 0) p.duration else m.duration ?: 0.0
-            if (m.kind == "comic") m.pageCount?.takeIf { it > 0 }?.let { (p.position / it).toFloat() }
-            else if (d > 0) (p.position / d).toFloat() else null
-        }
-        fun pictures(key: String, title: String, list: List<Media>, sub: String? = null, all: (() -> Unit)? = null, lead: Boolean = false, face: Boolean = false, carry: Boolean = false) =
-            WallShelf(key, lead) {
+        fun pictures(key: String, title: String, list: List<Media>, sub: String? = null, all: (() -> Unit)? = null, face: Boolean = false) =
+            WallShelf(key) {
                 Shelf(title, sub, all, face) {
                     items(list, key = { it.id }) { m ->
-                        ShelfTile(
-                            repo, m, if (carry) 196.dp else SHELF_HEIGHT, onClick = { onOpen(m, list) }, onLongClick = { onHold(m) },
-                            named = carry, progress = if (carry) progressOf(m) else null,
-                        )
+                        ShelfTile(repo, m, SHELF_HEIGHT, onClick = { onOpen(m, list) }, onLongClick = { onHold(m) })
                     }
                 }
             }.takeIf { list.isNotEmpty() }
         listOfNotNull(
-            pictures("keep", "Keep going", home.resume, lead = true, carry = true),
+            WallShelf("fresh", lead = true) {
+                Shelf("Fresh finds", all = onOthers, allLabel = "Show me others") {
+                    items(home.fresh, key = { it.id }) { m ->
+                        FreshTile(repo, m, freshLine(home.picks[m.id], safe), onClick = { onOpen(m, home.fresh) }, onLongClick = { onHold(m) })
+                    }
+                }
+            }.takeIf { home.fresh.isNotEmpty() },
             // Neither knows a rating, so safe view leaves them both out.
             WallShelf("made") { MadeShelf(repo, home.made, onCreate) }.takeIf { !safe && home.made.isNotEmpty() },
             WallShelf("sites") { SitesShelf(home.sites, onBrowse) }.takeIf { !safe && home.sites.isNotEmpty() },
@@ -259,6 +274,43 @@ private fun SitesShelf(sites: List<RemoteSource>, onBrowse: (String?) -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) { Text(s.name, style = MaterialTheme.typography.labelLarge) }
             }
+        }
+    }
+}
+
+/** One of the Fresh finds: the picture, what it is, why it is there and how long. The words
+ *  are always on it, since a row to choose from is read. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FreshTile(repo: Repository, m: Media, why: String, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val hidden = veiled(m.tags)
+    Box(
+        // Never narrower than its name, nor so wide that the next one is off the screen.
+        Modifier.height(FRESH_HEIGHT).width((FRESH_HEIGHT * tileRatio(m)).coerceIn(190.dp, 330.dp)).clip(RoundedCornerShape(4.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        AsyncImage(
+            model = repo.thumbUrl(m.id),
+            imageLoader = repo.imageLoader,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().veil(hidden),
+        )
+        VeilMark(hidden)
+        Row(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000))))
+                .padding(start = 12.dp, end = 12.dp, top = 44.dp, bottom = 11.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFFF8ECDF)), Alignment.Center) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color(0xFF2C1E1B), modifier = Modifier.size(22.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                if (!hidden) Text(m.title.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(why, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.86f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            m.duration?.takeIf { it > 0 }?.let { Text(clockLabel(it), style = MaterialTheme.typography.labelMedium, color = Color.White) }
         }
     }
 }

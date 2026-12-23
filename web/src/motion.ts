@@ -59,24 +59,22 @@ export function playExit(el: Element | null | undefined, className = "anim-exit"
   });
 }
 
+/** How long a replaced pane takes to come in. */
+const PANE_FADE_MS = 140;
+
 /**
- * Wraps a state change in a View Transition where the browser supports one.
+ * Fades a pane in after its contents have been replaced.
  *
- * Used for tab and page changes, which are the transitions a cross-fade genuinely helps:
- * the whole pane is replaced, and without one the swap is a hard cut. Everything smaller
- * is better served by an element-level animation.
- *
- * Progressive by design — Firefox has no support at the time of writing — and the
- * callback runs synchronously either way, so behaviour never depends on the API being
- * there. Skipped entirely under reduced motion.
+ * Tab and page changes used to be wrapped in `document.startViewTransition`, and that is
+ * what "the buttons are broken" was. While one runs the browser shows a picture of the
+ * page and gives the page itself no input, so everything pressed in the quarter second
+ * after changing screen was lost without a trace, and for longer on a big library, where
+ * the new screen takes longer to draw. The change is made outright now, and this only
+ * colours in what is already there: the pane takes clicks from its first frame.
  */
-export function withViewTransition(update: () => void): void {
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-  if (reducedMotion() || typeof doc.startViewTransition !== "function") {
-    update();
-    return;
-  }
-  doc.startViewTransition(update);
+export function fadeIn(el: Element | null | undefined): void {
+  if (!el || reducedMotion()) return;
+  el.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: PANE_FADE_MS, easing: "ease-out" });
 }
 
 /**

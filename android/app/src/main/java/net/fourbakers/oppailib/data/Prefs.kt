@@ -118,9 +118,9 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString(KEY_LAST_CREATE, v).apply()
 
     /**
-     * What this phone has opened, newest first, at most [RECENT_LIMIT]. Home's Keep going
-     * falls back to it where the server has no position, and Libby Suggested leaves these
-     * out (the server cannot know what a device opened briefly).
+     * What this phone has opened, newest first, at most [RECENT_LIMIT]. Home's Fresh finds
+     * and Libby Suggested leave these out (the server cannot know what a device opened
+     * briefly).
      */
     var recentlyOpened: List<Long>
         get() = sp.getString(KEY_RECENTS, null)?.split(',')?.mapNotNull { it.toLongOrNull() } ?: emptyList()

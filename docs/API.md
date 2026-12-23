@@ -3,6 +3,9 @@
 REST/JSON over HTTP. All routes are under `/api`. Auth is a Bearer session
 token (also accepted as the `oppai_session` cookie for the browser SPA).
 
+JSON answers of 1,400 bytes and over are gzipped for a client that sends
+`Accept-Encoding: gzip`. Streams, pictures and video never are.
+
 ## Auth
 
 | Method | Path | Body | Notes |
@@ -57,7 +60,8 @@ is WebAuthn working as designed.
 | GET | `/api/media/{id}/similar?limit=` | more like one item → `{items, because}`: what shares the tags that are distinctive about it (rarer tags weigh more, a cosine over tag vectors), the same kind counting a little more, best first and the same every time. `limit` default 12, at most 48; a tag at "never" keeps an item out. Empty when its tags are shared with nothing |
 | GET | `/api/media/rediscover?seen=&limit=` | Home's Rediscover row → `{items}`: favourites and four stars and up, added over two weeks ago, that are not among the last 60 watched or bookmarked or in `seen`; a weighted draw, older and better-loved first, so it differs between loads. `limit` default 24, at most 48 |
 | GET | `/api/media/suggested?seen=&limit=` | Home's Libby Suggested row → `{items, because}`: images, GIFs and videos you have not got to, picked by the tags of what you favourited, rated, watched, bookmarked or opened (`seen`, ids this device opened, at most 48), rarer tags counting for more. Pictures and videos take turns, `limit` is at most 48 (default 24), a tag at "never" in the send weights keeps an item out and Libby's taste nudges the draw, so the row differs between loads. `because` is up to three tags that did the most to pick it. Empty with nothing to go on |
-| GET | `/api/tags/top?kind=&limit=` | the most-used tags, for filter chips → `{items:[{name,count}]}` |
+| GET | `/api/media/fresh?seen=&limit=&turn=` | Home's Fresh finds → `{items, picks:[{id, why, tag?}]}`: videos worth putting on, scored by how well their tags fit what you favourite, rate, mark and watch, how lately they arrived, and whether you have seen them (seen ones only fill a row with fewer than six others). `why` is `taste` (`tag` says which), `new`, `unseen` or `again`. The same row all day; `turn` asks for the next one, which repeats nothing until everything worth drawing has been shown. `seen` is what this device opened, `limit` default 16, at most 48; a tag at "never" keeps a video out |
+| GET | `/api/tags/top?kind=&q=&limit=` | the most-used tags, for filter chips → `{items:[{name,count}]}`. `1girl`, `1boy` and `photo` are left out, being on nearly everything; `q` searches every tag by name, those three included, underscores and spaces alike |
 | POST | `/api/media` | multipart: `file` (required), `title`, `source`, `kind`. → `{id, sha256, deduped}` |
 | GET | `/api/media/{id}` | full media incl. `tags` |
 | GET | `/api/media/{id}/stream[?download=1]` | decrypts + streams the blob (browser uses cookie auth); `download=1` answers it as an attachment named after the title, with an extension for its type ("Save to PC") |
@@ -77,7 +81,7 @@ is WebAuthn working as designed.
 |-------|---------|
 | `kind` | one of `video\|gif\|image\|comic\|game`; absent means every kind |
 | `q` | words that must **all** match a title, note, tag name or tag category |
-| `tag` | one exact tag, as the filter chips use |
+| `tag` | an exact tag, as the filter chips use. Repeat it to narrow: `tag=beach&tag=sunset` is what carries both, up to eight |
 | `favorite` | `1` for favourites only |
 | `minRating` | `1`–`5`: rated at least this many stars. `0`, absent or out of range keeps everything |
 | `sort` | `newest` (default), `oldest`, `rating`, `largest`, `shuffle`, `foryou`. `foryou` is best for your taste first, read the way the Suggested row reads you (favourites, ratings, watching, bookmarks, Libby's taste, the send weights), over every kind: unseen items that fit, then seen ones that fit, then the rest newest first. It is answered from the library index, not SQL |
@@ -279,6 +283,7 @@ without decrypting every row.
 | POST | `/api/media/{id}/remote/check` | reads the page now → `{remote, changed, error?}`. `error` is set when the page would not load; versions are then left alone |
 | POST | `/api/media/{id}/remote/acknowledge` | the newest version is the one installed → `GameRemote`, badge cleared |
 | GET | `/api/media/{id}/sources` | → `SourceReport`: where the build can be had, read off the page |
+| PUT | `/api/media/{id}/cover` | changes a game's picture → the media row. Multipart `cover` (a file, at most 32 MB), or JSON: `{"screenshot": url}`, one of the game's own, or `{"mediaId": id}`, a picture from its gallery |
 
 ```jsonc
 // GameRemote — also carried on GET /api/media/{id} for a game
@@ -1008,6 +1013,9 @@ and server-side, so a film started on the sofa carries on in bed.
 Anything at or past 97% of its duration is treated as finished and is left off
 `/api/resume`: a "carry on with" shelf whose first tile is something you finished last
 night is worse than an empty one.
+
+Neither app draws that shelf any more: Home opens on Fresh finds (`GET /api/media/fresh`)
+instead. The route stays for Libby's `left_unfinished` and for anyone's own client.
 
 ## Bookmarks
 

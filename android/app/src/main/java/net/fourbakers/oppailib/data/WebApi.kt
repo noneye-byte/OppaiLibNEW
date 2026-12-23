@@ -1,12 +1,15 @@
 package net.fourbakers.oppailib.data
 
+import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -23,16 +26,23 @@ interface WebApi {
     @GET("api/media/stats")
     suspend fun libraryStats(): LibraryStats
 
+    /** The tags most used in a kind, without the few that are on nearly everything; or
+     *  with [query], every tag it finds, those included. */
     @GET("api/tags/top")
-    suspend fun topTags(@Query("kind") kind: String? = null, @Query("limit") limit: Int = 12): TagCounts
+    suspend fun topTags(@Query("kind") kind: String? = null, @Query("limit") limit: Int = 12, @Query("q") query: String? = null): TagCounts
 
     /** Home's Libby Suggested row. [seen] is what this phone has opened, which only it knows. */
     @GET("api/media/suggested")
     suspend fun suggested(@Query("seen") seen: String? = null): SuggestedMedia
 
-    /** What to carry on with: items left part-way through, most recent first. */
-    @GET("api/resume")
-    suspend fun resumeShelf(): ResumeShelf
+    /** Videos worth putting on, each with why. [turn] asks for another row of them. */
+    @GET("api/media/fresh")
+    suspend fun fresh(@Query("seen") seen: String? = null, @Query("limit") limit: Int = 14, @Query("turn") turn: Int = 0): FreshFinds
+
+    /** A game's picture, chosen by hand: the part is called "cover". */
+    @Multipart
+    @PUT("api/media/{id}/cover")
+    suspend fun setGameCover(@Path("id") id: Long, @Part cover: MultipartBody.Part): Media
 
     // ── where you were ───────────────────────────────────────────────────
 

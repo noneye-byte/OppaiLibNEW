@@ -1,21 +1,15 @@
 /**
- * What you last opened, so Home can offer it back.
+ * What you last opened on this device.
  *
- * The server records when an item was added and when its metadata changed, and
- * neither of those is "when you last watched it" — a library sorted by createdAt
- * shows you what you imported, which after the first week is not what you want. There
- * is no playback-position tracking anywhere in this app, so this does not claim to
- * know where you got to in a video. It knows what you opened and when, which is
- * enough to put the thing you were in the middle of back in front of you, and it is
- * honest about being that rather than dressed up as a progress bar.
- *
- * Per-device on purpose. Which machine you were watching something on is part of what
- * "carry on" means, and syncing it would need a server round-trip on every open.
+ * It used to be a row on Home, offering you back what you had just seen. It is there now
+ * for the opposite reason: what is suggested to you, and Fresh finds above all, leaves out
+ * what you have already looked at, and the server only knows that of a video you played for
+ * long enough to have a place in it. Everything else is known only here.
  */
 
 const KEY = "oppai.recents.v1";
 
-/** How many opens are remembered. Enough for a row that scrolls, not a history. */
+/** How many opens are remembered. The latest are what a suggestion must not repeat. */
 const MAX_RECENTS = 24;
 
 export interface RecentOpen {
@@ -48,7 +42,7 @@ export function loadRecents(): RecentOpen[] {
  * Records that an item was opened, and returns the new list.
  *
  * An item already in the list moves to the front rather than appearing twice: the
- * row answers "what was I watching", and the same film three times is one answer.
+ * question is what has been seen, and the same film three times is one answer.
  */
 export function noteOpened(id: number, now = Date.now()): RecentOpen[] {
   const next = [{ id, at: now }, ...loadRecents().filter((entry) => entry.id !== id)].slice(0, MAX_RECENTS);
@@ -69,23 +63,4 @@ export function forgetOpened(id: number): RecentOpen[] {
     /* see noteOpened */
   }
   return next;
-}
-
-/**
- * Orders a set of library items by when they were last opened, newest first.
- *
- * Items never opened are left out entirely rather than sorted to the end: this feeds
- * a row that means "carry on with this", and padding it with things you have never
- * touched would make it another Recently added.
- */
-export function recentlyOpened<T extends { id: number }>(items: T[], recents = loadRecents()): T[] {
-  const byID = new Map(items.map((item) => [item.id, item]));
-  const out: T[] = [];
-  for (const entry of recents) {
-    const item = byID.get(entry.id);
-    // An id with no item behind it is one deleted from the library since. Skipped
-    // rather than cleaned up here: a render should not have a side effect.
-    if (item) out.push(item);
-  }
-  return out;
 }

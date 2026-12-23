@@ -14,7 +14,7 @@ import {
   type LaunchyRequest,
   type LaunchyStatus,
 } from "../api.js";
-import { awaitOutcome, launchyCan, launchyRunning } from "../launchy.js";
+import { awaitOutcome, launchyCan, launchyGameLink, launchyRunning } from "../launchy.js";
 import { libbyReact } from "../libby-voice.js";
 import { formatMoment } from "../chat-links.js";
 import { loadSlideshow, nextSlide, saveSlideshow, type SlideshowPrefs } from "../slideshow.js";
@@ -33,6 +33,8 @@ import {
   type ComicLayout,
   swatchFor,
   hasThumbnail,
+  coverURL,
+  hasGameFile,
   statFor,
   isTypingTarget,
   formatTimecode,
@@ -107,6 +109,10 @@ export class OppaiViewer extends LitElement {
   @state() private editTags: string[] = [];
   @state() private newTag = "";
   @state() private screenshot = "";
+  @state() private coverBusy = false;
+  /** Screenshots the site no longer has. They live there and not here, and one that has
+   *  gone is left out rather than drawn as a broken picture. */
+  @state() private lostShots: ReadonlySet<string> = new Set();
   /** Watching together: on, what she last said over the video, and the pacing. See
       watch-together.ts. */
   @state() private watchWith = loadWatchPref();
@@ -430,16 +436,25 @@ export class OppaiViewer extends LitElement {
         gap: 32px;
         flex-wrap: wrap;
       }
+      /* The cover at its own shape. It was cut to a tall box, which suits a box shot and
+         is a sliver of the wide banner nearly every game on F95zone has. */
+      .game-art { width: min(460px, 100%); flex-shrink: 0; align-self: flex-start; display: grid; gap: 10px; }
+      .game-art.tall { width: min(300px, 100%); }
       .game-cover {
-        width: 260px;
-        aspect-ratio: 3 / 4;
-        border-radius: 20px;
+        position: relative;
+        width: 100%;
+        max-height: 70dvh;
+        padding: 0;
+        border: 0;
+        border-radius: 14px;
         overflow: hidden;
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        display: grid;
+        place-items: center;
+        cursor: zoom-in;
       }
+      .game-cover.none { aspect-ratio: 16 / 9; cursor: default; }
+      .game-cover img { display: block; width: 100%; height: 100%; object-fit: contain; }
+      .game-cover:focus-visible { outline: 3px solid var(--oppai-primary); outline-offset: 2px; }
       .game h2 {
         font-size: 26px;
         font-weight: 500;
@@ -458,12 +473,13 @@ export class OppaiViewer extends LitElement {
       }
       .btn-primary {
         height: 44px;
-        padding: 0 24px;
-        border-radius: 22px;
+        padding: 0 18px;
+        border-radius: 12px;
         background: var(--oppai-primary);
         color: var(--oppai-on-primary);
         border: none;
-        font-size: 14px;
+        font: inherit;
+        font-size: 15px;
         font-weight: 600;
         cursor: pointer;
         display: flex;
@@ -473,12 +489,14 @@ export class OppaiViewer extends LitElement {
       }
       .btn-outline {
         height: 44px;
-        padding: 0 20px;
-        border-radius: 22px;
-        background: none;
+        padding: 0 16px;
+        border-radius: 12px;
+        background: var(--oppai-surface-2);
         color: var(--oppai-text);
-        border: 1px solid var(--oppai-border-strong);
-        font-size: 14px;
+        border: 0;
+        text-decoration: none;
+        font: inherit;
+        font-size: 15px;
         font-weight: 600;
         cursor: pointer;
         display: flex;
@@ -921,6 +939,16 @@ export class OppaiViewer extends LitElement {
         border-radius: 10px;
         background: var(--oppai-surface-2);
       }
+      .cover-shot {
+        position: absolute; left: 6px; bottom: 6px; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px;
+        display: grid; place-items: center; cursor: pointer;
+        background: rgba(44, 20, 14, 0.78); color: #fff; opacity: 0; transition: opacity 0.15s ease;
+      }
+      .cover-shot .material-symbols-rounded { font-size: 19px; }
+      .shot:hover > .cover-shot, .cover-shot:focus-visible { opacity: 1; }
+      .cover-shot:focus-visible { outline: 3px solid var(--oppai-primary); }
+      @media (hover: none) { .cover-shot { opacity: 1; } }
+      .cover-pick { justify-content: center; }
       .shot-lightbox {
         position: fixed;
         inset: 0;
@@ -943,6 +971,8 @@ export class OppaiViewer extends LitElement {
       .user-shot video { width:100%; height:100%; object-fit:cover; background:#000; }
       .remove-shot { position:absolute; right:4px; top:4px; border:0; border-radius:50%; color:#fff;
         background:rgba(0,0,0,.7); width:26px; height:26px; cursor:pointer; }
+
+      .section-label { margin: 26px 0 8px; font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
 
       /* Save files */
       .saves { margin-top:10px; max-width:640px; display:flex; flex-direction:column; gap:6px; }
@@ -1090,6 +1120,7 @@ export class OppaiViewer extends LitElement {
       api.bookmarks(m.id).then((res) => { if (this.media.id === m.id) this.bookmarks = res.bookmarks; }).catch(() => {});
     }
     this.userGallery = [];
+    this.lostShots = new Set();
     this.saves = [];
     this.saveError = "";
     this.play = null;
@@ -2111,7 +2142,7 @@ export class OppaiViewer extends LitElement {
 
   private favIcon() {
     return html`<span
-      class="material-symbols-rounded fill-icon"
+      class="material-symbols-rounded ${this.favorite ? "fill-icon" : ""}"
       style="font-size:22px; color:${this.favorite ? "var(--oppai-fav)" : "var(--oppai-text)"};"
       >${this.favorite ? "favorite" : "favorite_border"}</span
     >`;
@@ -2382,19 +2413,51 @@ export class OppaiViewer extends LitElement {
     `;
   }
 
+  /** Gives the game another picture, and lets the wall it came from know. */
+  private async setCover(id: number, from: File | { screenshot: string } | { mediaId: number }) {
+    if (this.coverBusy) return;
+    this.coverBusy = true;
+    try {
+      const m = await api.setGameCover(id, from);
+      if (this.full?.id === id) this.full = { ...this.full, hasThumb: m.hasThumb, width: m.width, height: m.height, updatedAt: m.updatedAt };
+      mascotSay("That's its picture now.", "success");
+      this.dispatchEvent(new CustomEvent("changed", { bubbles: true, composed: true }));
+    } catch { /* said already, by the request */ } finally {
+      this.coverBusy = false;
+    }
+  }
+
+  /** The cover, whole, with the way to change it under it. */
+  private renderGameArt(m: Media) {
+    const ratio = m.width && m.height ? m.width / m.height : 0;
+    return html`<div class="game-art ${ratio && ratio < 0.95 ? "tall" : ""}">
+      ${m.hasThumb
+        ? html`<button class="game-cover" title="See it full size" style=${`background:${swatchFor(m)};${ratio ? `aspect-ratio:${ratio.toFixed(4)}` : ""}`}
+            @click=${() => (this.screenshot = coverURL(m))}><img src=${coverURL(m)} alt=${`Cover of ${m.title}`} /></button>`
+        : html`<div class="game-cover none" style=${`background:${swatchFor(m)}`}>
+            <span class="material-symbols-rounded" style="font-size:52px; color:#fff;">sports_esports</span></div>`}
+      <label class="btn-outline cover-pick">
+        <span class="material-symbols-rounded" style="font-size:20px;">add_photo_alternate</span>
+        ${this.coverBusy ? "Changing…" : m.hasThumb ? "Change the picture" : "Add a picture"}
+        <input type="file" accept="image/*" hidden ?disabled=${this.coverBusy} @change=${(e: Event) => {
+          const input = e.target as HTMLInputElement;
+          const file = input.files?.[0];
+          input.value = "";
+          if (file) void this.setCover(m.id, file);
+        }} />
+      </label>
+    </div>`;
+  }
+
   private renderGame(m: Media, url: string) {
     const host = m.download ? this.hostOf(m.download) : "";
+    const onPC = m.launchy?.installed && this.launchy?.connected;
+    // The first thing there is to do with it is the one drawn as the button to press.
+    let led = false;
+    const btn = () => { const cls = led ? "btn-outline" : "btn-primary"; led = true; return cls; };
     return html`
       <div class="game">
-        <div class="game-cover" style="background:${swatchFor(m)};">
-          ${m.hasThumb
-            ? html`<img
-                src=${api.thumbURL(m.id)}
-                alt=${m.title}
-                style="width:100%; height:100%; object-fit:cover;"
-              />`
-            : html`<span class="material-symbols-rounded" style="font-size:48px; color:#fff;">sports_esports</span>`}
-        </div>
+        ${this.renderGameArt(m)}
         <div style="flex:1; min-width:260px; padding-top:8px;">
           <div class="meta-head">
             <h2 class="meta-title">${m.title}</h2>
@@ -2406,23 +2469,14 @@ export class OppaiViewer extends LitElement {
                 <div class="sub">${KIND_META.game.label.replace(/s$/, "")}</div>
                 <div class="actions">
                   ${this.play
-                    ? html`<button class="btn-primary" @click=${() => (this.playing = true)}>
+                    ? html`<button class=${btn()} @click=${() => (this.playing = true)}>
                         <span class="material-symbols-rounded fill-icon" style="font-size:20px;">play_arrow</span>
                         Play in browser
                       </button>`
                     : nothing}
-                  ${m.download
-                    ? html`<a class="btn-primary" href=${m.download} target="_blank" rel="noreferrer">
-                        <span class="material-symbols-rounded fill-icon" style="font-size:20px;">open_in_new</span>
-                        ${host ? `Get it on ${host}` : "Get it"}
-                      </a>`
-                    : html`<a class="btn-primary" href=${url} download>
-                        <span class="material-symbols-rounded fill-icon" style="font-size:20px;">download</span>
-                        Download
-                      </a>`}
-                  ${m.launchy?.installed && this.launchy?.connected
+                  ${onPC
                     ? launchyRunning(this.launchy, m.id) && launchyCan(this.launchy, "stop")
-                      ? html`<button class="btn-primary" ?disabled=${this.pcBusy === "stop"} title="Close it on your PC"
+                      ? html`<button class=${btn()} ?disabled=${this.pcBusy === "stop"} title="Close it on your PC"
                           @click=${() => {
                             if (confirm(`Close ${m.title || "this game"} on the PC? Anything unsaved in it is lost.`)) {
                               void this.pcRequest("stop", { action: "stop", gameId: m.id }, "Closed it on the PC.");
@@ -2431,20 +2485,27 @@ export class OppaiViewer extends LitElement {
                           <span class="material-symbols-rounded fill-icon" style="font-size:20px;">stop_circle</span>
                           ${this.pcBusy === "stop" ? "Closing…" : "Close on PC"}
                         </button>`
-                      : html`<button class="btn-primary" ?disabled=${!!this.launching} title="Start it in Launchy on your PC"
+                      : html`<button class=${btn()} ?disabled=${!!this.launching} title="Start it in Launchy on your PC"
                           @click=${() => void this.launchOnPC(m.id)}>
                           <span class="material-symbols-rounded fill-icon" style="font-size:20px;">${this.launching ? "hourglass_top" : "play_arrow"}</span>
                           ${this.launching ? "Starting…" : launchyRunning(this.launchy, m.id) ? "Running on PC" : "Launch on PC"}
                         </button>`
                     : nothing}
-                  <button class="btn-outline" @click=${this.toggleFav}>
-                    <span
-                      class="material-symbols-rounded"
-                      style="font-size:20px; color:${this.favorite ? "var(--oppai-fav)" : "var(--oppai-text)"};"
-                      >${this.favorite ? "favorite" : "favorite_border"}</span
-                    >
-                    Favorite
-                  </button>
+                  <a class=${btn()} href=${launchyGameLink(m.id)} title="Shows it in Launchy on this PC">
+                    <span class="material-symbols-rounded" style="font-size:20px;">sports_esports</span>
+                    Open in Launchy
+                  </a>
+                  ${m.download
+                    ? html`<a class=${btn()} href=${m.download} target="_blank" rel="noreferrer">
+                        <span class="material-symbols-rounded" style="font-size:20px;">open_in_new</span>
+                        ${host ? `Get it on ${host}` : "Get it"}
+                      </a>`
+                    : hasGameFile(m)
+                      ? html`<a class=${btn()} href=${url} download>
+                          <span class="material-symbols-rounded" style="font-size:20px;">download</span>
+                          Download
+                        </a>`
+                      : nothing}
                 </div>
                 ${this.playing ? this.renderPlayer(m) : nothing}
                 ${this.renderRemote(m)}
@@ -2457,11 +2518,13 @@ export class OppaiViewer extends LitElement {
                 ${this.renderSaves(m)}
                 ${m.gallery && m.gallery.length
                    ? html`<div class="shots">
-                      ${m.gallery.map((u) => html`<button
-                        class="shot"
-                        title="Open full-size screenshot"
-                        @click=${() => (this.screenshot = api.proxyURL(u))}
-                      ><img loading="lazy" src=${api.proxyURL(u)} alt="screenshot" /></button>`)}
+                      ${m.gallery.filter((u) => !this.lostShots.has(u)).map((u) => html`<div class="shot user-shot">
+                        <button class="shot" title="See it full size" @click=${() => (this.screenshot = api.proxyURL(u))}>
+                          <img loading="lazy" decoding="async" src=${api.proxyURL(u)} alt="Screenshot"
+                            @error=${() => (this.lostShots = new Set(this.lostShots).add(u))} /></button>
+                        <button class="cover-shot" ?disabled=${this.coverBusy} title="Use as the game's picture" aria-label="Use as the game's picture"
+                          @click=${() => void this.setCover(m.id, { screenshot: u })}><span class="material-symbols-rounded">image</span></button>
+                      </div>`)}
                     </div>`
                   : nothing}
                 <div class="section-label">User gallery</div>
@@ -2472,7 +2535,9 @@ export class OppaiViewer extends LitElement {
                       : html`<button class="shot" title="Open full-size upload"
                           @click=${() => (this.screenshot = api.streamURL(item.id))}>
                           <img loading="lazy" src=${api.thumbURL(item.id)} alt=${item.title} />
-                        </button>`}
+                        </button>
+                        <button class="cover-shot" ?disabled=${this.coverBusy} title="Use as the game's picture" aria-label="Use as the game's picture"
+                          @click=${() => void this.setCover(m.id, { mediaId: item.id })}><span class="material-symbols-rounded">image</span></button>`}
                     <button class="remove-shot" title="Remove from game gallery"
                       @click=${() => void this.removeGameGallery(m.id, item.id)}>×</button>
                   </div>`)}

@@ -61,7 +61,10 @@ export class OppaiApp extends LitElement {
     .mascot-talk {
       position: fixed;
       right: 18px;
-      top: 72px;
+      /* Over the foot of the page and clear of the dock. She stood under the header, on
+         top of whatever buttons were there: an open item's, most of all, for the five
+         seconds after opening it, which is when they are wanted. */
+      bottom: calc(var(--oppai-dock-clear, 104px) + 6px);
       z-index: 200;
       display: flex;
       align-items: flex-end;
@@ -154,7 +157,7 @@ export class OppaiApp extends LitElement {
     }
 
     @media (max-width: 600px) {
-      .mascot-talk { top: 64px; right: 14px; }
+      .mascot-talk { right: 14px; }
       .pixel-sprite { width: 70px; height: 96px; margin-left: 10px; }
       .speech { max-width: 66vw; padding: 10px 12px 14px; font-size: 12px; }
     }

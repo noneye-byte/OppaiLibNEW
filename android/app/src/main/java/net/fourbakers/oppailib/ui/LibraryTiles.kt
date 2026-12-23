@@ -136,10 +136,10 @@ internal fun MediaTile(
         if (m.kind == "video" && !hidden) {
             m.duration?.takeIf { it > 0 }?.let {
                 TileBadge(clockLabel(it), Modifier.align(Alignment.BottomEnd).padding(6.dp))
-            } ?: Box(
+            } ?: if (m.hasThumb) Box(
                 Modifier.align(Alignment.Center).size(40.dp).clip(CircleShape).background(Color(0x66000000)),
                 Alignment.Center,
-            ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White) }
+            ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White) } else Unit
         }
         // Whether a game runs on the phone you're holding is the one thing worth
         // knowing before you tap into it, so it goes on the tile.
@@ -189,10 +189,9 @@ internal fun MediaTile(
 
 /** A tile on a shelf: [height] tall at the picture's own shape, as the wall's are. */
 @Composable
-internal fun ShelfTile(repo: Repository, m: Media, height: Dp, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, named: Boolean = false, progress: Float? = null) {
+internal fun ShelfTile(repo: Repository, m: Media, height: Dp, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     MediaTile(
         repo, m, onClick = onClick, onLongClick = onLongClick, aspect = null,
         modifier = Modifier.height(height).width(height * tileRatio(m)),
-        showTitle = named || m.kind == "game" || m.kind == "comic", progress = progress,
     )
 }

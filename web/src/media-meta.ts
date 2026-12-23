@@ -66,6 +66,18 @@ export function hasThumbnail(m: Media): boolean {
   return m.kind === "image" || m.kind === "gif" || !!m.hasThumb;
 }
 
+/** Whether a game is a file kept here, to be downloaded, rather than one added from a site
+ *  or sent by Launchy, which has only its cover on this server. */
+export function hasGameFile(m: Media): boolean {
+  return m.kind === "game" && !m.download && !m.remote && !m.launchy && m.size > 1 << 20;
+}
+
+/** An item's thumbnail, by the version of the item: a game's picture can be changed, and a
+ *  page keeps showing the one it has for an address it has already drawn. */
+export function coverURL(m: Media): string {
+  return m.kind === "game" ? `/api/media/${m.id}/thumb?v=${m.updatedAt}` : `/api/media/${m.id}/thumb`;
+}
+
 /** m:ss timecode — a clip's length, or a position within it. */
 export function formatTimecode(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
@@ -97,7 +109,9 @@ export function statFor(m: Media): string {
     case "image":
       return m.width && m.height ? `${m.width}×${m.height}` : formatBytes(m.size);
     case "game":
-      return formatBytes(m.size);
+      // Most games here are a page and a picture, and the size on record is the picture's:
+      // "30 KB" on a tile is a fact about its cover.
+      return hasGameFile(m) ? formatBytes(m.size) : "";
     case "comic":
       return m.pageCount ? `${m.pageCount} pages` : formatBytes(m.size);
     default:
