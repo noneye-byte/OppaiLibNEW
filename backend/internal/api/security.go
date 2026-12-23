@@ -18,7 +18,7 @@ import (
 //   - style-src allows 'unsafe-inline' (Lit/Material components set inline styles,
 //     and index.html declares its @font-face rules there); script has no such
 //     exception.
-//   - font-src is 'self' and data: only. Fonts are vendored into web/public/fonts,
+//   - font-src is 'self' and data: only. Fonts are vendored into web/src/fonts,
 //     so nothing the page loads reaches off-origin for them — and with the Google
 //     hosts gone from here, a <link> to them reappearing in index.html is blocked
 //     by the browser rather than quietly phoning home from every household running

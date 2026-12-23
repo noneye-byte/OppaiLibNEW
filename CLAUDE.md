@@ -44,10 +44,14 @@ ldflags, so there is nothing to edit there.
   it and filtered in the browser. `GET /api/media` takes the query now and returns
   `{items, total}`. If a feature seems to need the whole collection client-side, it
   needs a server endpoint instead.
-- **Icons are a subset.** The Material Symbols font in `web/public/fonts` holds only the
+- **Icons are a subset.** The Material Symbols font in `web/src/fonts` holds only the
   glyphs the source names. Adding an icon without refreshing the subset renders the
   *word* — `web/src/icon-subset.test.ts` fails when that happens, and
-  `web/public/fonts/README.md` has the refresh commands.
+  `web/src/fonts/README.md` has the refresh commands.
+- **Fonts live in `web/src/fonts`, not `public`**, so the build puts a hash in their file
+  names. Under a name that stays the same, a browser or proxy keeps the old subset and
+  every icon added since renders as its name, on her server and never on a clean test
+  browser. `static_test.go` fails if the built page asks for an unhashed one.
 - **Fonts and the CSP.** Nothing may be loaded from a third-party host; `font-src` and
   `style-src` are `'self'` and the app is expected to work on a LAN with no internet.
 - **Lazy views upgrade late.** The heavy screens are dynamic imports. Lit runs
@@ -58,6 +62,11 @@ ldflags, so there is nothing to edit there.
   every click in the quarter second after changing section or tab was dropped, and it
   read as "the buttons are broken". Change the state outright and `fadeIn()` the new pane
   (`web/src/motion.ts`), which takes clicks from its first frame.
+- **A video off the page is still on the wire.** It keeps one of the browser's six
+  connections, and its decoder, until it is collected; a few long ones and every request
+  in the tab waits. Anything that takes a `<video>` away calls `letGo()`
+  (`web/src/video-care.ts`), as the viewer does, which also reopens one that failed or
+  went silent and says why when that does not help.
 - **A wall is drawn through `hang()`.** Library walls sit behind a `guard` so that typing,
   progress and menus do not lay them out again. State a tile or a strip starts reading
   must be added to its list, or the wall goes on showing the old value.

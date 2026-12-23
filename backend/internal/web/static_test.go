@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"regexp"
 	"testing"
 )
 
@@ -76,5 +77,31 @@ func TestAPartOfABundleIsAPartOfTheRealOne(t *testing.T) {
 	rec := fetch(t, h, name, map[string]string{"Accept-Encoding": "gzip", "Range": "bytes=0-9"})
 	if rec.Code != http.StatusPartialContent || rec.Header().Get("Content-Encoding") != "" || rec.Body.Len() != 10 {
 		t.Fatalf("%d %v %d bytes", rec.Code, rec.Header(), rec.Body.Len())
+	}
+}
+
+// A font under a name that does not change is one a browser or a proxy goes on serving
+// after the icons in it have: the player's new buttons were the words "skip_previous" and
+// "view_carousel" for anyone who had been here before.
+func TestEveryFontThePageAsksForHasItsHashInItsName(t *testing.T) {
+	page, err := fs.ReadFile(dist, "dist/index.html")
+	if err != nil {
+		t.Skip("no build to serve")
+	}
+	asked := regexp.MustCompile(`[\w./?=-]*\.woff2[\w?=.-]*`).FindAllString(string(page), -1)
+	if len(asked) < 4 {
+		t.Fatalf("the page asks for %v, want the two text faces and the two icon ones", asked)
+	}
+	hashed := regexp.MustCompile(`^(\./|/)?(assets/[\w-]+-[\w-]{8}\.woff2)$`)
+	for _, url := range asked {
+		m := hashed.FindStringSubmatch(url)
+		if m == nil {
+			t.Errorf("%s keeps its name when its contents change", url)
+			continue
+		}
+		rec := fetch(t, Handler(nil), m[2], nil)
+		if rec.Code != http.StatusOK || rec.Body.Len() < 4000 {
+			t.Errorf("%s answered %d with %d bytes", url, rec.Code, rec.Body.Len())
+		}
 	}
 }

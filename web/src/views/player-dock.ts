@@ -177,7 +177,9 @@ export class OppaiPlayerDock extends LitElement {
     const v = this.video;
     // In full screen the browser's own controls answer the click.
     if (!v || v.controls) return;
-    if (v.paused) void v.play().catch(() => {});
+    // One that failed has nothing left to play: whoever owns it opens it again.
+    if (v.error) this.dispatchEvent(new CustomEvent("again"));
+    else if (v.paused) void v.play().catch(() => {});
     else v.pause();
   };
 

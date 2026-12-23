@@ -193,7 +193,7 @@ private val DockShapes = Shapes(
     extraLarge = RoundedCornerShape(22.dp),
 )
 
-/** Hanken Grotesk, the web's face, cut from the same files (see web/public/fonts). */
+/** Hanken Grotesk, the web's face, cut from the same files (see web/src/fonts). */
 private val Hanken = FontFamily(
     Font(R.font.hanken_grotesk_regular, FontWeight.Normal),
     Font(R.font.hanken_grotesk_medium, FontWeight.Medium),

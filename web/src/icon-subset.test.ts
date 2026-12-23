@@ -11,12 +11,12 @@ import { fileURLToPath } from "node:url";
 // capitals. It happened once already, in the Collections nav item.
 //
 // So the invariant is checked here instead of remembered: every glyph name the source
-// names outright must be in web/public/fonts/icon-names.txt. Refresh it with the
-// commands in web/public/fonts/README.md.
+// names outright must be in web/src/fonts/icon-names.txt. Refresh it with the
+// commands in web/src/fonts/README.md.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const srcDir = here;
-const namesFile = join(here, "..", "public", "fonts", "icon-names.txt");
+const namesFile = join(here, "fonts", "icon-names.txt");
 
 function tsFiles(dir: string): string[] {
   const out: string[] = [];
@@ -70,6 +70,6 @@ test("every icon the source names is in the subset the font was built from", () 
   assert.deepEqual(
     [...missing.entries()].map(([name, files]) => `${name} (${files.join(", ")})`),
     [],
-    "these icons would render as their own names — re-run the subset in web/public/fonts/README.md",
+    "these icons would render as their own names — re-run the subset in web/src/fonts/README.md",
   );
 });

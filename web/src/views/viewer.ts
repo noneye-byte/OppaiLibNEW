@@ -20,6 +20,7 @@ import { formatMoment } from "../chat-links.js";
 import { loadSlideshow, nextSlide, saveSlideshow, type SlideshowPrefs } from "../slideshow.js";
 import { iconStyles, motionStyles } from "../theme.js";
 import { profileUpdates } from "../ui-metrics.js";
+import { VIDEO_TRIES, letGo, noTrouble, retryDelay, troubleAt, troubleWords, videoStuck } from "../video-care.js";
 import { WATCH_LINE_MS, frameSize, loadWatchPref, saveWatchPref, watchDue } from "../watch-together.js";
 import { LIBBY_MESSAGE_EVENT } from "../libby-turn.js";
 import { dockStyles } from "./dock.js";
@@ -284,6 +285,10 @@ export class OppaiViewer extends LitElement {
         cursor: pointer;
       }
       .video-stage { height: var(--stage-h); min-height: 240px; background: var(--stage-bg); }
+      .video-trouble { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px;
+        background: var(--oppai-pic-veil); color: var(--oppai-on-pic); text-align: center; }
+      .video-trouble p { margin: 0; max-width: 420px; font-size: 18px; line-height: 1.4; }
+      .video-trouble div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
       /* What she said while watching, over the bottom of the picture like a caption. */
       .watch-line { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(80%, 560px);
         padding: 10px 16px; border-radius: 14px; background: var(--oppai-pic-veil); color: var(--oppai-on-pic); font-size: 16px; line-height: 1.35;
@@ -1033,6 +1038,11 @@ export class OppaiViewer extends LitElement {
     super.connectedCallback();
     profileUpdates(this, "viewer");
     this.loadItem();
+    // Put back on the page after being taken off it: its video was let go of then.
+    const kept = this.hasUpdated ? this.videoEl() : null;
+    if (kept && !kept.hasAttribute("src")) kept.src = api.streamURL(this.media.id);
+    this.stuckTimer = window.setInterval(this.watchForStall, 2000);
+    window.addEventListener("pointerdown", this.onPointer, true);
     window.addEventListener("keydown", this.onKey);
     // The page behind scrolls, not this element, and a scroll does not bubble or leave the
     // shadow root it happens in, so it is caught on the way down there.
@@ -1044,6 +1054,10 @@ export class OppaiViewer extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.clearTimeout(this.watchLineTimer);
+    window.clearTimeout(this.retryTimer);
+    window.clearInterval(this.stuckTimer);
+    window.removeEventListener("pointerdown", this.onPointer, true);
+    this.releaseVideo(null);
     window.removeEventListener("keydown", this.onKey);
     this.scrollRoot?.removeEventListener("scroll", this.onReaderScroll, true);
     this.flushPage();
@@ -1069,9 +1083,15 @@ export class OppaiViewer extends LitElement {
     this.classList.toggle("plays", kind === "video");
     this.classList.toggle("thin", kind !== "game");
     this.renderRoot.querySelector("oppai-player-dock")?.attach(this.bare ? null : this.videoEl());
+    this.releaseVideo(this.videoEl());
     if (changed.has("media")) {
       const prev = changed.get("media") as Media | undefined;
       if (prev && prev.id !== this.media.id) {
+        window.clearTimeout(this.retryTimer);
+        this.trouble = noTrouble;
+        this.wantsPlay = true;
+        this.troubleSays = "";
+        this.heardAt = Date.now();
         this.editing = false;
         this.activeTag = null;
         this.loadItem();
@@ -1426,11 +1446,101 @@ export class OppaiViewer extends LitElement {
   private static readonly PROGRESS_DONE = 0.97;
   private lastReported = 0;
 
+  // --- When a video goes wrong ------------------------------------------------
+  // See video-care.ts for what this is about.
+
+  private held: HTMLVideoElement | null = null;
+  private heldId = 0;
+  private trouble = noTrouble;
+  private retryTimer = 0;
+  private stuckTimer = 0;
+  /** When the video last had a byte, or a frame, to show for itself. */
+  private heardAt = Date.now();
+  /** Said over the picture once trying again has not helped. */
+  @state() private troubleSays = "";
+
+  /** Lets go of a video that is no longer the one on stage. */
+  private releaseVideo(now: HTMLVideoElement | null) {
+    const was = this.held;
+    if (was && was !== now) {
+      // Its place is written down first. Letting go takes it back to the start, and the
+      // pause that follows would report that.
+      if (was.currentTime > 0 && !was.ended) this.saveProgress(was.currentTime, was.duration, this.heldId);
+      letGo(was);
+    }
+    this.held = now;
+    this.heldId = this.media.id;
+  }
+
+  private onVideoHeard = () => (this.heardAt = Date.now());
+
+  private onVideoPlaying = () => { this.heardAt = Date.now(); this.troubleSays = ""; };
+
+  /** Whether it is meant to be moving, which a video that has failed cannot say. */
+  private wantsPlay = true;
+  private onVideoPlay = () => { this.wantsPlay = true; this.heardAt = Date.now(); };
+
+  private onVideoError = (e: Event) => {
+    const video = e.target as HTMLVideoElement;
+    if (video === this.held && video.error) void this.videoTroubled(video);
+  };
+
+  /** A stream can also die without a word, and then there is no event to answer. */
+  private watchForStall = () => {
+    const video = this.held;
+    if (!video || this.troubleSays || document.hidden) return;
+    // Asked of what is wanted: a video still loading calls itself paused.
+    const { ended, readyState } = video;
+    if (!videoStuck({ paused: !this.wantsPlay, ended, readyState }, Date.now() - this.heardAt)) return;
+    this.heardAt = Date.now();
+    void this.videoTroubled(video);
+  };
+
+  private async videoTroubled(video: HTMLVideoElement) {
+    const id = this.media.id;
+    const mine = (this.trouble = troubleAt(this.trouble, video.currentTime || this.trouble.at));
+    if (this.trouble.tries < VIDEO_TRIES) {
+      window.clearTimeout(this.retryTimer);
+      this.retryTimer = window.setTimeout(() => this.reopenVideo(), retryDelay(this.trouble.tries));
+      return;
+    }
+    const status = await fetch(api.streamURL(id), { headers: { Range: "bytes=0-0" }, signal: AbortSignal.timeout(6000) })
+      .then((r) => r.status, () => 0);
+    // Tried again, or gone on to something else, while that was being asked.
+    if (this.trouble === mine && this.held === video) this.troubleSays = troubleWords(status);
+  }
+
+  /** Asks for the video afresh and goes on from where it was. */
+  private reopenVideo() {
+    const video = this.held;
+    if (!video) return;
+    this.troubleSays = "";
+    this.heardAt = Date.now();
+    this.startAt = video.currentTime || this.trouble.at;
+    // autoplay takes it from there: load() makes it a new video as far as that goes. One
+    // that was paused is paused again as soon as it is ready.
+    video.load();
+  }
+
+  private tryVideoAgain = () => {
+    this.trouble = { tries: 0, at: this.trouble.at };
+    this.wantsPlay = true;
+    this.reopenVideo();
+  };
+
+  /** Plays or pauses, or tries again when there is nothing there to play. */
+  private toggleVideo(v: HTMLVideoElement) {
+    if (v.error || this.troubleSays) this.tryVideoAgain();
+    else if (v.paused) void v.play().catch(() => {});
+    else v.pause();
+  }
+
   /** Seeks a freshly loaded video to where it was left. */
   private onVideoReady = async (e: Event) => {
     const video = e.target as HTMLVideoElement;
     const id = this.media.id;
     this.lastReported = 0;
+    if (!this.wantsPlay) video.pause();
     // A moment asked for outright wins over where it was left: this is "open the
     // bit at 4:10", not "carry on".
     if (this.startAt > 0) {
@@ -1455,6 +1565,7 @@ export class OppaiViewer extends LitElement {
   private onVideoTime = (e: Event) => {
     const video = e.target as HTMLVideoElement;
     const at = video.currentTime;
+    this.heardAt = Date.now();
     if (watchDue({ on: this.watchWith, playing: !video.paused, inFlight: this.watchInFlight, now: Date.now(), last: this.watchLast })) {
       void this.showHerTheScreen(video);
     }
@@ -1467,6 +1578,8 @@ export class OppaiViewer extends LitElement {
    *  even if the interval has not elapsed. */
   private flushProgress = (e: Event) => {
     const video = e.target as HTMLVideoElement;
+    if (video !== this.held) return;
+    if (!video.error) this.wantsPlay = false;
     this.lastReported = video.currentTime;
     this.saveProgress(video.currentTime, video.duration);
   };
@@ -1568,7 +1681,7 @@ export class OppaiViewer extends LitElement {
       return html`<oppai-player-dock class="foot plays" .marks=${this.timelineMarks} .expected=${m.duration ?? 0}
         .hasPrevious=${at > 0} .hasNext=${at >= 0 && at < this.queue.length - 1}
         .queued=${this.upNext(m).length > 1} .queueOpen=${this.queueOpen}
-        @step=${(e: CustomEvent<number>) => this.emitNavigate(e.detail)} @queue=${() => this.setQueueOpen(!this.queueOpen)}>
+        @step=${(e: CustomEvent<number>) => this.emitNavigate(e.detail)} @queue=${() => this.setQueueOpen(!this.queueOpen)} @again=${this.tryVideoAgain}>
         ${this.queueOpen ? html`<div slot="queue">${this.renderStrip(m)}</div>` : nothing}
         <button slot="extra" class="dock-chip" aria-pressed=${this.watchWith ? "true" : "false"}
           title="She sees what is on screen and says something when it gets to her" @click=${() => this.toggleWatchWith()}>Watch with Libby</button>
@@ -1661,8 +1774,7 @@ export class OppaiViewer extends LitElement {
     `;
   }
 
-  private saveProgress(position: number, duration: number) {
-    const id = this.media.id;
+  private saveProgress(position: number, duration: number, id = this.media.id) {
     // The start is not a position, and neither is the end.
     if (position < OppaiViewer.PROGRESS_FLOOR || (duration > 0 && position > duration * OppaiViewer.PROGRESS_DONE)) {
       void api.clearProgress(id).catch(() => {});
@@ -1685,8 +1797,24 @@ export class OppaiViewer extends LitElement {
   // left to the library shell (they page between items — see library.ts) and
   // seeking uses j/l plus the on-screen scrubber. In a comic they turn pages
   // instead, and the shell stands down for comics.
+  /** Whether what has the focus was clicked rather than tabbed to. :focus-visible would
+   *  say, but a browser changes its answer on the very key press being asked about. */
+  private byPointer = false;
+  private onPointer = () => (this.byPointer = true);
+
   private onKey = (e: KeyboardEvent) => {
-    if (isTypingTarget(e)) return;
+    if (e.key === "Tab") this.byPointer = false;
+    const on = e.composedPath()[0];
+    // The timeline is an input, and Space is nothing to it: having dragged it must not be
+    // the end of pausing with the keyboard.
+    const slider = on instanceof HTMLInputElement && on.type === "range";
+    if (isTypingTarget(e) && !(slider && e.key === " ")) return;
+    // Tabbed to, a button is what Space is meant for. One merely clicked a while ago is
+    // not, and lets go, or some browsers press it as well and undo what was done here.
+    if (e.key === " " && on instanceof HTMLButtonElement) {
+      if (!this.byPointer) return;
+      on.blur();
+    }
     const m = this.full ?? this.media;
     if (m.kind === "comic") {
       this.onComicKey(e);
@@ -1699,7 +1827,7 @@ export class OppaiViewer extends LitElement {
       case " ":
       case "k":
         e.preventDefault();
-        v.paused ? void v.play() : v.pause();
+        this.toggleVideo(v);
         break;
       case "j":
         v.currentTime = Math.max(0, v.currentTime - 10);
@@ -2308,9 +2436,21 @@ export class OppaiViewer extends LitElement {
             preload="metadata"
             @loadedmetadata=${this.onVideoReady}
             @timeupdate=${this.onVideoTime}
+            @progress=${this.onVideoHeard}
+            @playing=${this.onVideoPlaying}
+            @play=${this.onVideoPlay}
+            @seeking=${this.onVideoHeard}
+            @error=${this.onVideoError}
             @pause=${this.flushProgress}
             @ended=${this.onVideoEnded}
           ></video>
+          ${this.troubleSays ? html`<div class="video-trouble" role="alert">
+            <p>${this.troubleSays}</p>
+            <div>
+              <button class="btn-primary" @click=${this.tryVideoAgain}>Try again</button>
+              <a class="btn-outline" href=${api.downloadURL(m.id)} download>Download it</a>
+            </div>
+          </div>` : nothing}
           ${this.watchLine ? html`<div class="watch-line" role="status"><strong>Libby</strong> ${this.watchLine}</div>` : nothing}
         </div>`;
       case "gif":
